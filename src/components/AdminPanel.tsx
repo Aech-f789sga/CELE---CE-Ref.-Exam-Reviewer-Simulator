@@ -82,6 +82,11 @@ import { FeatureAccessSection } from './FeatureAccessSection';
 import { AdminQuestionReports } from './AdminQuestionReports';
 import { errorCode, setTopicUnlocked, watchTopicLock, type TopicLock } from '../data/topicLock';
 import {
+  watchFeatureLock,
+  setFeatureUnlocked,
+  type FeatureLock,
+} from '../data/featureLocks';
+import {
   getRequiredAwakeningVersion,
   triggerGlobalAwakeningReset,
 } from '../services/arenaProfile';
@@ -207,6 +212,36 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
       );
     } finally {
       setTopicSaving(false);
+    }
+  };
+
+  // Multiplayer access switch (app_config/multiplayer). Separate document, so
+  // closing topic drills never touches a room that is already in progress.
+  const [liveLock, setLiveLock] = useState<FeatureLock | null>(null);
+  const [liveSaving, setLiveSaving] = useState<boolean>(false);
+  const [liveError, setLiveError] = useState<string | null>(null);
+  const liveUnlocked = liveLock ? liveLock.unlocked : null;
+
+  useEffect(() => watchFeatureLock('multiplayer', setLiveLock), []);
+
+  const toggleLiveAccess = async (next: boolean) => {
+    setLiveSaving(true);
+    setLiveError(null);
+    try {
+      await setFeatureUnlocked('multiplayer', next);
+    } catch (err) {
+      const code = errorCode(err);
+      const who = user?.email || profile?.email || 'this account';
+      const offline = code === 'unavailable' || code === 'deadline-exceeded';
+      setLiveError(
+        code === 'write-not-confirmed'
+          ? 'Firestore did not keep the write — the app_config rule is probably missing from the published ruleset.'
+          : offline
+          ? `Firestore could not be reached from ${who}, so nothing was saved.`
+          : `Firestore refused the write from ${who} (${code}). That address must be an admin, or the app_config rule has not been published.`
+      );
+    } finally {
+      setLiveSaving(false);
     }
   };
 
@@ -833,8 +868,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
             <Layers className="w-4 h-4" />
             <span>Feature Access</span>
             <span
+              title={`By topics: ${
+                topicUnlocked === null ? 'checking' : topicUnlocked ? 'open' : 'locked'
+              } · Multiplayer: ${
+                liveUnlocked === null ? 'checking' : liveUnlocked ? 'open' : 'locked'
+              }`}
               className={`px-1.5 py-0.2 rounded-full text-[10px] font-black ${
-                topicUnlocked
+                topicUnlocked && liveUnlocked
                   ? adminSection === 'features'
                     ? 'bg-emerald-500 text-slate-950'
                     : 'bg-emerald-500/20 text-emerald-300'
@@ -843,7 +883,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
                     : 'bg-slate-800 text-slate-400'
               }`}
             >
-              {topicUnlocked === null ? '…' : topicUnlocked ? 'Open' : 'Locked'}
+              {topicUnlocked === null || liveUnlocked === null
+                ? '…'
+                : topicUnlocked && liveUnlocked
+                ? 'Open'
+                : topicUnlocked === false && liveUnlocked === false
+                ? 'Locked'
+                : '1 locked'}
             </span>
           </button>
 
@@ -2392,6 +2438,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
           readSource={topicLock?.source ?? null}
           readError={topicLock?.error ?? null}
           onToggle={(next) => void toggleTopicAccess(next)}
+          multiplayerUnlocked={liveUnlocked}
+          multiplayerSaving={liveSaving}
+          multiplayerError={liveError}
+          multiplayerReadSource={liveLock?.source ?? null}
+          multiplayerReadError={liveLock?.error ?? null}
+          onToggleMultiplayer={(next) => void toggleLiveAccess(next)}
           awakeningEpoch={awakeningEpoch}
           resettingAwaken={resettingAwaken}
           awakenMessage={awakenMessage}
