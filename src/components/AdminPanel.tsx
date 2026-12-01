@@ -40,6 +40,7 @@ import {
   Palette,
   Filter,
   Flag,
+  ArrowUpDown,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
@@ -98,6 +99,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
   const [questionReportsList, setQuestionReportsList] = useState<QuestionReport[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [searchTerm, setSearchTerm] = useState<string>('');
+  // Roster ordering. Defaults to who is here now, because "is anybody using
+  // this" is the question an admin opens the panel to answer; the other three
+  // answer "who joined lately" and "who was last seen".
+  const [userSort, setUserSort] = useState<
+    'online' | 'active' | 'registered' | 'name'
+  >('online');
   const [isAddUserModalOpen, setIsAddUserModalOpen] = useState<boolean>(false);
   const [newUserEmail, setNewUserEmail] = useState<string>('');
   // Admin roster cleanup. The list is derived from live data rather than
@@ -502,6 +509,39 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
       (u.displayName || '').toLowerCase().includes(q) ||
       (u.role || '').toLowerCase().includes(q)
     );
+  });
+
+  /*
+   * Ordering for the roster.
+   *
+   * Timestamps are ISO-8601 strings, so a lexicographic compare is a
+   * chronological one and needs no Date objects. Presence outranks the stored
+   * timestamps for the "online" order because `lastSeenAt` is written by the
+   * heartbeat and is fresher than `lastLoginAt`, which only moves on sign-in.
+   */
+  const lastSeenAt = (u: UserProfile): string =>
+    getUserPresence(u.uid, u.email)?.lastSeenAt || u.lastLoginAt || '';
+  const presenceRank = (u: UserProfile): number =>
+    isUserOnline(u.uid, u.email) ? 2 : isUserIdleNow(u.uid, u.email) ? 1 : 0;
+
+  const sortedUsers = [...filteredUsers].sort((a, b) => {
+    if (userSort === 'name') {
+      return (a.displayName || a.email || '').localeCompare(
+        b.displayName || b.email || '',
+        undefined,
+        { sensitivity: 'base' }
+      );
+    }
+    if (userSort === 'registered') {
+      return (b.createdAt || '').localeCompare(a.createdAt || '');
+    }
+    if (userSort === 'active') {
+      return lastSeenAt(b).localeCompare(lastSeenAt(a));
+    }
+    // 'online': present first, then idle, then everyone else — each group by
+    // most recent activity, so the list reads as a live queue.
+    const byPresence = presenceRank(b) - presenceRank(a);
+    return byPresence !== 0 ? byPresence : lastSeenAt(b).localeCompare(lastSeenAt(a));
   });
 
   // Calculate statistics
@@ -1176,6 +1216,21 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
 
           <div className="flex items-center space-x-2">
             <div className="relative">
+              <ArrowUpDown className="w-4 h-4 absolute left-3 top-2.5 text-slate-500 pointer-events-none" />
+              <select
+                value={userSort}
+                onChange={(e) => setUserSort(e.target.value as typeof userSort)}
+                title="Order the roster"
+                aria-label="Order the roster"
+                className="pl-9 pr-7 py-1.5 rounded-xl bg-slate-900 border border-slate-800 text-xs text-white focus:outline-none focus:border-indigo-500 cursor-pointer appearance-none"
+              >
+                <option value="online">Online now first</option>
+                <option value="active">Recently active</option>
+                <option value="registered">Recently registered</option>
+                <option value="name">Name (A–Z)</option>
+              </select>
+            </div>
+            <div className="relative">
               <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-500" />
               <input
                 type="text"
@@ -1362,14 +1417,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800 font-sans">
-              {filteredUsers.length === 0 ? (
+              {sortedUsers.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-8 text-center text-slate-400">
                     No matching accounts found.
                   </td>
                 </tr>
               ) : (
-                filteredUsers.map((u) => {
+                sortedUsers.map((u) => {
                   const isUserAdminAccount =
                     u.role === 'admin' || u.email.toLowerCase() === designatedAdminEmail.toLowerCase();
                   const presence = getUserPresence(u.uid, u.email);
@@ -1427,6 +1482,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
                             }`}
                           >
                             UID: {u.uid.substring(0, 18)}...
+                            {/* The roster can be ordered by registration date, so
+                                the date has to be visible for that order to mean
+                                anything. */}
+                            <span className="text-slate-500">
+                              {' '}
+                              · joined {formatTimeAgo(u.createdAt)}
+                            </span>
                           </span>
                         </div>
                       </td>
