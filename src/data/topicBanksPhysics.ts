@@ -9,11 +9,11 @@
  *
  * ## Key status
  *
- * No answer key has been supplied for this booklet, so **every** item is
- * `keyPending` and the UI must not score it. The arithmetic that keeps a
- * pending item out of a score, a pass mark and the leaderboard lives in
- * `grading.ts`; `keyPending` is the only switch, and it is set here once per
- * item by the factory below.
+ * The printed key was supplied as a single page, ninety letters in ten columns,
+ * and is encoded below as `PHYS_KEY`, indexed by `number - 1`. Every item is
+ * scored. The booklet carries no worked solutions, so each item's solution is
+ * the printed letter alone — the same shape the Hydraulics and Strength banks
+ * use.
  *
  * ## Sections
  *
@@ -111,6 +111,26 @@ function physFigure(item: number, caption: string): string {
 </div>`;
 }
 
+/**
+ * The printed answer key, items 1–90, in order.
+ *
+ * Read off the one-page key supplied with the booklet, which prints the ninety
+ * letters in ten columns. Indexed by `number - 1`; the array is exactly 90 long,
+ * so an item number outside 1–90 would be a transcription bug rather than a
+ * missing answer.
+ */
+const PHYS_KEY: string[] = [
+  'B', 'C', 'D', 'B', 'A', 'D', 'B', 'C', 'C', 'A',
+  'A', 'D', 'C', 'B', 'D', 'B', 'D', 'B', 'C', 'A',
+  'B', 'D', 'C', 'B', 'D', 'C', 'A', 'A', 'A', 'A',
+  'A', 'D', 'B', 'C', 'C', 'B', 'D', 'D', 'B', 'C',
+  'A', 'B', 'A', 'C', 'C', 'A', 'B', 'A', 'A', 'D',
+  'A', 'A', 'D', 'A', 'B', 'A', 'A', 'C', 'C', 'A',
+  'D', 'D', 'B', 'B', 'D', 'C', 'B', 'A', 'B', 'C',
+  'B', 'C', 'B', 'A', 'D', 'A', 'B', 'B', 'B', 'A',
+  'C', 'C', 'D', 'B', 'D', 'C', 'D', 'C', 'C', 'C',
+];
+
 function makePhysItem(topicId: string, category: string) {
   return (
     number: number,
@@ -131,14 +151,12 @@ function makePhysItem(topicId: string, category: string) {
       figureSvg: fig ? physFigure(number, fig.caption) : undefined,
       figureCaption: fig ? `Item ${number}` : undefined,
       options: opts.map((t, i) => ({ label: 'ABCD'[i] as 'A', text: t })),
-      correctAnswer: 'A',
-      keyPending: true,
+      correctAnswer: (PHYS_KEY[number - 1] ?? 'A') as 'A' | 'B' | 'C' | 'D',
       topicId,
       solution: {
-        summary: 'No printed key supplied for this booklet yet.',
+        summary: 'Printed key only — this booklet carries no worked solutions.',
         steps: [],
-        finalAnswer: '',
-        note: 'Answer key pending — this item is not scored.',
+        finalAnswer: PHYS_KEY[number - 1] ?? '',
       },
     };
   };

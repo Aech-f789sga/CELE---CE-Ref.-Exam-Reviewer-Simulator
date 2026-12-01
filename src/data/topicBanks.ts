@@ -21,11 +21,9 @@
  *                   (items 1–148) is encoded in `topicBanksFluid.ts`, so all
  *                   nine Fluid topics are scored. Letters only, as with Statics.
  *   Physics ....... same series, "[PHYSICS]" practice set, 90 items across eight
- *                   sections, ending with a printed "--- END ---". **No answer
- *                   key yet**, so it carries the `keyPending` treatment: the UI
- *                   refuses to score rather than marking every answer wrong.
- *                   The arithmetic for that lives in `grading.ts`; the flag is
- *                   the only switch.
+ *                   sections, ending with a printed "--- END ---". Keyed: the
+ *                   printed key (items 1–90) is encoded in
+ *                   `topicBanksPhysics.ts`, so all eight topics are scored.
  *   Strength ...... same series, "[STRENGTH OF MATERIALS]" practice set, 227
  *                   items across eight sections, ending with a printed
  *                   "--- END ---". Keyed: the printed key (items 1–227) is
@@ -142,14 +140,14 @@ export const TOPIC_SUBJECTS: TopicSubjectMeta[] = [
     blurb: 'Motion · Forces · Gravitation · Energy · Momentum',
   },
   {
-    id: 'Strength',
-    name: 'Strength of Materials',
-    blurb: 'Simple stresses · Deformation · Torsion · Shear & moment · Flexure',
-  },
-  {
     id: 'Hydraulics',
     name: 'Hydraulics',
     blurb: 'Flow rate · Bernoulli · Orifice · Pipe flow · Open channel · Momentum',
+  },
+  {
+    id: 'Strength',
+    name: 'Strength of Materials',
+    blurb: 'Simple stresses · Deformation · Torsion · Shear & moment · Flexure',
   },
   {
     id: 'ProbStat',
@@ -196,14 +194,14 @@ export const TOPICS: TopicDef[] = [
   { id: 'metacenter', subject: 'FluidMech', name: 'Metacenter', boardArea: 'HPGE' },
   { id: 'rigid-rectilinear', subject: 'FluidMech', name: 'Rigid Body — Linear', boardArea: 'HPGE' },
   { id: 'rigid-rotational', subject: 'FluidMech', name: 'Rigid Body — Rotation', boardArea: 'HPGE' },
-  { id: 'phys-rectilinear', subject: 'Physics', name: 'Rectilinear Motion', boardArea: 'MSTC', keyPending: true },
-  { id: 'phys-projectile', subject: 'Physics', name: 'Projectile Motion', boardArea: 'MSTC', keyPending: true },
-  { id: 'phys-rotational', subject: 'Physics', name: 'Rotational Motion', boardArea: 'MSTC', keyPending: true },
-  { id: 'phys-circular', subject: 'Physics', name: 'Circular Motion', boardArea: 'MSTC', keyPending: true },
-  { id: 'phys-newton', subject: 'Physics', name: "Newton's 2nd Law of Motion", boardArea: 'MSTC', keyPending: true },
-  { id: 'phys-gravitation', subject: 'Physics', name: "Newton's Law of Universal Gravitation", boardArea: 'MSTC', keyPending: true },
-  { id: 'phys-work-energy', subject: 'Physics', name: 'Work, Energy, and Power', boardArea: 'MSTC', keyPending: true },
-  { id: 'phys-momentum', subject: 'Physics', name: 'Impulse and Momentum', boardArea: 'MSTC', keyPending: true },
+  { id: 'phys-rectilinear', subject: 'Physics', name: 'Rectilinear Motion', boardArea: 'MSTC' },
+  { id: 'phys-projectile', subject: 'Physics', name: 'Projectile Motion', boardArea: 'MSTC' },
+  { id: 'phys-rotational', subject: 'Physics', name: 'Rotational Motion', boardArea: 'MSTC' },
+  { id: 'phys-circular', subject: 'Physics', name: 'Circular Motion', boardArea: 'MSTC' },
+  { id: 'phys-newton', subject: 'Physics', name: "Newton's 2nd Law of Motion", boardArea: 'MSTC' },
+  { id: 'phys-gravitation', subject: 'Physics', name: "Newton's Law of Universal Gravitation", boardArea: 'MSTC' },
+  { id: 'phys-work-energy', subject: 'Physics', name: 'Work, Energy, and Power', boardArea: 'MSTC' },
+  { id: 'phys-momentum', subject: 'Physics', name: 'Impulse and Momentum', boardArea: 'MSTC' },
   { id: 'str-simple', subject: 'Strength', name: 'Axial, Shear & Bearing Stress', boardArea: 'PSAD' },
   { id: 'str-deform', subject: 'Strength', name: 'Axial Deformation', boardArea: 'PSAD' },
   { id: 'str-torsion', subject: 'Strength', name: 'Torsion', boardArea: 'PSAD' },

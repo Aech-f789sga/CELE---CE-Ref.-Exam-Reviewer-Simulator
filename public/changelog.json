@@ -2,6 +2,37 @@
   "note": "Release notes shown in the update prompt and the What's new panel. Newest first. Edit this file only — src/data/changelog.ts imports it and re-fetches it from the network so a stale tab can name the build it is about to receive.",
   "releases": [
     {
+      "version": "1.13.0",
+      "date": "2026-12-01",
+      "title": "Figures that were only figures, and a Physics key",
+      "changes": [
+        {
+          "kind": "fixed",
+          "text": "Every Hydraulics drawing is now cut to the drawing itself. The panels had been whole item blocks — stem, figure and option row together — which meant a learner scrolling a drill read the question twice and the choices twice. Each of the sixty-three is now the figure and its own dimension labels, nothing else."
+        },
+        {
+          "kind": "fixed",
+          "text": "The review centre's stamp is gone from the crops. It is printed under the artwork in two inks, a pink wordmark and a large grey ghost, and both are separable by colour from the scan's neutral paper and from the drawings' grey fills — so the stamp goes and the hatching, shading and hatching stay."
+        },
+        {
+          "kind": "fixed",
+          "text": "Situations whose figure the typesetter pushed off the page now carry it. About twenty Strength situations were shipping as a page of prose above a caption promising a figure that was on the next page; the figure is now found inside the situation's own span — never past the next situation's heading — and appended to its panel."
+        },
+        {
+          "kind": "fixed",
+          "text": "The Strength panels no longer show the watermark either: the same levels lift that clears the stamp leaves the line art and its grey shading intact."
+        },
+        {
+          "kind": "content",
+          "text": "Physics is scored. The printed key — ninety letters across ten columns — is encoded as PHYS_KEY, so all eight Physics topics now count toward a drill instead of being held out as key-pending."
+        },
+        {
+          "kind": "new",
+          "text": "Hydraulics now sits before Strength of Materials in the subject list, which is the order the two booklets are studied in and the order the board exam takes them."
+        }
+      ]
+    },
+    {
       "version": "1.12.0",
       "date": "2026-12-01",
       "title": "Probability & Statistics joins the by-topic drills",
