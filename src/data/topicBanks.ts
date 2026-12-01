@@ -33,6 +33,10 @@
  *                   figure-heavy, so each drawing is reproduced as a panel cut
  *                   from the scanned page; see `topicBanksStrength.ts` for why
  *                   the panel is the whole block rather than a trimmed drawing.
+ *   Hydraulics .... same series, "[HYDRAULICS]" practice set, 178 items across
+ *                   nine sections, ending with a printed "--- END ---".
+ *                   **No answer key yet**, same `keyPending` treatment. Filed
+ *                   under HPGE, which is the booklet's own footer grouping.
  *
  * ## Adaptive draws
  *
@@ -89,6 +93,17 @@ import {
   STR_VESSEL,
   STR_MOHR,
 } from './topicBanksStrength';
+import {
+  HYD_FLOW_RATE,
+  HYD_BERNOULLI,
+  HYD_POWER,
+  HYD_ORIFICE,
+  HYD_PIPES,
+  HYD_PIPE_SYSTEM,
+  HYD_RESERVOIRS,
+  HYD_CHANNEL,
+  HYD_MOMENTUM,
+} from './topicBanksHydraulics';
 
 export type TopicSubject =
   | 'BasicMath'
@@ -96,7 +111,8 @@ export type TopicSubject =
   | 'Statics'
   | 'FluidMech'
   | 'Physics'
-  | 'Strength';
+  | 'Strength'
+  | 'Hydraulics';
 
 export interface TopicSubjectMeta {
   id: TopicSubject;
@@ -122,6 +138,11 @@ export const TOPIC_SUBJECTS: TopicSubjectMeta[] = [
     id: 'Strength',
     name: 'Strength of Materials',
     blurb: 'Simple stresses · Deformation · Torsion · Shear & moment · Flexure',
+  },
+  {
+    id: 'Hydraulics',
+    name: 'Hydraulics',
+    blurb: 'Flow rate · Bernoulli · Orifice · Pipe flow · Open channel · Momentum',
   },
 ];
 
@@ -179,6 +200,15 @@ export const TOPICS: TopicDef[] = [
   { id: 'str-combined', subject: 'Strength', name: 'Combined Loadings', boardArea: 'PSAD', keyPending: true },
   { id: 'str-vessel', subject: 'Strength', name: 'Thin-Walled Pressure Vessel', boardArea: 'PSAD', keyPending: true },
   { id: 'str-mohr', subject: 'Strength', name: "Mohr's Circle", boardArea: 'PSAD', keyPending: true },
+  { id: 'hyd-flow-rate', subject: 'Hydraulics', name: 'Flow Rate', boardArea: 'HPGE', keyPending: true },
+  { id: 'hyd-bernoulli', subject: 'Hydraulics', name: 'Bernoulli Equation', boardArea: 'HPGE', keyPending: true },
+  { id: 'hyd-power', subject: 'Hydraulics', name: 'Power, Pump & Turbine', boardArea: 'HPGE', keyPending: true },
+  { id: 'hyd-orifice', subject: 'Hydraulics', name: 'Orifice', boardArea: 'HPGE', keyPending: true },
+  { id: 'hyd-pipes', subject: 'Hydraulics', name: 'Pipe Flow', boardArea: 'HPGE', keyPending: true },
+  { id: 'hyd-pipe-system', subject: 'Hydraulics', name: 'Pipe System', boardArea: 'HPGE', keyPending: true },
+  { id: 'hyd-reservoirs', subject: 'Hydraulics', name: 'Three-Reservoir Problem', boardArea: 'HPGE', keyPending: true },
+  { id: 'hyd-open-channel', subject: 'Hydraulics', name: 'Open Channel', boardArea: 'HPGE', keyPending: true },
+  { id: 'hyd-momentum', subject: 'Hydraulics', name: 'Momentum', boardArea: 'HPGE', keyPending: true },
 ];
 
 const TOPIC_DEF_BY_ID = new Map(TOPICS.map((t) => [t.id, t]));
@@ -248,6 +278,15 @@ export const TOPIC_QUESTIONS: TopicQuestion[] = [
   ...STR_COMBINED,
   ...STR_VESSEL,
   ...STR_MOHR,
+  ...HYD_FLOW_RATE,
+  ...HYD_BERNOULLI,
+  ...HYD_POWER,
+  ...HYD_ORIFICE,
+  ...HYD_PIPES,
+  ...HYD_PIPE_SYSTEM,
+  ...HYD_RESERVOIRS,
+  ...HYD_CHANNEL,
+  ...HYD_MOMENTUM,
 ];
 
 /** How many items each topic currently holds. */
