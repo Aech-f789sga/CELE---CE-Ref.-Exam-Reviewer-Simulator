@@ -1,361 +1,323 @@
-/**
- * Persistence, IndexedDB canvas storage, and bundle import/export manager
- * for CE Board Scratchpad & Inkpad.
- */
-
-import { SubjectArea, ExamMonth } from '../types/exam';
+import { ExamMonth, SubjectArea } from '../types/exam';
 
 export interface ScratchpadMetadata {
   id: string;
   title: string;
+  createdAt: string;
+  updatedAt: string;
   type: 'exam_session' | 'standalone';
+  paperTexture: 'blueprint' | 'grid' | 'lined' | 'blank';
+  paperBgColor: string;
+  dpi: number;
+  notesText: string;
+  totalPages: number;
+  sessionKey?: string;
+  thumbnail?: string;
   subject?: SubjectArea;
   year?: number;
   month?: ExamMonth;
-  sessionKey?: string;
-  totalPages: number;
-  createdAt: string;
-  updatedAt: string;
-  thumbnail?: string;
-  paperBgColor?: string;
-  paperTexture?: string;
-  dpi?: number;
-  notes?: string;
-  notesText?: string;
-  tags?: string[];
   attemptId?: string;
   score?: number;
   totalQuestions?: number;
   ratingPercentage?: number;
 }
 
-const SCRATCHPAD_RECORDS_KEY = 'ce_scratchpad_records_v1';
-const DB_NAME = 'ce_scratchpad_idb_v1';
-const DB_VERSION = 1;
-const STORE_NAME = 'canvases';
+export interface ScratchpadBundle {
+  version: number;
+  exportedAt: string;
+  metadata: ScratchpadMetadata;
+  canvases: Record<string, string>;
+}
 
-// ----------------------------------------------------
-// INDEXED DB ENGINE
-// ----------------------------------------------------
-function openDatabase(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    if (typeof window === 'undefined' || !window.indexedDB) {
-      reject(new Error('IndexedDB not available in current environment'));
-      return;
+const SCRATCHPAD_META_KEY = 'ce_board_scratchpad_records_v1';
+const IDB_NAME = 'ce_board_scratchpad_idb';
+const IDB_STORE = 'canvases';
+
+function openIdb(): Promise<IDBDatabase | null> {
+  if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+  return new Promise((resolve) => {
+    try {
+      const req = indexedDB.open(IDB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(IDB_STORE)) {
+          db.createObjectStore(IDB_STORE);
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
     }
-
-    const request = window.indexedDB.open(DB_NAME, DB_VERSION);
-
-    request.onupgradeneeded = (event) => {
-      const db = (event.target as IDBOpenDBRequest).result;
-      if (!db.objectStoreNames.contains(STORE_NAME)) {
-        db.createObjectStore(STORE_NAME);
-      }
-    };
-
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
   });
 }
 
 export async function idbSaveCanvas(key: string, dataUrl: string): Promise<void> {
-  try {
-    const db = await openDatabase();
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readwrite');
-      const store = tx.objectStore(STORE_NAME);
-      const req = store.put(dataUrl, key);
-      req.onsuccess = () => resolve();
-      req.onerror = () => reject(req.error);
-    });
-  } catch (err) {
+  const db = await openIdb();
+  if (!db) {
     try {
-      localStorage.setItem(`ce_canvas_fallback_${key}`, dataUrl);
+      localStorage.setItem(key, dataUrl);
     } catch {
-      console.warn('Failed to store canvas in fallback storage:', err);
+      // ignore quota
     }
+    return;
   }
+  await new Promise<void>((resolve) => {
+    try {
+      const tx = db.transaction(IDB_STORE, 'readwrite');
+      tx.objectStore(IDB_STORE).put(dataUrl, key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    } catch {
+      resolve();
+    }
+  });
 }
 
 export async function idbLoadCanvas(key: string): Promise<string | null> {
-  try {
-    const db = await openDatabase();
-    return await new Promise<string | null>((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readonly');
-      const store = tx.objectStore(STORE_NAME);
-      const req = store.get(key);
-      req.onsuccess = () => resolve(req.result || null);
-      req.onerror = () => reject(req.error);
+  const db = await openIdb();
+  if (db) {
+    const val = await new Promise<string | null>((resolve) => {
+      try {
+        const tx = db.transaction(IDB_STORE, 'readonly');
+        const req = tx.objectStore(IDB_STORE).get(key);
+        req.onsuccess = () => resolve((req.result as string | undefined) ?? null);
+        req.onerror = () => resolve(null);
+      } catch {
+        resolve(null);
+      }
     });
+    if (val) return val;
+  }
+  try {
+    return localStorage.getItem(key);
   } catch {
-    try {
-      return localStorage.getItem(`ce_canvas_fallback_${key}`);
-    } catch {
-      return null;
-    }
+    return null;
   }
 }
 
-export async function idbDeleteCanvas(key: string): Promise<void> {
+async function idbDeleteCanvas(key: string): Promise<void> {
   try {
-    const db = await openDatabase();
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readwrite');
-      const store = tx.objectStore(STORE_NAME);
-      const req = store.delete(key);
-      req.onsuccess = () => resolve();
-      req.onerror = () => reject(req.error);
-    });
-  } catch {}
-  try {
-    localStorage.removeItem(`ce_canvas_fallback_${key}`);
-  } catch {}
+    localStorage.removeItem(key);
+  } catch {
+    // ignore
+  }
+  const db = await openIdb();
+  if (!db) return;
+  await new Promise<void>((resolve) => {
+    try {
+      const tx = db.transaction(IDB_STORE, 'readwrite');
+      tx.objectStore(IDB_STORE).delete(key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    } catch {
+      resolve();
+    }
+  });
 }
 
-// ----------------------------------------------------
-// METADATA RECORDS MANAGEMENT
-// ----------------------------------------------------
+function readRecords(): ScratchpadMetadata[] {
+  try {
+    const raw = localStorage.getItem(SCRATCHPAD_META_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as ScratchpadMetadata[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeRecords(records: ScratchpadMetadata[]): void {
+  try {
+    localStorage.setItem(SCRATCHPAD_META_KEY, JSON.stringify(records));
+  } catch {
+    // ignore
+  }
+}
 
 export function getAllScratchpads(): ScratchpadMetadata[] {
-  let records: ScratchpadMetadata[] = [];
-  try {
-    const raw = localStorage.getItem(SCRATCHPAD_RECORDS_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) records = parsed;
-    }
-  } catch (e) {
-    console.error('Failed to parse scratchpad records:', e);
-  }
-
-  // Sync with Inkpad native localStorage notebooks if present
-  try {
-    const rawInkpad = localStorage.getItem('inkpad');
-    if (rawInkpad) {
-      const inkpadList = JSON.parse(rawInkpad);
-      if (Array.isArray(inkpadList)) {
-        inkpadList.forEach((nb: any) => {
-          const mappedId = `inkpad_${nb.id}`;
-          const existing = records.find((r) => r.id === mappedId || r.id === nb.id);
-          if (!existing) {
-            records.push({
-              id: mappedId,
-              title: nb.name || 'CE Board Notes',
-              type: 'standalone',
-              totalPages: Array.isArray(nb.sheets) ? nb.sheets.length : 1,
-              createdAt: nb.createdAt || new Date().toISOString(),
-              updatedAt: nb.updatedAt || new Date().toISOString(),
-              thumbnail: nb.thumbnail || undefined,
-              paperBgColor: '#06131c',
-              dpi: 600,
-              notesText: '',
-            });
-          } else if (nb.thumbnail && !existing.thumbnail) {
-            existing.thumbnail = nb.thumbnail;
-          }
-        });
-      }
-    }
-  } catch {}
-
-  // Sort by updatedAt descending
-  return records.sort(
+  return readRecords().sort(
     (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
   );
 }
 
-function saveScratchpadRecords(records: ScratchpadMetadata[]): void {
-  try {
-    localStorage.setItem(SCRATCHPAD_RECORDS_KEY, JSON.stringify(records));
-    window.dispatchEvent(new CustomEvent('ce_scratchpad_records_updated'));
-  } catch (e) {
-    console.error('Failed to save scratchpad records:', e);
-  }
-}
-
 export function createStandaloneScratchpad(title?: string): ScratchpadMetadata {
-  const current = getAllScratchpads();
-  const id = `pad_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
-  const count = current.filter((p) => p.type === 'standalone').length + 1;
-  const newPad: ScratchpadMetadata = {
+  const now = new Date().toISOString();
+  const id = `pad-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+  const pad: ScratchpadMetadata = {
     id,
-    title: title && title.trim() ? title.trim() : `Engineering Scratchpad #${count}`,
+    title: title || `Engineering Rough Sheet (${new Date().toLocaleDateString()})`,
+    createdAt: now,
+    updatedAt: now,
     type: 'standalone',
-    totalPages: 1,
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
+    paperTexture: 'blueprint',
     paperBgColor: '#06131c',
     dpi: 600,
     notesText: '',
+    totalPages: 5,
+    sessionKey: `scratchpad_${id}_`,
   };
-
-  saveScratchpadRecords([newPad, ...current]);
-  return newPad;
+  writeRecords([pad, ...readRecords()]);
+  return pad;
 }
 
-export async function deleteScratchpadRecord(id: string): Promise<void> {
-  const current = getAllScratchpads();
-  const target = current.find((p) => p.id === id);
-  const updated = current.filter((p) => p.id !== id);
-  saveScratchpadRecords(updated);
-
-  // Clean up canvases
-  if (target) {
-    const prefix = target.sessionKey || `scratchpad_${target.id}_`;
-    for (let p = 1; p <= target.totalPages; p++) {
-      await idbDeleteCanvas(`${prefix}ce_scratchpad_canvas_page_${p}`);
-    }
-  }
-
-  // If inkpad notebook, remove from inkpad localStorage
-  try {
-    const rawInkpad = localStorage.getItem('inkpad');
-    if (rawInkpad) {
-      const list = JSON.parse(rawInkpad);
-      if (Array.isArray(list)) {
-        const rawId = id.replace(/^inkpad_/, '');
-        const filtered = list.filter((n: any) => String(n.id) !== rawId && String(n.id) !== id);
-        localStorage.setItem('inkpad', JSON.stringify(filtered));
-      }
-    }
-  } catch {}
-}
-
-export async function syncExamScratchpadRecord(params: {
+export async function syncExamScratchpadRecord(args: {
   subject: SubjectArea;
   year: number;
   month: ExamMonth;
-  storageKeyPrefix?: string;
+  storageKeyPrefix: string;
   attemptId?: string;
   score?: number;
   totalQuestions?: number;
   ratingPercentage?: number;
 }): Promise<ScratchpadMetadata> {
-  const {
-    subject,
-    year,
-    month,
-    storageKeyPrefix,
-    attemptId,
-    score,
-    totalQuestions,
-    ratingPercentage,
-  } = params;
-  const examId = `exam_${subject}_${year}_${month}`;
-  const sessionKey = storageKeyPrefix || `${examId}_`;
+  const id = args.storageKeyPrefix.replace(/_+$/, '');
+  const now = new Date().toISOString();
+  const records = readRecords();
+  const idx = records.findIndex((r) => r.id === id);
+  const existing = idx >= 0 ? records[idx] : undefined;
 
-  const current = getAllScratchpads();
-  const existing = current.find((p) => p.id === examId);
+  const thumbnail =
+    (await idbLoadCanvas(`${args.storageKeyPrefix}ce_scratchpad_canvas_page_1`)) ||
+    existing?.thumbnail;
 
-  const updatedPad: ScratchpadMetadata = {
-    id: examId,
-    title: `${subject} ${month} ${year} Exam Rough Sheets`,
+  const next: ScratchpadMetadata = {
+    id,
+    title: existing?.title || `${args.subject} ${args.month} ${args.year} Rough Sheets`,
+    createdAt: existing?.createdAt || now,
+    updatedAt: now,
     type: 'exam_session',
-    subject,
-    year,
-    month,
-    sessionKey,
-    totalPages: existing?.totalPages || 1,
-    createdAt: existing?.createdAt || new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-    thumbnail: existing?.thumbnail,
-    paperBgColor: '#06131c',
-    paperTexture: 'blueprint',
-    dpi: 600,
+    paperTexture: existing?.paperTexture || 'blueprint',
+    paperBgColor: existing?.paperBgColor || '#06131c',
+    dpi: existing?.dpi || 600,
     notesText: existing?.notesText || '',
-    attemptId: attemptId || existing?.attemptId,
-    score: score !== undefined ? score : existing?.score,
-    totalQuestions: totalQuestions !== undefined ? totalQuestions : existing?.totalQuestions,
-    ratingPercentage: ratingPercentage !== undefined ? ratingPercentage : existing?.ratingPercentage,
+    totalPages: existing?.totalPages || 5,
+    sessionKey: args.storageKeyPrefix,
+    subject: args.subject,
+    year: args.year,
+    month: args.month,
+    thumbnail,
+    attemptId: args.attemptId ?? existing?.attemptId,
+    score: args.score ?? existing?.score,
+    totalQuestions: args.totalQuestions ?? existing?.totalQuestions,
+    ratingPercentage: args.ratingPercentage ?? existing?.ratingPercentage,
   };
 
-  const filtered = current.filter((p) => p.id !== examId);
-  saveScratchpadRecords([updatedPad, ...filtered]);
-  return updatedPad;
+  if (idx >= 0) {
+    records[idx] = next;
+  } else {
+    records.unshift(next);
+  }
+  writeRecords(records);
+  return next;
 }
 
-export async function exportScratchpadBundle(id: string): Promise<any> {
-  const all = getAllScratchpads();
-  const pad = all.find((p) => p.id === id);
-  if (!pad) return null;
+export async function deleteScratchpadRecord(id: string): Promise<void> {
+  const records = readRecords();
+  const target = records.find((r) => r.id === id);
+  const kept = records.filter((r) => r.id !== id);
+  writeRecords(kept);
 
-  const prefix = pad.sessionKey || `scratchpad_${pad.id}_`;
-  const pages: { page: number; dataUrl: string | null }[] = [];
+  const prefix = target?.sessionKey || `scratchpad_${id}_`;
+  const totalPages = target?.totalPages || 5;
+  for (let p = 1; p <= totalPages; p++) {
+    await idbDeleteCanvas(`${prefix}ce_scratchpad_canvas_page_${p}`);
+  }
+}
 
-  for (let p = 1; p <= pad.totalPages; p++) {
-    const dataUrl = await idbLoadCanvas(`${prefix}ce_scratchpad_canvas_page_${p}`);
-    pages.push({ page: p, dataUrl });
+export async function exportScratchpadBundle(id: string): Promise<ScratchpadBundle | null> {
+  const records = readRecords();
+  const meta =
+    records.find((r) => r.id === id) ||
+    ({
+      id,
+      title: id,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      type: 'exam_session',
+      paperTexture: 'blueprint',
+      paperBgColor: '#06131c',
+      dpi: 600,
+      notesText: '',
+      totalPages: 5,
+      sessionKey: `${id}_`,
+    } as ScratchpadMetadata);
+
+  const prefix = meta.sessionKey || `scratchpad_${meta.id}_`;
+  const canvases: Record<string, string> = {};
+  for (let p = 1; p <= meta.totalPages; p++) {
+    const key = `${prefix}ce_scratchpad_canvas_page_${p}`;
+    const data = await idbLoadCanvas(key);
+    if (data) canvases[`page_${p}`] = data;
   }
 
   return {
-    version: '1.0.0',
-    app: 'CE Board Exam Simulator Inkpad',
+    version: 1,
     exportedAt: new Date().toISOString(),
-    metadata: pad,
-    pages,
+    metadata: meta,
+    canvases,
   };
 }
 
-export async function importScratchpadBundle(bundle: any): Promise<ScratchpadMetadata> {
-  if (!bundle || !bundle.metadata) {
-    throw new Error('Invalid bundle format: Missing scratchpad metadata.');
+export async function importScratchpadBundle(parsed: unknown): Promise<ScratchpadMetadata> {
+  if (!parsed || typeof parsed !== 'object') {
+    throw new Error('Invalid scratchpad bundle.');
+  }
+  const obj = parsed as Partial<ScratchpadBundle>;
+  if (!obj.metadata || typeof obj.metadata !== 'object') {
+    throw new Error('Missing scratchpad metadata.');
   }
 
-  const origMeta = bundle.metadata;
-  const newId = `imported_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
-  const importedPad: ScratchpadMetadata = {
-    ...origMeta,
-    id: newId,
-    title: `${origMeta.title || 'Imported Notes'} (Imported)`,
-    sessionKey: `scratchpad_${newId}_`,
-    updatedAt: new Date().toISOString(),
-    createdAt: new Date().toISOString(),
-    notesText: origMeta.notesText || '',
+  const now = new Date().toISOString();
+  const id = `pad-import-${Date.now()}`;
+  const sessionKey = `scratchpad_${id}_`;
+  const meta: ScratchpadMetadata = {
+    ...obj.metadata,
+    id,
+    title: obj.metadata.title || 'Imported Scratchpad',
+    createdAt: obj.metadata.createdAt || now,
+    updatedAt: now,
+    type: 'standalone',
+    paperTexture: obj.metadata.paperTexture || 'blueprint',
+    paperBgColor: obj.metadata.paperBgColor || '#06131c',
+    dpi: obj.metadata.dpi || 600,
+    notesText: obj.metadata.notesText || '',
+    totalPages: obj.metadata.totalPages || 5,
+    sessionKey,
   };
 
-  if (Array.isArray(bundle.pages)) {
-    for (const pageItem of bundle.pages) {
-      if (pageItem.dataUrl && pageItem.page) {
-        await idbSaveCanvas(
-          `${importedPad.sessionKey}ce_scratchpad_canvas_page_${pageItem.page}`,
-          pageItem.dataUrl
-        );
+  if (obj.canvases && typeof obj.canvases === 'object') {
+    for (const [pageKey, dataUrl] of Object.entries(obj.canvases)) {
+      if (typeof dataUrl !== 'string') continue;
+      const numMatch = pageKey.match(/(\d+)/);
+      const pageNum = numMatch ? numMatch[1] : '1';
+      await idbSaveCanvas(`${sessionKey}ce_scratchpad_canvas_page_${pageNum}`, dataUrl);
+      if (pageNum === '1' && !meta.thumbnail) {
+        meta.thumbnail = dataUrl;
       }
     }
   }
 
-  const current = getAllScratchpads();
-  saveScratchpadRecords([importedPad, ...current]);
-  return importedPad;
+  writeRecords([meta, ...readRecords()]);
+  return meta;
 }
 
 export function generateScratchpadSvg(
-  pad: ScratchpadMetadata,
-  pageNumber: number = 1,
-  sheetDataUrl?: string
+  meta: ScratchpadMetadata,
+  pageNumber = 1,
+  imageDataUrl?: string
 ): string {
-  const bg = pad.paperBgColor || '#06131c';
-  const width = 800;
-  const height = 1100;
+  const safeTitle = (meta.title || 'Scratchpad').replace(/[<>&"']/g, '');
+  const bg = meta.paperBgColor || '#06131c';
+  const imgTag = imageDataUrl
+    ? `<image href="${imageDataUrl}" x="0" y="0" width="800" height="1100" preserveAspectRatio="xMidYMid meet" />`
+    : `<text x="40" y="80" fill="#38bdf8" font-family="monospace" font-size="18">${safeTitle} — Sheet ${pageNumber}</text>`;
 
-  if (sheetDataUrl) {
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}">
-      <rect width="100%" height="100%" fill="${bg}"/>
-      <image href="${sheetDataUrl}" width="${width}" height="${height}" preserveAspectRatio="none"/>
-    </svg>`;
-  }
-
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}">
-    <rect width="100%" height="100%" fill="${bg}"/>
-    <defs>
-      <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
-        <path d="M 20 0 L 0 0 0 20" fill="none" stroke="rgba(56,189,248,0.12)" stroke-width="0.7"/>
-      </pattern>
-    </defs>
-    <rect width="100%" height="100%" fill="url(#grid)"/>
-    <text x="40" y="50" fill="#38bdf8" font-size="20" font-family="sans-serif" font-weight="bold">${pad.title}</text>
-    <text x="40" y="80" fill="#94a3b8" font-size="12" font-family="sans-serif">Page ${pageNumber} of ${pad.totalPages} • CE Board Examination Simulator</text>
-  </svg>`;
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1100" viewBox="0 0 800 1100">
+  <rect width="800" height="1100" fill="${bg}" />
+  ${imgTag}
+</svg>`;
 }
 
 export function downloadFile(content: string, filename: string, mimeType: string): void {

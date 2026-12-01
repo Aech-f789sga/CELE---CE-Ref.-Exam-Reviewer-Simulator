@@ -1,115 +1,109 @@
-/**
- * Opera GX Sound System for CE Board Exam Reviewer
- * Plays authentic Opera GX notification sounds and synthesized cyber audio cues
- */
+let sharedCtx: AudioContext | null = null;
+const SOUND_PREF_KEY = 'ce_board_gx_sound_enabled';
 
-const STORAGE_KEY_GX_SOUND = 'ce_board_gx_sound_enabled';
-const NOTIFICATION_AUDIO_URL = '/opera-gx/notification.mp3';
-
-let notificationAudio: HTMLAudioElement | null = null;
-let audioCtx: AudioContext | null = null;
-
-export const isGxSoundEnabled = (): boolean => {
-  if (typeof window === 'undefined') return true;
-  const stored = localStorage.getItem(STORAGE_KEY_GX_SOUND);
-  return stored !== null ? stored === 'true' : true;
-};
-
-export const setGxSoundEnabled = (enabled: boolean): void => {
-  if (typeof window === 'undefined') return;
-  localStorage.setItem(STORAGE_KEY_GX_SOUND, String(enabled));
-  window.dispatchEvent(new CustomEvent('gx_sound_toggled', { detail: enabled }));
-};
-
-const getAudioContext = (): AudioContext | null => {
+function getCtx(): AudioContext | null {
   if (typeof window === 'undefined') return null;
-  if (!audioCtx) {
-    const AudioContextClass = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    if (AudioContextClass) {
-      audioCtx = new AudioContextClass();
+  const Ctx =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!Ctx) return null;
+  if (!sharedCtx) {
+    try {
+      sharedCtx = new Ctx();
+    } catch {
+      return null;
     }
   }
-  if (audioCtx && audioCtx.state === 'suspended') {
-    audioCtx.resume().catch(() => {});
+  if (sharedCtx.state === 'suspended') {
+    sharedCtx.resume().catch(() => undefined);
   }
-  return audioCtx;
-};
+  return sharedCtx;
+}
 
-export type GxSoundType = 'notification' | 'click' | 'switch' | 'success' | 'alert';
-
-export const playGxSound = (type: GxSoundType = 'click'): void => {
-  if (!isGxSoundEnabled()) return;
-
+export function isGxSoundEnabled(): boolean {
   try {
-    if (type === 'notification' || type === 'success') {
-      if (!notificationAudio) {
-        notificationAudio = new Audio(NOTIFICATION_AUDIO_URL);
-        notificationAudio.volume = 0.45;
-      }
-      notificationAudio.currentTime = 0;
-      notificationAudio.play().catch(() => {
-        // Fallback to synth if audio file play blocked
-        playSynthesizedCyberCue(type);
-      });
-      return;
-    }
-
-    playSynthesizedCyberCue(type);
+    const raw = localStorage.getItem(SOUND_PREF_KEY);
+    return raw === null ? true : raw === 'true';
   } catch {
-    // Audio playback error ignored safely
+    return true;
   }
-};
+}
 
-/**
- * High-tech synthesized cyber audio cues matching Opera GX interface sounds
- */
-function playSynthesizedCyberCue(type: GxSoundType): void {
-  const ctx = getAudioContext();
+export function setGxSoundEnabled(enabled: boolean): void {
+  try {
+    localStorage.setItem(SOUND_PREF_KEY, String(enabled));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export type GxSoundName =
+  | 'click'
+  | 'flip'
+  | 'correct'
+  | 'wrong'
+  | 'complete'
+  | 'hover'
+  | 'tick'
+  | 'success';
+
+export function playGxSound(type: GxSoundName = 'click'): void {
+  if (!isGxSoundEnabled()) return;
+  const ctx = getCtx();
   if (!ctx) return;
 
-  const now = ctx.currentTime;
-  const osc = ctx.createOscillator();
-  const gain = ctx.createGain();
+  try {
+    const now = ctx.currentTime;
+    const playTone = (
+      freq: number,
+      startOffset: number,
+      duration: number,
+      wave: OscillatorType = 'sine',
+      gainVal = 0.06
+    ) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = wave;
+      osc.frequency.setValueAtTime(freq, now + startOffset);
+      gain.gain.setValueAtTime(0.0001, now + startOffset);
+      gain.gain.exponentialRampToValueAtTime(gainVal, now + startOffset + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + startOffset + duration);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + startOffset);
+      osc.stop(now + startOffset + duration + 0.02);
+    };
 
-  osc.connect(gain);
-  gain.connect(ctx.destination);
-
-  if (type === 'click') {
-    // Subtle crisp high-tech click
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(800, now);
-    osc.frequency.exponentialRampToValueAtTime(320, now + 0.04);
-    gain.gain.setValueAtTime(0.08, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
-    osc.start(now);
-    osc.stop(now + 0.045);
-  } else if (type === 'switch') {
-    // Opera GX tab switch swoosh
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(420, now);
-    osc.frequency.exponentialRampToValueAtTime(960, now + 0.08);
-    gain.gain.setValueAtTime(0.06, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
-    osc.start(now);
-    osc.stop(now + 0.085);
-  } else if (type === 'alert') {
-    // Futuristic warning ping
-    osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(580, now);
-    osc.frequency.setValueAtTime(880, now + 0.06);
-    gain.gain.setValueAtTime(0.12, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
-    osc.start(now);
-    osc.stop(now + 0.185);
-  } else {
-    // Positive melodic chime
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(523.25, now); // C5
-    osc.frequency.setValueAtTime(659.25, now + 0.07); // E5
-    osc.frequency.setValueAtTime(783.99, now + 0.14); // G5
-    gain.gain.setValueAtTime(0.1, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
-    osc.start(now);
-    osc.stop(now + 0.29);
+    switch (type) {
+      case 'correct':
+      case 'success':
+        playTone(523.25, 0, 0.1, 'triangle', 0.07);
+        playTone(659.25, 0.07, 0.14, 'triangle', 0.07);
+        break;
+      case 'wrong':
+        playTone(220, 0, 0.12, 'sawtooth', 0.04);
+        playTone(174.61, 0.09, 0.16, 'sawtooth', 0.035);
+        break;
+      case 'complete':
+        playTone(523.25, 0, 0.1, 'triangle', 0.07);
+        playTone(659.25, 0.08, 0.1, 'triangle', 0.07);
+        playTone(783.99, 0.16, 0.2, 'triangle', 0.08);
+        break;
+      case 'flip':
+        playTone(380, 0, 0.06, 'sine', 0.04);
+        break;
+      case 'hover':
+        playTone(480, 0, 0.03, 'sine', 0.02);
+        break;
+      case 'tick':
+        playTone(620, 0, 0.035, 'square', 0.025);
+        break;
+      case 'click':
+      default:
+        playTone(440, 0, 0.045, 'sine', 0.035);
+        break;
+    }
+  } catch {
+    // ignore WebAudio failures
   }
 }

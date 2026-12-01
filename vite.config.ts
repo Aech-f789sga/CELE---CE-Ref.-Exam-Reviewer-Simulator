@@ -1,41 +1,76 @@
-import { defineConfig } from 'vite';
+import fs from 'node:fs';
+import path from 'node:path';
+import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
-// https://vitejs.dev/config/
+function bookletImagesPlugin(): Plugin {
+  const VIRTUAL_PREFIX = '\0booklet-img:';
+  const publicImagesDir = path.resolve(__dirname, 'public/images');
+
+  const makeSvgFallback = (label: string) => {
+    const safe = label.replace(/[<>&"']/g, '');
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="240" viewBox="0 0 640 240"><rect width="640" height="240" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="2"/><text x="320" y="112" text-anchor="middle" font-family="sans-serif" font-size="14" font-weight="600" fill="#334155">Booklet Scan Reference</text><text x="320" y="138" text-anchor="middle" font-family="monospace" font-size="12" fill="#64748b">${safe}</text></svg>`;
+    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  };
+
+  return {
+    name: 'booklet-images-fallback',
+    enforce: 'pre',
+    resolveId(source, importer) {
+      if (!importer) return null;
+      if (!/(?:^|\/)images\/.+\.(png|jpe?g|webp|gif|svg)$/i.test(source)) return null;
+      const resolved = path.resolve(path.dirname(importer), source);
+      if (fs.existsSync(resolved)) return null;
+
+      const idx = source.indexOf('images/');
+      const relFromImages = idx >= 0 ? source.slice(idx + 'images/'.length) : path.basename(source);
+      const publicCandidate = path.join(publicImagesDir, relFromImages);
+      if (fs.existsSync(publicCandidate)) {
+        return `${VIRTUAL_PREFIX}pub:/images/${relFromImages}`;
+      }
+      return `${VIRTUAL_PREFIX}svg:${relFromImages}`;
+    },
+    load(id) {
+      if (!id.startsWith(VIRTUAL_PREFIX)) return null;
+      const payload = id.slice(VIRTUAL_PREFIX.length);
+      if (payload.startsWith('pub:')) {
+        return `export default ${JSON.stringify(payload.slice(4))};`;
+      }
+      if (payload.startsWith('svg:')) {
+        return `export default ${JSON.stringify(makeSvgFallback(payload.slice(4)))};`;
+      }
+      return null;
+    },
+  };
+}
+
 export default defineConfig({
   plugins: [
+    bookletImagesPlugin(),
     react(),
     tailwindcss(),
     VitePWA({
       registerType: 'prompt',
-      includeAssets: ['favicon.svg', 'apple-touch-icon.png', 'icon.svg'],
+      includeAssets: [
+        'favicon.svg',
+        'apple-touch-icon.png',
+        'pwa-192x192.png',
+        'pwa-512x512.png',
+        'pwa-maskable-512x512.png',
+      ],
       manifest: {
-        id: '/',
-        name: 'CE Board Exam Reviewer & Simulator',
-        short_name: 'CE Board',
-        description: 'Philippine Civil Engineering Licensure Examination simulator for MSTC, HPGE, and PSAD with 2011-2025 past papers, figures, step-by-step solutions, timer modes, and PRC composite rating evaluation.',
-        theme_color: '#0f172a',
-        background_color: '#020617',
+        name: 'Remix CE Board Exam Reviewer & Simulator',
+        short_name: 'CE Board Reviewer',
+        description:
+          'Philippine Civil Engineering Licensure Exam (CELE) Reviewer & Simulator covering MSTC, HPGE, and PSAD.',
+        theme_color: '#0b1120',
+        background_color: '#0b1120',
         display: 'standalone',
-        orientation: 'any',
-        start_url: '/',
-        scope: '/',
-        categories: ['education', 'productivity'],
         icons: [
-          {
-            src: '/pwa-192x192.png',
-            sizes: '192x192',
-            type: 'image/png',
-            purpose: 'any',
-          },
-          {
-            src: '/pwa-512x512.png',
-            sizes: '512x512',
-            type: 'image/png',
-            purpose: 'any',
-          },
+          { src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' },
+          { src: '/pwa-512x512.png', sizes: '512x512', type: 'image/png' },
           {
             src: '/pwa-maskable-512x512.png',
             sizes: '512x512',
@@ -45,70 +80,17 @@ export default defineConfig({
         ],
       },
       workbox: {
-        // The second and third patterns are deliberately narrow. A bare `jpg`
-        // in the first list would sweep in `public/3d/**/*.jpg` — 359 MB of
-        // scene textures that are meant to load on demand — and turn a 33 MB
-        // precache into a 400 MB one. The Strength and Hydraulics panels are
-        // the only JPEGs the app needs offline.
-        globPatterns: [
-          '**/*.{js,css,html,ico,png,svg,woff,woff2,ttf,webmanifest}',
-          'images/strength/*.jpg',
-          'images/hydraulics/*.jpg',
-        ],
-        maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
-        runtimeCaching: [
-          {
-            urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
-            handler: 'CacheFirst',
-            options: {
-              cacheName: 'google-fonts-cache',
-              expiration: {
-                maxEntries: 10,
-                maxAgeSeconds: 60 * 60 * 24 * 365,
-              },
-              cacheableResponse: {
-                statuses: [0, 200],
-              },
-            },
-          },
-          {
-            urlPattern: /^https:\/\/fonts\.gstatic\.com\/.*/i,
-            handler: 'CacheFirst',
-            options: {
-              cacheName: 'gstatic-fonts-cache',
-              expiration: {
-                maxEntries: 20,
-                maxAgeSeconds: 60 * 60 * 24 * 365,
-              },
-              cacheableResponse: {
-                statuses: [0, 200],
-              },
-            },
-          },
-          {
-            urlPattern: /^https:\/\/cdn\.jsdelivr\.net\/.*/i,
-            handler: 'CacheFirst',
-            options: {
-              cacheName: 'cdn-assets-cache',
-              expiration: {
-                maxEntries: 20,
-                maxAgeSeconds: 60 * 60 * 24 * 30,
-              },
-              cacheableResponse: {
-                statuses: [0, 200],
-              },
-            },
-          },
-        ],
-      },
-      devOptions: {
-        enabled: true,
-        type: 'module',
+        globPatterns: ['**/*.{js,css,html,svg,png,jpg,webp,woff2}'],
+        maximumFileSizeToCacheInBytes: 15 * 1024 * 1024,
       },
     }),
   ],
   server: {
     port: 3000,
     host: '0.0.0.0',
+    allowedHosts: true,
+  },
+  build: {
+    chunkSizeWarningLimit: 2000,
   },
 });

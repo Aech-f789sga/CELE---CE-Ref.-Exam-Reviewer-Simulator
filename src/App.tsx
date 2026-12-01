@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { Analytics } from '@vercel/analytics/react';
 import {
   SubjectArea,
   ExamMonth,
@@ -1295,7 +1294,6 @@ export default function App() {
   return (
     <AuthProvider>
       <MainApp />
-      <Analytics />
     </AuthProvider>
   );
 }

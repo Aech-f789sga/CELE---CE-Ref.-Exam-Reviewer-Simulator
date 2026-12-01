@@ -555,7 +555,9 @@ export function getSubjectStats(
 ) {
   const list = getBaseQuestions(subject, year, month, source);
   const withFigures = list.filter((q) => !!q.figureSvg).length;
-  const pagesCovered = Array.from(new Set(list.map((q) => q.pageNumber))).sort((a, b) => a - b);
+  const pagesCovered = Array.from(
+    new Set(list.map((q) => q.pageNumber).filter((p): p is number => typeof p === 'number'))
+  ).sort((a, b) => a - b);
   return {
     total: list.length,
     withFigures,

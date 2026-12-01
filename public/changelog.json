@@ -2,25 +2,6 @@
   "note": "Release notes shown in the update prompt and the What's new panel. Newest first. Edit this file only — src/data/changelog.ts imports it and re-fetches it from the network so a stale tab can name the build it is about to receive.",
   "releases": [
     {
-      "version": "1.11.0",
-      "date": "2026-11-26",
-      "title": "Hydraulics joins the by-topic drills",
-      "changes": [
-        {
-          "kind": "content",
-          "text": "A seventh by-topic subject: Hydraulics, 178 items across nine sections — flow rate, Bernoulli, power and pumps, orifices, pipe flow, pipe systems, the three-reservoir problem, open channel and momentum. Pick a section, or several, and sit as many items as you want from each."
-        },
-        {
-          "kind": "new",
-          "text": "The drawings come with it. Sixty-three of these items read off a sketch — a siphon, a pipe junction, a trapezoidal channel, a three-reservoir network — so each one is reproduced as a panel cut from the scanned page, tables and dimension labels included."
-        },
-        {
-          "kind": "content",
-          "text": "No answer key yet. The booklet prints problems only, so every Hydraulics item gets the same treatment Physics and Strength have: it opens, it takes your answers and your ratings, but nothing is marked right or wrong until the key is published. A sitting with no key does not record a score."
-        }
-      ]
-    },
-    {
       "version": "1.10.0",
       "date": "2026-11-23",
       "title": "Strength of Materials joins the by-topic drills",

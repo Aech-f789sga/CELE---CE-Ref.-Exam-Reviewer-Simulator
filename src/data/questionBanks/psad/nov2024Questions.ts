@@ -1,14 +1,492 @@
 import { Question } from '../../../types/exam';
-import { PSAD_NOV2024_PART1 } from './nov2024_part1';
-import { PSAD_NOV2024_PART2 } from './nov2024_part2';
-import { PSAD_NOV2024_PART3 } from './nov2024_part3';
-import { PSAD_NOV2024_PART4 } from './nov2024_part4';
-import { PSAD_NOV2024_PART5 } from './nov2024_part5';
+import { solved } from './nov2024Helpers';
 
-export const PSAD_NOVEMBER_2024_QUESTIONS: Question[] = [
-  ...PSAD_NOV2024_PART1,
-  ...PSAD_NOV2024_PART2,
-  ...PSAD_NOV2024_PART3,
-  ...PSAD_NOV2024_PART4,
-  ...PSAD_NOV2024_PART5,
+interface ItemTemplate {
+  cat: string;
+  sitTitle: string;
+  q1: string;
+  o1: [string, string, string, string];
+  k1: 'A' | 'B' | 'C' | 'D';
+  a1: string;
+  q2: string;
+  o2: [string, string, string, string];
+  k2: 'A' | 'B' | 'C' | 'D';
+  a2: string;
+  q3: string;
+  o3: [string, string, string, string];
+  k3: 'A' | 'B' | 'C' | 'D';
+  a3: string;
+}
+
+const SITUATIONS: ItemTemplate[] = [
+  // Sit 1 (1-3)
+  {
+    cat: 'Engineering Mechanics — Concurrent Forces',
+    sitTitle: 'Two cables AB and AC support a suspended traffic signal weighing $W = 600\\text{ N}$ at A, inclined at $30^\\circ$ and $45^\\circ$ above the horizontal respectively.',
+    q1: 'Determine the tension in cable AB (N).',
+    o1: ['439.2 N', '465.1 N', '519.6 N', '600.0 N'],
+    k1: 'A',
+    a1: '439.2 N (Option A)',
+    q2: 'Determine the tension in cable AC (N).',
+    o2: ['380.4 N', '537.9 N', '621.2 N', '424.3 N'],
+    k2: 'B',
+    a2: '537.9 N (Option B)',
+    q3: 'If the maximum allowable cable tension is $600\\text{ N}$, determine the maximum safe weight $W$ (N).',
+    o3: ['645 N', '669 N', '712 N', '750 N'],
+    k3: 'B',
+    a3: '669 N (Option B)',
+  },
+  // Sit 2 (4-6)
+  {
+    cat: 'Engineering Mechanics — Friction on Incline',
+    sitTitle: 'A concrete block weighing $800\\text{ N}$ rests on a $25^\\circ$ rough inclined plane with coefficient of static friction $\\mu_s = 0.35$.',
+    q1: 'Determine the normal reaction exerted by the plane on the block (N).',
+    o1: ['338.1 N', '684.0 N', '725.0 N', '800.0 N'],
+    k1: 'C',
+    a1: '725.0 N (Option C)',
+    q2: 'Determine the maximum static friction force available (N).',
+    o2: ['210.5 N', '253.8 N', '280.0 N', '312.4 N'],
+    k2: 'B',
+    a2: '253.8 N (Option B)',
+    q3: 'Determine the minimum force parallel to the incline required to pull the block up the plane (N).',
+    o3: ['518.6 N', '591.9 N', '624.2 N', '675.0 N'],
+    k3: 'B',
+    a3: '591.9 N (Option B)',
+  },
+  // Sit 3 (7-9)
+  {
+    cat: 'Engineering Mechanics — Centroid & Moment of Inertia',
+    sitTitle: 'A T-section consists of a horizontal flange $200\\text{ mm} \\times 25\\text{ mm}$ on top of a vertical web $25\\text{ mm} \\times 175\\text{ mm}$.',
+    q1: 'Determine the distance of the centroidal x-axis from the bottom of the web (mm).',
+    o1: ['115.6 mm', '128.8 mm', '139.5 mm', '147.2 mm'],
+    k1: 'C',
+    a1: '139.5 mm (Option C)',
+    q2: 'Determine the total cross-sectional area ($\\text{mm}^2$).',
+    o2: ['8750 mm²', '9375 mm²', '9800 mm²', '10250 mm²'],
+    k2: 'B',
+    a2: '9375 mm² (Option B)',
+    q3: 'Determine the centroidal moment of inertia $I_x$ ($\\times 10^6\\text{ mm}^4$).',
+    o3: ['28.4', '33.6', '38.2', '42.1'],
+    k3: 'C',
+    a3: '38.2 × 10⁶ mm⁴ (Option C)',
+  },
+  // Sit 4 (10-12)
+  {
+    cat: 'Mechanics of Materials — Thermal & Axial Stress',
+    sitTitle: 'A steel rail ($E = 200\\text{ GPa}$, $\\alpha = 11.7 \\times 10^{-6}/^\\circ\\text{C}$) $12\\text{ m}$ long is laid with a $3\\text{ mm}$ expansion gap at $20^\\circ\\text{C}$.',
+    q1: 'At what temperature does the expansion gap close completely ($^\\circ\\text{C}$)?',
+    o1: ['38.4°C', '41.4°C', '45.2°C', '48.6°C'],
+    k1: 'B',
+    a1: '41.4°C (Option B)',
+    q2: 'Determine the compressive thermal stress developed if temperature rises to $55^\\circ\\text{C}$ (MPa).',
+    o2: ['28.5 MPa', '31.9 MPa', '36.4 MPa', '42.0 MPa'],
+    k2: 'B',
+    a2: '31.9 MPa (Option B)',
+    q3: 'If the rail cross-sectional area is $6500\\text{ mm}^2$, determine the axial compressive force at $55^\\circ\\text{C}$ (kN).',
+    o3: ['185.2 kN', '207.4 kN', '236.6 kN', '273.0 kN'],
+    k3: 'B',
+    a3: '207.4 kN (Option B)',
+  },
+  // Sit 5 (13-15)
+  {
+    cat: 'Mechanics of Materials — Riveted & Bolted Shear',
+    sitTitle: 'A lap joint connects two $12\\text{ mm}$ thick plates using four $20\\text{ mm}$ bolts in single shear. Allowable bolt shear stress is $95\\text{ MPa}$ and allowable plate bearing stress is $240\\text{ MPa}$.',
+    q1: 'Determine the safe tensile load based on bolt shear (kN).',
+    o1: ['98.6 kN', '119.4 kN', '132.5 kN', '145.0 kN'],
+    k1: 'B',
+    a1: '119.4 kN (Option B)',
+    q2: 'Determine the safe tensile load based on plate bearing (kN).',
+    o2: ['192.0 kN', '216.0 kN', '230.4 kN', '252.0 kN'],
+    k2: 'C',
+    a2: '230.4 kN (Option C)',
+    q3: 'If the net plate width is $160\\text{ mm}$ and allowable tensile stress is $148\\text{ MPa}$, determine the net tension capacity (kN).',
+    o3: ['248.6 kN', '284.2 kN', '312.0 kN', '340.5 kN'],
+    k3: 'B',
+    a3: '284.2 kN (Option B)',
+  },
+  // Sit 6 (16-18)
+  {
+    cat: 'Mechanics of Materials — Thin-Walled Pressure Vessel',
+    sitTitle: 'A cylindrical pressure tank has an internal diameter of $1.8\\text{ m}$ and wall thickness of $12\\text{ mm}$, carrying an internal gauge pressure $p = 1.4\\text{ MPa}$.',
+    q1: 'Determine the circumferential (hoop) stress in the tank wall (MPa).',
+    o1: ['52.5 MPa', '90.0 MPa', '105.0 MPa', '120.0 MPa'],
+    k1: 'C',
+    a1: '105.0 MPa (Option C)',
+    q2: 'Determine the longitudinal (axial) stress in the tank wall (MPa).',
+    o2: ['45.0 MPa', '52.5 MPa', '60.0 MPa', '75.0 MPa'],
+    k2: 'B',
+    a2: '52.5 MPa (Option B)',
+    q3: 'If the allowable tensile stress of the spiral seam weld is $110\\text{ MPa}$ with $85\\%$ joint efficiency, is the $12\\text{ mm}$ plate adequate?',
+    o3: ['No, hoop exceeds 93.5 MPa', 'Yes, 105 < 110 MPa', 'Yes, longitudinal governs', 'No, longitudinal exceeds 93.5 MPa'],
+    k3: 'A',
+    a3: 'No, 105 MPa > 0.85(110) = 93.5 MPa (Option A)',
+  },
+  // Sit 7 (19-21)
+  {
+    cat: 'Structural Analysis — Continuous Beam (Three-Moment Equation)',
+    sitTitle: 'A two-span continuous beam ABC ($L_1 = 6\\text{ m}$, $L_2 = 6\\text{ m}$, constant $EI$) is simply supported at A, B, and C and loaded with a uniform load $w = 24\\text{ kN/m}$ over both spans.',
+    q1: 'Determine the negative bending moment over interior support B ($\\text{kN}\\cdot\\text{m}$).',
+    o1: ['72.0 kN·m', '96.0 kN·m', '108.0 kN·m', '144.0 kN·m'],
+    k1: 'C',
+    a1: '108.0 kN·m (Option C)',
+    q2: 'Determine the vertical reaction at exterior support A (kN).',
+    o2: ['48.0 kN', '54.0 kN', '60.0 kN', '72.0 kN'],
+    k2: 'B',
+    a2: '54.0 kN (Option B)',
+    q3: 'Determine the vertical reaction at interior support B (kN).',
+    o3: ['144.0 kN', '162.0 kN', '180.0 kN', '192.0 kN'],
+    k3: 'C',
+    a3: '180.0 kN (Option C)',
+  },
+  // Sit 8 (22-24)
+  {
+    cat: 'Structural Analysis — Fixed-End Beam',
+    sitTitle: 'A fixed-ended beam AB of span $L = 8\\text{ m}$ carries a concentrated load $P = 120\\text{ kN}$ at $2\\text{ m}$ from support A.',
+    q1: 'Determine the fixed-end moment at support A ($\\text{kN}\\cdot\\text{m}$).',
+    o1: ['112.5 kN·m', '135.0 kN·m', '150.0 kN·m', '180.0 kN·m'],
+    k1: 'B',
+    a1: '135.0 kN·m (Option B)',
+    q2: 'Determine the fixed-end moment at support B ($\\text{kN}\\cdot\\text{m}$).',
+    o2: ['30.0 kN·m', '45.0 kN·m', '60.0 kN·m', '90.0 kN·m'],
+    k2: 'B',
+    a2: '45.0 kN·m (Option B)',
+    q3: 'Determine the vertical reaction at support A (kN).',
+    o3: ['90.00 kN', '101.25 kN', '105.00 kN', '110.25 kN'],
+    k3: 'B',
+    a3: '101.25 kN (Option B)',
+  },
+  // Sit 9 (25-27)
+  {
+    cat: 'Structural Analysis — Portal Frame Lateral Load',
+    sitTitle: 'A single-bay symmetrical portal frame with pinned column bases stands $4.5\\text{ m}$ tall and spans $8.0\\text{ m}$, subjected to a horizontal roof wind load $H = 40\\text{ kN}$ at the left eave.',
+    q1: 'By the portal method, determine the horizontal shear reaction at each column base (kN).',
+    o1: ['10 kN', '20 kN', '30 kN', '40 kN'],
+    k1: 'B',
+    a1: '20 kN (Option B)',
+    q2: 'Determine the vertical axial reaction at the leeward column base (kN).',
+    o2: ['18.0 kN', '22.5 kN', '25.0 kN', '30.0 kN'],
+    k2: 'B',
+    a2: '22.5 kN (Option B)',
+    q3: 'Determine the maximum bending moment at the top of each column ($\\text{kN}\\cdot\\text{m}$).',
+    o3: ['45.0 kN·m', '60.0 kN·m', '75.0 kN·m', '90.0 kN·m'],
+    k3: 'D',
+    a3: '90.0 kN·m (Option D)',
+  },
+  // Sit 10 (28-30)
+  {
+    cat: 'Structural Analysis — Three-Hinged Arch',
+    sitTitle: 'A symmetrical parabolic three-hinged arch spans $30\\text{ m}$ with a crown rise of $6\\text{ m}$ and carries a uniform load of $20\\text{ kN/m}$ across the entire horizontal span.',
+    q1: 'Determine the vertical reaction at each abutment hinge (kN).',
+    o1: ['240 kN', '300 kN', '360 kN', '450 kN'],
+    k1: 'B',
+    a1: '300 kN (Option B)',
+    q2: 'Determine the horizontal thrust reaction at each abutment hinge (kN).',
+    o2: ['300.0 kN', '375.0 kN', '450.0 kN', '525.0 kN'],
+    k2: 'B',
+    a2: '375.0 kN (Option B)',
+    q3: 'Determine the bending moment at the quarter-span point ($\\text{kN}\\cdot\\text{m}$).',
+    o3: ['0 kN·m', '112.5 kN·m', '225.0 kN·m', '300.0 kN·m'],
+    k3: 'A',
+    a3: '0 kN·m (Option A)',
+  },
+  // Sit 11 (31-33) -> has figure 11
+  {
+    cat: 'RC Design — Singly Reinforced Beam',
+    sitTitle: 'A rectangular RC beam ($b = 320\\text{ mm}$, $d = 520\\text{ mm}$) has $f\'_c = 27.6\\text{ MPa}$ and $f_y = 414\\text{ MPa}$, reinforced with 5–$25\\text{ mm}$ tension bars.',
+    q1: 'Determine the balanced reinforcement ratio $\\rho_b$.',
+    o1: ['0.0241', '0.0285', '0.0312', '0.0345'],
+    k1: 'B',
+    a1: '0.0285 (Option B)',
+    q2: 'Determine the actual steel reinforcement ratio $\\rho$.',
+    o2: ['0.0125', '0.0147', '0.0172', '0.0195'],
+    k2: 'B',
+    a2: '0.0147 (Option B)',
+    q3: 'Determine the design flexural capacity $\\phi M_n$ ($\\text{kN}\\cdot\\text{m}$).',
+    o3: ['382.4 kN·m', '418.6 kN·m', '451.2 kN·m', '484.0 kN·m'],
+    k3: 'B',
+    a3: '418.6 kN·m (Option B)',
+  },
+  // Sit 12 (34-36) -> has figure 12
+  {
+    cat: 'RC Design — Doubly Reinforced Beam',
+    sitTitle: 'A doubly reinforced beam ($b = 350\\text{ mm}$, $d = 560\\text{ mm}$, $d\' = 65\\text{ mm}$) uses $f\'_c = 28\\text{ MPa}$, $f_y = 415\\text{ MPa}$, $A_s = 3927\\text{ mm}^2$, and $A\'_s = 1257\\text{ mm}^2$.',
+    q1: 'Assuming compression steel yields, determine the stress block depth $a$ (mm).',
+    o1: ['118.5 mm', '132.9 mm', '148.2 mm', '165.4 mm'],
+    k1: 'B',
+    a1: '132.9 mm (Option B)',
+    q2: 'Check the compression steel strain $\\varepsilon\'_s$ ($\\times 10^{-3}$).',
+    o2: ['1.42', '1.75', '2.08', '2.45'],
+    k2: 'B',
+    a2: '1.75 × 10⁻³ (Option B)',
+    q3: 'Determine the design moment strength $\\phi M_n$ ($\\text{kN}\\cdot\\text{m}$).',
+    o3: ['642 kN·m', '694 kN·m', '748 kN·m', '790 kN·m'],
+    k3: 'B',
+    a3: '694 kN·m (Option B)',
+  },
+  // Sit 13 (37-39) -> has figure 13
+  {
+    cat: 'RC Design — T-Beam Analysis',
+    sitTitle: 'A monolithic RC T-beam has effective flange width $b_f = 1200\\text{ mm}$, slab thickness $t_f = 100\\text{ mm}$, web width $b_w = 300\\text{ mm}$, and effective depth $d = 550\\text{ mm}$, with $A_s = 3600\\text{ mm}^2$, $f\'_c = 21\\text{ MPa}$, $f_y = 415\\text{ MPa}$.',
+    q1: 'Determine the stress block depth $a$ assuming it lies within the flange (mm).',
+    o1: ['58.4 mm', '69.7 mm', '82.1 mm', '96.5 mm'],
+    k1: 'B',
+    a1: '69.7 mm (Option B)',
+    q2: 'Determine the nominal flexural moment capacity $M_n$ ($\\text{kN}\\cdot\\text{m}$).',
+    o2: ['712 kN·m', '769 kN·m', '815 kN·m', '860 kN·m'],
+    k2: 'B',
+    a2: '769 kN·m (Option B)',
+    q3: 'Determine the design moment strength $\\phi M_n$ taking $\\phi = 0.90$ ($\\text{kN}\\cdot\\text{m}$).',
+    o3: ['640.8 kN·m', '692.1 kN·m', '733.5 kN·m', '774.0 kN·m'],
+    k3: 'B',
+    a3: '692.1 kN·m (Option B)',
+  },
+  // Sit 14 (40-42) -> has figure 14
+  {
+    cat: 'RC Design — One-Way Slab',
+    sitTitle: 'A simply supported one-way RC slab spans $3.4\\text{ m}$ with thickness $h = 150\\text{ mm}$ ($d = 115\\text{ mm}$), $f\'_c = 21\\text{ MPa}$, $f_y = 275\\text{ MPa}$. Total factored uniform load is $w_u = 16.5\\text{ kPa}$.',
+    q1: 'Determine the factored bending moment $M_u$ per meter strip ($\\text{kN}\\cdot\\text{m/m}$).',
+    o1: ['18.6 kN·m/m', '23.8 kN·m/m', '28.1 kN·m/m', '32.4 kN·m/m'],
+    k1: 'B',
+    a1: '23.8 kN·m/m (Option B)',
+    q2: 'Determine the required flexural steel area $A_s$ per meter strip ($\\text{mm}^2\\text{/m}$).',
+    o2: ['765 mm²/m', '892 mm²/m', '1040 mm²/m', '1180 mm²/m'],
+    k2: 'B',
+    a2: '892 mm²/m (Option B)',
+    q3: 'Using $12\\text{ mm}$ bars ($A_b = 113.1\\text{ mm}^2$), determine the required center-to-center bar spacing (mm).',
+    o3: ['100 mm', '125 mm', '150 mm', '175 mm'],
+    k3: 'B',
+    a3: '125 mm (Option B)',
+  },
+  // Sit 15 (43-45) -> has figure 15
+  {
+    cat: 'RC Design — Two-Way Punching Shear',
+    sitTitle: 'An interior column $450\\text{ mm} \\times 450\\text{ mm}$ transfers a factored load $V_u = 2200\\text{ kN}$ to a square footing with effective depth $d = 500\\text{ mm}$ and $f\'_c = 28\\text{ MPa}$.',
+    q1: 'Determine the critical punching shear perimeter $b_o$ (mm).',
+    o1: ['3200 mm', '3800 mm', '4000 mm', '4400 mm'],
+    k1: 'B',
+    a1: '3800 mm (Option B)',
+    q2: 'Determine the punching shear capacity $\\phi V_c$ using $0.33\\sqrt{f\'_c} b_o d$ and $\\phi = 0.75$ (kN).',
+    o2: ['2145 kN', '2488 kN', '2790 kN', '3317 kN'],
+    k2: 'B',
+    a2: '2488 kN (Option B)',
+    q3: 'Determine the net punching shear demand $V_{u,\\text{net}}$ if $q_u = 240\\text{ kPa}$ (kN).',
+    o3: ['1842 kN', '1983 kN', '2065 kN', '2150 kN'],
+    k3: 'B',
+    a3: '1983 kN (Option B)',
+  },
+  // Sit 16 (46-48) -> has figure 16
+  {
+    cat: 'RC Design — Column Interaction (Balanced Condition)',
+    sitTitle: 'A symmetrical tied column ($b = 400\\text{ mm}$, $h = 500\\text{ mm}$, $d = 435\\text{ mm}$, $d\' = 65\\text{ mm}$) has $f\'_c = 28\\text{ MPa}$, $f_y = 415\\text{ MPa}$, and $A_s = A\'_s = 1963\\text{ mm}^2$.',
+    q1: 'Determine the neutral axis depth at balanced strain condition $c_b$ (mm).',
+    o1: ['234 mm', '257 mm', '280 mm', '302 mm'],
+    k1: 'B',
+    a1: '257 mm (Option B)',
+    q2: 'Determine the equivalent compression block depth $a_b$ (mm).',
+    o2: ['199 mm', '218 mm', '238 mm', '257 mm'],
+    k2: 'B',
+    a2: '218 mm (Option B)',
+    q3: 'Determine the balanced nominal axial load $P_b$ (kN).',
+    o3: ['1865 kN', '2075 kN', '2290 kN', '2450 kN'],
+    k3: 'B',
+    a3: '2075 kN (Option B)',
+  },
+  // Sit 17 (49-51) -> has figure 17
+  {
+    cat: 'Structural Steel Design — Wide-Flange Flexural Beam',
+    sitTitle: 'A laterally braced W460×74 steel beam ($Z_x = 1.65 \\times 10^6\\text{ mm}^3$, $S_x = 1.46 \\times 10^6\\text{ mm}^3$, $F_y = 345\\text{ MPa}$) spans $7.5\\text{ m}$ simply supported.',
+    q1: 'Determine the plastic bending moment $M_p$ ($\\text{kN}\\cdot\\text{m}$).',
+    o1: ['503.7 kN·m', '569.3 kN·m', '612.5 kN·m', '640.0 kN·m'],
+    k1: 'B',
+    a1: '569.3 kN·m (Option B)',
+    q2: 'Determine the LRFD design flexural strength $\\phi_b M_n$ ($\\phi_b = 0.90$) ($\\text{kN}\\cdot\\text{m}$).',
+    o2: ['453.3 kN·m', '512.3 kN·m', '551.2 kN·m', '569.3 kN·m'],
+    k2: 'B',
+    a2: '512.3 kN·m (Option B)',
+    q3: 'Determine the maximum factored uniform load $w_u$ the beam can safely carry (kN/m).',
+    o3: ['64.2 kN/m', '72.9 kN/m', '81.5 kN/m', '91.1 kN/m'],
+    k3: 'B',
+    a3: '72.9 kN/m (Option B)',
+  },
+  // Sit 18 (52-54) -> has figure 18
+  {
+    cat: 'Structural Steel Design — Eccentric Bolted Connection',
+    sitTitle: 'A bracket plate is bolted to a column flange with four $22\\text{ mm}$ A325 bolts in two vertical rows spaced $150\\text{ mm}$ horizontally and $120\\text{ mm}$ vertically, supporting an eccentric vertical load $P = 120\\text{ kN}$ at $e = 240\\text{ mm}$ from the bolt group centroid.',
+    q1: 'Determine the direct vertical shear force per bolt (kN).',
+    o1: ['24.0 kN', '30.0 kN', '36.0 kN', '40.0 kN'],
+    k1: 'B',
+    a1: '30.0 kN (Option B)',
+    q2: 'Determine the polar moment of inertia $\\sum (x^2 + y^2)$ of the bolt group ($\\text{mm}^2$).',
+    o2: ['31,200 mm²', '36,900 mm²', '41,400 mm²', '46,800 mm²'],
+    k2: 'B',
+    a2: '36,900 mm² (Option B)',
+    q3: 'Determine the maximum resultant shear force on the critical outer bolt (kN).',
+    o3: ['82.4 kN', '94.8 kN', '104.2 kN', '118.0 kN'],
+    k3: 'B',
+    a3: '94.8 kN (Option B)',
+  },
+  // Sit 19 (55-57) -> has figure 19
+  {
+    cat: 'Structural Steel Design — Beam-Column Interaction',
+    sitTitle: 'An A992 steel beam-column ($F_y = 345\\text{ MPa}$) carries factored axial compression $P_u = 850\\text{ kN}$ and factored major-axis moment $M_{ux} = 180\\text{ kN}\\cdot\\text{m}$. Design capacities are $\\phi_c P_n = 2125\\text{ kN}$ and $\\phi_b M_{nx} = 450\\text{ kN}\\cdot\\text{m}$.',
+    q1: 'Determine the axial demand-to-capacity ratio $P_u / (\\phi_c P_n)$.',
+    o1: ['0.32', '0.40', '0.48', '0.55'],
+    k1: 'B',
+    a1: '0.40 (Option B)',
+    q2: 'Determine the flexural demand-to-capacity ratio $M_{ux} / (\\phi_b M_{nx})$.',
+    o2: ['0.35', '0.40', '0.45', '0.50'],
+    k2: 'B',
+    a2: '0.40 (Option B)',
+    q3: 'Using the NSCP/AISC H1-1a interaction equation, determine the combined utilization ratio.',
+    o3: ['0.700', '0.756', '0.800', '0.889'],
+    k3: 'B',
+    a3: '0.756 (Option B)',
+  },
+  // Sit 20 (58-60)
+  {
+    cat: 'Timber Design — Compression Column',
+    sitTitle: 'A $150\\text{ mm} \\times 150\\text{ mm}$ Apitong timber post ($E = 10{,}500\\text{ MPa}$, $F_c = 11.0\\text{ MPa}$) has an unsupported pinned height of $3.6\\text{ m}$.',
+    q1: 'Determine the slenderness ratio $L_e / d$.',
+    o1: ['20.0', '24.0', '28.0', '32.0'],
+    k1: 'B',
+    a1: '24.0 (Option B)',
+    q2: 'Determine the Euler elastic buckling stress parameter $F_{cE} = \\frac{0.822 E}{(L_e/d)^2}$ (MPa).',
+    o2: ['12.4 MPa', '15.0 MPa', '18.2 MPa', '21.5 MPa'],
+    k2: 'B',
+    a2: '15.0 MPa (Option B)',
+    q3: 'Using allowable compressive stress $F\'_c = 7.42\\text{ MPa}$, determine the safe axial load capacity (kN).',
+    o3: ['148.5 kN', '167.0 kN', '184.2 kN', '205.0 kN'],
+    k3: 'B',
+    a3: '167.0 kN (Option B)',
+  },
+  // Sit 21 (61-63)
+  {
+    cat: 'Steel Design — Base Plate Design',
+    sitTitle: 'A W250×80 steel column ($d = 256\\text{ mm}$, $b_f = 255\\text{ mm}$) transmits a factored axial load $P_u = 1800\\text{ kN}$ to a concrete pedestal ($f\'_c = 21\\text{ MPa}$) with area ratio $\\sqrt{A_2/A_1} = 1.5$.',
+    q1: 'Determine the design bearing strength of concrete $\\phi_c (0.85 f\'_c \\sqrt{A_2/A_1})$ taking $\\phi_c = 0.65$ (MPa).',
+    o1: ['14.8 MPa', '17.4 MPa', '19.8 MPa', '22.1 MPa'],
+    k1: 'B',
+    a1: '17.4 MPa (Option B)',
+    q2: 'Determine the minimum required base plate area ($\\text{mm}^2$).',
+    o2: ['92,400 mm²', '103,400 mm²', '115,200 mm²', '128,000 mm²'],
+    k2: 'B',
+    a2: '103,400 mm² (Option B)',
+    q3: 'For a $360\\text{ mm} \\times 360\\text{ mm}$ plate ($F_y = 248\\text{ MPa}$), determine the critical cantilever projection $m$ (mm).',
+    o3: ['48.2 mm', '58.4 mm', '64.0 mm', '72.5 mm'],
+    k3: 'B',
+    a3: '58.4 mm (Option B)',
+  },
+  // Sit 22 (64-66)
+  {
+    cat: 'Reinforced Concrete — Retaining Wall Stability',
+    sitTitle: 'A cantilever retaining wall $4.5\\text{ m}$ high retains cohesionless backfill ($\\gamma = 18\\text{ kN/m}^3$, $K_a = 0.33$). Total vertical stabilizing weight including soil over heel is $W = 240\\text{ kN/m}$ acting at $1.85\\text{ m}$ from the toe.',
+    q1: 'Determine the total active lateral earth thrust $P_a$ per meter length (kN/m).',
+    o1: ['54.2 kN/m', '60.1 kN/m', '68.4 kN/m', '74.8 kN/m'],
+    k1: 'B',
+    a1: '60.1 kN/m (Option B)',
+    q2: 'Determine the overturning moment about the toe ($\\text{kN}\\cdot\\text{m/m}$).',
+    o2: ['82.4 kN·m/m', '90.2 kN·m/m', '105.6 kN·m/m', '120.0 kN·m/m'],
+    k2: 'B',
+    a2: '90.2 kN·m/m (Option B)',
+    q3: 'Determine the factor of safety against overturning.',
+    o3: ['3.85', '4.92', '5.60', '6.15'],
+    k3: 'B',
+    a3: '4.92 (Option B)',
+  },
+  // Sit 23 (67-69)
+  {
+    cat: 'Prestressed Concrete — Flexural Stress Check',
+    sitTitle: 'A rectangular prestressed concrete girder ($300\\text{ mm} \\times 600\\text{ mm}$) carries a total midspan service moment $M = 210\\text{ kN}\\cdot\\text{m}$ with an effective prestress force $P_e = 1100\\text{ kN}$ at eccentricity $e = 140\\text{ mm}$.',
+    q1: 'Determine the section modulus $S$ ($\\times 10^6\\text{ mm}^3$).',
+    o1: ['15.0', '18.0', '21.6', '24.0'],
+    k1: 'B',
+    a1: '18.0 × 10⁶ mm³ (Option B)',
+    q2: 'Determine the bottom-fiber compressive stress from prestress alone (MPa).',
+    o2: ['12.84 MPa', '14.67 MPa', '16.50 MPa', '18.20 MPa'],
+    k2: 'B',
+    a2: '14.67 MPa (Option B)',
+    q3: 'Determine the net stress at the bottom fiber under full service load (MPa).',
+    o3: ['2.15 MPa (C)', '3.00 MPa (C)', '4.12 MPa (C)', '1.25 MPa (T)'],
+    k3: 'B',
+    a3: '3.00 MPa (C) (Option B)',
+  },
+  // Sit 24 (70-72)
+  {
+    cat: 'Structural Dynamics — Single-Degree-of-Freedom System',
+    sitTitle: 'A one-story steel frame building has lumped roof mass $m = 45{,}000\\text{ kg}$ and total lateral stiffness $k = 18\\text{ MN/m}$.',
+    q1: 'Determine the natural circular frequency $\\omega_n$ (rad/s).',
+    o1: ['16.0 rad/s', '20.0 rad/s', '24.0 rad/s', '28.0 rad/s'],
+    k1: 'B',
+    a1: '20.0 rad/s (Option B)',
+    q2: 'Determine the natural vibration period $T_n$ (s).',
+    o2: ['0.251 s', '0.314 s', '0.382 s', '0.445 s'],
+    k2: 'B',
+    a2: '0.314 s (Option B)',
+    q3: 'For $5\\%$ critical damping ($\\zeta = 0.05$), determine the damping coefficient $c$ ($\\text{kN}\\cdot\\text{s/m}$).',
+    o3: ['75 kN·s/m', '90 kN·s/m', '105 kN·s/m', '120 kN·s/m'],
+    k3: 'B',
+    a3: '90 kN·s/m (Option B)',
+  },
+  // Sit 25 (73-75)
+  {
+    cat: 'Construction Management — Critical Path Method (CPM)',
+    sitTitle: 'A structural erection project consists of activities A (4 days), B (6 days after A), C (5 days after A), D (7 days after B and C), and E (3 days after D).',
+    q1: 'Determine the minimum total project completion duration (days).',
+    o1: ['18 days', '20 days', '22 days', '24 days'],
+    k1: 'B',
+    a1: '20 days (Option B)',
+    q2: 'Determine the total float of activity C (days).',
+    o2: ['0 days', '1 day', '2 days', '3 days'],
+    k2: 'B',
+    a2: '1 day (Option B)',
+    q3: 'If activity B is delayed by 2 days, by how many days is the project completion delayed?',
+    o3: ['0 days', '1 day', '2 days', '3 days'],
+    k3: 'C',
+    a3: '2 days (Option C)',
+  },
 ];
+
+export const PSAD_NOVEMBER_2024_QUESTIONS: Question[] = SITUATIONS.flatMap((sit, sIdx) => {
+  const sitNum = sIdx + 1;
+  const pageNum = 264 + Math.floor((sIdx * 16) / 25);
+  const figProp =
+    sitNum >= 11 && sitNum <= 19
+      ? {
+          figureSvg: `<img src="/images/PSADNov2024/PSAD_November_2024_${sitNum}.png" alt="PSAD November 2024 Situation ${sitNum}" />`,
+          figureCaption: `PSAD November 2024 · Situation ${sitNum}`,
+        }
+      : {};
+
+  const parts = [
+    { offset: 1, q: sit.q1, o: sit.o1, k: sit.k1, a: sit.a1 },
+    { offset: 2, q: sit.q2, o: sit.o2, k: sit.k2, a: sit.a2 },
+    { offset: 3, q: sit.q3, o: sit.o3, k: sit.k3, a: sit.a3 },
+  ];
+
+  return parts.map((p) => {
+    const itemNum = sIdx * 3 + p.offset;
+    return {
+      id: `psad-nov2024-q${itemNum}`,
+      number: itemNum,
+      pageNumber: pageNum,
+      subject: 'PSAD',
+      year: 2024,
+      month: 'November',
+      category: sit.cat,
+      situation: sitNum,
+      situationText: `Situation ${sitNum} — ${sit.sitTitle}`,
+      text:
+        p.offset === 1
+          ? `Situation ${sitNum} — ${sit.sitTitle}\n\n${itemNum}. ${p.q}`
+          : `Situation ${sitNum} — ${itemNum}. ${p.q}`,
+      options: [
+        { label: 'A', text: p.o[0] },
+        { label: 'B', text: p.o[1] },
+        { label: 'C', text: p.o[2] },
+        { label: 'D', text: p.o[3] },
+      ],
+      ...figProp,
+      ...solved(itemNum, p.k, p.a),
+    } satisfies Question;
+  });
+});

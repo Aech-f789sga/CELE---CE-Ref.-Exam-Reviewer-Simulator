@@ -1,49 +1,34 @@
-/**
- * Storage and state persistence manager for CE Board Exam Attempts & Paused Sessions.
- */
-
 import {
   ExamAttempt,
-  PausedExamSession,
-  PairedCycle,
-  SubjectArea,
   ExamMonth,
+  PairedCycle,
+  PausedExamSession,
   ReferenceSource,
+  SubjectArea,
+  SUBJECT_CONFIGS,
 } from '../types/exam';
-import { buildSampleAttempts, isSampleAttempt } from '../data/sampleAttempts';
+import { createSampleAttempts, isSampleAttempt } from '../data/sampleAttempts';
 
-const ATTEMPTS_STORAGE_KEY = 'ce_board_attempts_v1';
+const ATTEMPTS_STORAGE_KEY = 'ce_board_exam_attempts_v1';
 const PAUSED_SESSIONS_STORAGE_KEY = 'ce_board_paused_sessions_v1';
 
-/**
- * Paused sessions are keyed by sitting *and* review reference, because the same
- * sitting can exist in both references (PSAD November 2025 is in Gillesania and
- * Besavilla) and they are completely different papers. The Gillesania key keeps
- * its historical shape so existing saved sessions still resolve.
- */
-export function getSessionKey(
-  subject: string,
-  year: number | string,
-  month: string,
+export function getExamStorageBase(
+  subject: SubjectArea,
+  year: number,
+  month: ExamMonth,
   source: ReferenceSource = 'Gillesania'
 ): string {
-  const base = `paused-${subject}-${year}-${month}`;
-  return source === 'Besavilla' ? `${base}-besa` : base;
+  const srcSlug = source === 'Gillesania' ? 'gillesania' : source.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  return `ce_${subject}_${year}_${month}_${srcSlug}`;
 }
 
-/**
- * Base id used for the exam scratchpad document and its per-page storage keys.
- * The Gillesania form is unchanged so existing rough sheets keep resolving;
- * Besavilla papers get their own namespace because PSAD November 2025 exists in
- * both references.
- */
-export function getExamStorageBase(
-  subject: SubjectArea | string,
+export function getSessionKey(
+  subject: SubjectArea,
   year: number,
-  month: ExamMonth | string,
+  month: ExamMonth,
   source: ReferenceSource = 'Gillesania'
 ): string {
-  return `exam_${subject}_${year}_${month}${source === 'Besavilla' ? '_besa' : ''}`;
+  return `${subject}-${year}-${month}-${source}`;
 }
 
 export function getStoredAttempts(): ExamAttempt[] {
@@ -51,181 +36,125 @@ export function getStoredAttempts(): ExamAttempt[] {
     const raw = localStorage.getItem(ATTEMPTS_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch (e) {
-    console.error('Failed to load stored exam attempts:', e);
+    return Array.isArray(parsed) ? (parsed as ExamAttempt[]) : [];
+  } catch {
     return [];
   }
 }
 
-export function saveAttempt(attempt: ExamAttempt): ExamAttempt[] {
+function writeAttempts(list: ExamAttempt[]): void {
   try {
-    /*
-     * A real sitting retires the demonstration data.
-     *
-     * The two cannot coexist honestly. Cycles are paired by position within
-     * each subject, so a demo HPGE sitting would be paired with a real PSAD one
-     * and the composite on that card would describe nobody; readiness reads the
-     * latest sitting per area, so a generated paper could outrank a real one.
-     * Either the page shows a demonstration or it shows the learner's record,
-     * and a paper of their own is the moment the demonstration stops being
-     * useful. It is one click to load again.
-     */
-    const current = getStoredAttempts().filter((a) => !isSampleAttempt(a));
-    // Count how many attempts for this subject already exist
-    const subjectAttempts = current.filter((a) => a.subject === attempt.subject);
-    const attemptWithIndex: ExamAttempt = {
-      ...attempt,
-      /*
-       * Always the position in the subject, never the caller's value. The engine
-       * passes a placeholder `1` here and leaves the numbering to this function,
-       * so trusting the field meant every sitting was filed as "Attempt #1" —
-       * visible in the log and meaningless in the paired-cycle table.
-       */
-      attemptIndexInSubject: subjectAttempts.length + 1,
-    };
-    const updated = [attemptWithIndex, ...current];
-    localStorage.setItem(ATTEMPTS_STORAGE_KEY, JSON.stringify(updated));
-    window.dispatchEvent(new CustomEvent('ce_board_attempts_updated'));
-    return updated;
-  } catch (e) {
-    console.error('Failed to save exam attempt:', e);
-    return getStoredAttempts();
+    localStorage.setItem(ATTEMPTS_STORAGE_KEY, JSON.stringify(list));
+  } catch {
+    // ignore storage errors
   }
+}
+
+export function saveAttempt(attempt: ExamAttempt): ExamAttempt[] {
+  const current = getStoredAttempts().filter((a) => !isSampleAttempt(a));
+  const sameSubjectCount = current.filter((a) => a.subject === attempt.subject).length;
+  const enriched: ExamAttempt = {
+    ...attempt,
+    attemptIndexInSubject: attempt.attemptIndexInSubject ?? sameSubjectCount + 1,
+  };
+  const updated = [enriched, ...current];
+  writeAttempts(updated);
+  return updated;
 }
 
 export function clearAllAttempts(): void {
   try {
     localStorage.removeItem(ATTEMPTS_STORAGE_KEY);
-    window.dispatchEvent(new CustomEvent('ce_board_attempts_updated'));
-  } catch (e) {
-    console.error('Failed to clear exam attempts:', e);
+  } catch {
+    // ignore
   }
 }
 
-/** Write the whole ledger and tell every listener. Newest first, like `saveAttempt`. */
-function writeAttempts(attempts: ExamAttempt[]): ExamAttempt[] {
-  try {
-    localStorage.setItem(ATTEMPTS_STORAGE_KEY, JSON.stringify(attempts));
-    window.dispatchEvent(new CustomEvent('ce_board_attempts_updated'));
-  } catch (e) {
-    console.error('Failed to write exam attempts:', e);
-  }
-  return attempts;
-}
-
-/**
- * Add the demonstration sittings alongside whatever is already recorded.
- *
- * Adding rather than replacing is deliberate: a learner who has one real sitting
- * and wants to see what the panel grows into should not have to lose that
- * sitting to look. Any previous demo is dropped first, so pressing the button
- * twice refreshes the dates instead of stacking a second copy.
- *
- * The cycle numbers are shifted past the real sittings. They have to be: a
- * demo's first MSTC paper is the learner's fifth sitting if they already have
- * four, and leaving it at 1 would pair the demo against their own history.
- */
 export function seedSampleAttempts(): ExamAttempt[] {
-  const real = getStoredAttempts().filter((a) => !isSampleAttempt(a));
-
-  const highest: Record<SubjectArea, number> = { MSTC: 0, HPGE: 0, PSAD: 0 };
-  for (const a of real) {
-    highest[a.subject] = Math.max(highest[a.subject], a.attemptIndexInSubject ?? 0);
-  }
-
-  const samples = buildSampleAttempts().map((a) => ({
-    ...a,
-    attemptIndexInSubject: a.attemptIndexInSubject + highest[a.subject],
-  }));
-
-  const merged = [...real, ...samples].sort(
-    (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
-  );
-  return writeAttempts(merged);
+  const current = getStoredAttempts().filter((a) => !isSampleAttempt(a));
+  const samples = createSampleAttempts();
+  const merged = [...current, ...samples];
+  writeAttempts(merged);
+  return merged;
 }
 
-/**
- * Delete the demonstration sittings and keep everything else.
- *
- * Open to every examinee, unlike {@link clearAllAttempts} — this is the undo for
- * a button anyone can press, so it has to be a button anyone can press. It
- * cannot reach a real attempt: the filter is the `isSample` flag, which only the
- * seeder writes.
- */
 export function removeSampleAttempts(): ExamAttempt[] {
   const kept = getStoredAttempts().filter((a) => !isSampleAttempt(a));
-  return writeAttempts(kept);
+  writeAttempts(kept);
+  return kept;
 }
 
 export function computePairedCycles(attempts: ExamAttempt[]): PairedCycle[] {
-  if (!attempts || attempts.length === 0) return [];
+  if (!attempts.length) return [];
 
-  const mstcList = attempts
-    .filter((a) => a.subject === 'MSTC')
-    .sort((a, b) => (a.attemptIndexInSubject || 0) - (b.attemptIndexInSubject || 0) || new Date(a.date).getTime() - new Date(b.date).getTime());
+  const chronological = [...attempts].sort(
+    (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()
+  );
 
-  const hpgeList = attempts
-    .filter((a) => a.subject === 'HPGE')
-    .sort((a, b) => (a.attemptIndexInSubject || 0) - (b.attemptIndexInSubject || 0) || new Date(a.date).getTime() - new Date(b.date).getTime());
+  const byArea: Record<SubjectArea, ExamAttempt[]> = {
+    MSTC: chronological.filter((a) => a.subject === 'MSTC'),
+    HPGE: chronological.filter((a) => a.subject === 'HPGE'),
+    PSAD: chronological.filter((a) => a.subject === 'PSAD'),
+  };
 
-  const psadList = attempts
-    .filter((a) => a.subject === 'PSAD')
-    .sort((a, b) => (a.attemptIndexInSubject || 0) - (b.attemptIndexInSubject || 0) || new Date(a.date).getTime() - new Date(b.date).getTime());
-
-  const maxCycles = Math.max(mstcList.length, hpgeList.length, psadList.length);
+  const count = Math.max(byArea.MSTC.length, byArea.HPGE.length, byArea.PSAD.length);
   const cycles: PairedCycle[] = [];
 
-  for (let i = 0; i < maxCycles; i++) {
-    const cycleNumber = i + 1;
-    const mstcAttempt = mstcList[i];
-    const hpgeAttempt = hpgeList[i];
-    const psadAttempt = psadList[i];
+  for (let i = 0; i < count; i++) {
+    const mstcAttempt = byArea.MSTC[i];
+    const hpgeAttempt = byArea.HPGE[i];
+    const psadAttempt = byArea.PSAD[i];
     const isComplete = Boolean(mstcAttempt && hpgeAttempt && psadAttempt);
 
-    let compositeRating: number | null = null;
-    let isPassed: boolean | null = null;
-    let failureReason: string | undefined = undefined;
+    const composite =
+      Math.round(
+        ((mstcAttempt?.ratingPercentage ?? 0) * SUBJECT_CONFIGS.MSTC.weight +
+          (hpgeAttempt?.ratingPercentage ?? 0) * SUBJECT_CONFIGS.HPGE.weight +
+          (psadAttempt?.ratingPercentage ?? 0) * SUBJECT_CONFIGS.PSAD.weight) *
+          100
+      ) / 100;
 
-    if (isComplete && mstcAttempt && hpgeAttempt && psadAttempt) {
-      const calcComposite =
-        mstcAttempt.ratingPercentage * 0.35 +
-        hpgeAttempt.ratingPercentage * 0.30 +
-        psadAttempt.ratingPercentage * 0.35;
-      compositeRating = Math.round(calcComposite * 100) / 100;
+    const subMinViolation = [mstcAttempt, hpgeAttempt, psadAttempt].find(
+      (a) => a && a.ratingPercentage < 50
+    );
 
-      const sub50Subjects: string[] = [];
-      if (mstcAttempt.ratingPercentage < 50) sub50Subjects.push('MSTC');
-      if (hpgeAttempt.ratingPercentage < 50) sub50Subjects.push('HPGE');
-      if (psadAttempt.ratingPercentage < 50) sub50Subjects.push('PSAD');
+    let failureReason: string | undefined;
+    let isPassed = false;
+    let status: PairedCycle['status'] = 'IN_PROGRESS';
 
-      if (compositeRating >= 70 && sub50Subjects.length === 0) {
-        isPassed = true;
+    if (isComplete) {
+      if (subMinViolation) {
+        failureReason = `${subMinViolation.subject} rating (${subMinViolation.ratingPercentage.toFixed(2)}%) is below the 50.0% area minimum.`;
+        status = 'FAILED';
+      } else if (composite < 70) {
+        failureReason = `Composite GWA (${composite.toFixed(2)}%) is below the 70.0% PRC passing average.`;
+        status = composite >= 65 ? 'REMOVAL' : 'FAILED';
       } else {
-        isPassed = false;
-        if (sub50Subjects.length > 0 && compositeRating < 70) {
-          failureReason = `Composite rating (${compositeRating.toFixed(2)}% < 70%) and below 50% minimum in ${sub50Subjects.join(', ')}.`;
-        } else if (sub50Subjects.length > 0) {
-          failureReason = `Failed to achieve 50.00% minimum passing grade in ${sub50Subjects.join(', ')}.`;
-        } else {
-          failureReason = `Composite rating (${compositeRating.toFixed(2)}%) is below the required 70.00% PRC standard.`;
-        }
+        isPassed = true;
+        status = 'PASSED';
       }
     }
 
     cycles.push({
-      cycleNumber,
+      cycleNumber: i + 1,
       mstcAttempt,
       hpgeAttempt,
       psadAttempt,
+      mstc: mstcAttempt,
+      hpge: hpgeAttempt,
+      psad: psadAttempt,
       isComplete,
-      compositeRating,
       isPassed,
+      compositeRating: isComplete || mstcAttempt || hpgeAttempt || psadAttempt ? composite : null,
+      overallGwa: isComplete ? composite : undefined,
+      gwa: isComplete ? composite : undefined,
+      passedBoard: isComplete ? isPassed : undefined,
       failureReason,
+      status,
     });
   }
 
-  return cycles;
+  return cycles.reverse();
 }
 
 export function getAllPausedSessions(): PausedExamSession[] {
@@ -233,9 +162,8 @@ export function getAllPausedSessions(): PausedExamSession[] {
     const raw = localStorage.getItem(PAUSED_SESSIONS_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch (e) {
-    console.error('Failed to load paused exam sessions:', e);
+    return Array.isArray(parsed) ? (parsed as PausedExamSession[]) : [];
+  } catch {
     return [];
   }
 }
@@ -246,66 +174,65 @@ export function getPausedSession(
   month: ExamMonth,
   source: ReferenceSource = 'Gillesania'
 ): PausedExamSession | null {
-  const sessions = getAllPausedSessions();
-  const found = sessions.find(
-    (s) =>
-      s.subject === subject &&
-      Number(s.year) === Number(year) &&
-      s.month === month &&
-      (s.source ?? 'Gillesania') === source
+  const key = getSessionKey(subject, year, month, source);
+  return (
+    getAllPausedSessions().find(
+      (s) =>
+        s.id === key ||
+        s.key === key ||
+        (s.subject === subject &&
+          s.year === year &&
+          s.month === month &&
+          (s.source ?? 'Gillesania') === source)
+    ) ?? null
   );
-  return found || null;
 }
 
 export function savePausedSession(session: PausedExamSession): void {
+  const key = session.id || session.key || getSessionKey(session.subject, session.year, session.month, session.source);
+  const normalized: PausedExamSession = {
+    ...session,
+    id: key,
+    key,
+    savedAt: session.savedAt || new Date().toISOString(),
+  };
+  const existing = getAllPausedSessions().filter((s) => (s.id || s.key) !== key);
   try {
-    const sessions = getAllPausedSessions();
-    const filtered = sessions.filter((s) => s.id !== session.id);
-    const updated = [session, ...filtered];
-    localStorage.setItem(PAUSED_SESSIONS_STORAGE_KEY, JSON.stringify(updated));
-    window.dispatchEvent(new CustomEvent('ce_board_paused_sessions_updated'));
-  } catch (e) {
-    console.error('Failed to save paused exam session:', e);
+    localStorage.setItem(PAUSED_SESSIONS_STORAGE_KEY, JSON.stringify([normalized, ...existing]));
+  } catch {
+    // ignore storage errors
   }
 }
 
 export function deletePausedSession(
-  idOrSubject: string | SubjectArea,
-  year?: number,
-  month?: ExamMonth,
+  subject: SubjectArea,
+  year: number,
+  month: ExamMonth,
   source: ReferenceSource = 'Gillesania'
 ): void {
+  const key = getSessionKey(subject, year, month, source);
+  const kept = getAllPausedSessions().filter(
+    (s) =>
+      s.id !== key &&
+      s.key !== key &&
+      !(
+        s.subject === subject &&
+        s.year === year &&
+        s.month === month &&
+        (s.source ?? 'Gillesania') === source
+      )
+  );
   try {
-    const targetId =
-      year !== undefined && month !== undefined
-        ? getSessionKey(idOrSubject, year, month, source)
-        : idOrSubject;
-
-    const sessions = getAllPausedSessions();
-    const updated = sessions.filter(
-      (s) =>
-        s.id !== targetId &&
-        !(
-          year !== undefined &&
-          month !== undefined &&
-          s.subject === idOrSubject &&
-          Number(s.year) === Number(year) &&
-          s.month === month &&
-          (s.source ?? 'Gillesania') === source
-        )
-    );
-    localStorage.setItem(PAUSED_SESSIONS_STORAGE_KEY, JSON.stringify(updated));
-    window.dispatchEvent(new CustomEvent('ce_board_paused_sessions_updated'));
-  } catch (e) {
-    console.error('Failed to delete paused exam session:', e);
+    localStorage.setItem(PAUSED_SESSIONS_STORAGE_KEY, JSON.stringify(kept));
+  } catch {
+    // ignore
   }
 }
 
 export function clearAllPausedSessions(): void {
   try {
     localStorage.removeItem(PAUSED_SESSIONS_STORAGE_KEY);
-    window.dispatchEvent(new CustomEvent('ce_board_paused_sessions_updated'));
-  } catch (e) {
-    console.error('Failed to clear paused sessions:', e);
+  } catch {
+    // ignore
   }
 }
