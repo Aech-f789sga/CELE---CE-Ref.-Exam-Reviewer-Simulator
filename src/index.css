@@ -1,5 +1,17 @@
 @import "tailwindcss";
 
+/*
+ * Tailwind ships its own --font-sans and --font-mono stacks. Left alone they
+ * beat `--app-font-family` on every `font-sans` / `font-mono` utility, so
+ * picking Arial in Theme & Typography changed the page but left 236 elements
+ * on a completely different face. Bind them to the chosen font instead.
+ * Choosing "JetBrains Mono" in the settings still gives a monospaced app.
+ */
+@theme {
+  --font-sans: var(--app-font-family);
+  --font-mono: var(--app-font-family);
+}
+
 :root {
   --app-font-family: Arial, "Helvetica Neue", Helvetica, sans-serif;
   --app-font-scale: 100%;
@@ -38,12 +50,17 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-.font-arnie {
-  font-family: "Architects Daughter", "Plus Jakarta Sans", var(--app-font-family);
-}
-
+/*
+ * These two were hardcoded accents: headings always came out in Architects
+ * Daughter and numeric labels in JetBrains Mono, no matter what the typography
+ * setting said. That is why selecting Arial still produced handwriting in the
+ * titles. They now resolve through the same variable as everything else;
+ * selecting "Arnie Drafting Hand" or "JetBrains Mono" in the settings still
+ * gives those faces, just globally rather than only in a few scattered spots.
+ */
+.font-arnie,
 .font-tech-mono {
-  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: var(--app-font-family);
 }
 
 .bg-blueprint-grid {

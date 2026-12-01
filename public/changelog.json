@@ -2,6 +2,21 @@
   "note": "Release notes shown in the update prompt and the What's new panel. Newest first. Edit this file only — src/data/changelog.ts imports it and re-fetches it from the network so a stale tab can name the build it is about to receive.",
   "releases": [
     {
+      "version": "1.14.1",
+      "date": "2026-12-01",
+      "title": "Arial now means Arial",
+      "changes": [
+        {
+          "kind": "fixed",
+          "text": "Choosing Arial in Theme & Typography left the headings in Architects Daughter. The .font-arnie and .font-tech-mono classes named their faces directly instead of reading the chosen font, so 263 elements ignored the setting. Both now resolve through --app-font-family."
+        },
+        {
+          "kind": "fixed",
+          "text": "Tailwind's own font-sans and font-mono stacks were also winning over the chosen face on 236 elements, including admin tables and form fields. Both theme tokens now bind to --app-font-family. Picking Arnie Drafting Hand or JetBrains Mono in the settings still gives those faces — just everywhere, rather than in a few hardcoded corners."
+        }
+      ]
+    },
+    {
       "version": "1.14.0",
       "date": "2026-12-01",
       "title": "The coffer dam gets its drawing back",
