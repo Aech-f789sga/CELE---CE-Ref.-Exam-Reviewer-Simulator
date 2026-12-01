@@ -67,6 +67,19 @@ export const RARITY_COLORS: Record<
   },
 };
 
+export const RARITY_SP_COST: Record<SkillRarity, number> = {
+  Common: 1,
+  Rare: 2,
+  Epic: 4,
+  Legendary: 7,
+  Mythical: 12,
+  'God Tier': 20,
+};
+
+export function getSkillSpCost(skill: Pick<SkillDefinition, 'rarity' | 'spCost'>, _currentLevel = 0): number {
+  return Math.max(RARITY_SP_COST[skill.rarity], skill.spCost);
+}
+
 export const ROLES: RoleDefinition[] = [
   {
     id: 'assassin',
@@ -471,11 +484,11 @@ const SIGNATURE_SKILLS: SkillDefinition[] = [
     effectType: 'REVEAL_ANSWER',
     manaCost: 52,
     cooldownRounds: 4,
-    baseMagnitude: 1,
+    baseMagnitude: 15,
     prereqSkillId: 'sig_hint_common',
-    spCost: 1,
+    spCost: RARITY_SP_COST.Rare,
     maxLevel: 3,
-    description: 'Channels arcane divination to highlight the exact correct option on the current question.',
+    description: 'Highlights the exact correct option and empowers your strike by +15%.',
   },
   {
     id: 'sig_glitch_epic',
@@ -489,7 +502,7 @@ const SIGNATURE_SKILLS: SkillDefinition[] = [
     baseMagnitude: 7,
     durationSeconds: 7,
     prereqSkillId: 'sig_glitch_common',
-    spCost: 1,
+    spCost: RARITY_SP_COST.Epic,
     maxLevel: 5,
     description: 'Engulfs the enemy prompt in heavy void static for 7s at round start.',
   },
@@ -505,9 +518,9 @@ const SIGNATURE_SKILLS: SkillDefinition[] = [
     baseMagnitude: 140,
     durationSeconds: 10,
     prereqSkillId: 'sig_haste_common',
-    spCost: 2,
+    spCost: RARITY_SP_COST.Legendary,
     maxLevel: 5,
-    description: 'Warps enemy time to 2.4x speed for 10s, shredding their answer window.',
+    description: 'Warps enemy time by +140% speed for 10s, shredding their answer window.',
   },
   {
     id: 'sig_bounce_mythical',
@@ -520,7 +533,7 @@ const SIGNATURE_SKILLS: SkillDefinition[] = [
     cooldownRounds: 3,
     baseMagnitude: 75,
     prereqSkillId: 'sig_bounce_common',
-    spCost: 2,
+    spCost: RARITY_SP_COST.Mythical,
     maxLevel: 5,
     description: 'Reflects 75% of incoming strike damage back to the enemy team.',
   },
@@ -533,11 +546,11 @@ const SIGNATURE_SKILLS: SkillDefinition[] = [
     effectType: 'REVEAL_ANSWER',
     manaCost: 44,
     cooldownRounds: 3,
-    baseMagnitude: 2,
+    baseMagnitude: 30,
     prereqSkillId: 'sig_reveal_rare',
-    spCost: 3,
+    spCost: RARITY_SP_COST['God Tier'],
     maxLevel: 3,
-    description: 'Universal God-Tier art: instantaneously reveals the exact right answer and grants +25% strike power.',
+    description: 'Universal God-Tier art: reveals the exact right answer and grants +30% strike power.',
   },
 ];
 
@@ -554,7 +567,7 @@ const RACIAL_SKILLS: SkillDefinition[] = [
     manaCost: 10,
     cooldownRounds: 3,
     baseMagnitude: 45,
-    spCost: 1,
+    spCost: RARITY_SP_COST.Rare,
     maxLevel: 5,
     description: 'Human Exclusive: Rallies resolve to restore 45 MP immediately.',
   },
@@ -569,7 +582,7 @@ const RACIAL_SKILLS: SkillDefinition[] = [
     manaCost: 35,
     cooldownRounds: 3,
     baseMagnitude: 65,
-    spCost: 2,
+    spCost: RARITY_SP_COST.Legendary,
     maxLevel: 5,
     description: 'Human Exclusive: Empowers your next strike by +65% with unified resolve.',
   },
@@ -584,7 +597,7 @@ const RACIAL_SKILLS: SkillDefinition[] = [
     manaCost: 24,
     cooldownRounds: 2,
     baseMagnitude: 2,
-    spCost: 1,
+    spCost: RARITY_SP_COST.Rare,
     maxLevel: 5,
     description: 'High Elf Exclusive: Eliminates 2 wrong options and shares arcane insight with allies.',
   },
@@ -598,10 +611,10 @@ const RACIAL_SKILLS: SkillDefinition[] = [
     effectType: 'REVEAL_ANSWER',
     manaCost: 48,
     cooldownRounds: 4,
-    baseMagnitude: 1,
-    spCost: 2,
+    baseMagnitude: 20,
+    spCost: RARITY_SP_COST.Mythical,
     maxLevel: 3,
-    description: 'High Elf Exclusive: Pierces illusion to unveil the exact correct answer.',
+    description: 'High Elf Exclusive: Unveils the exact correct answer and empowers your strike by +20%.',
   },
   {
     id: 'race_dwarf_1',
@@ -614,7 +627,7 @@ const RACIAL_SKILLS: SkillDefinition[] = [
     manaCost: 26,
     cooldownRounds: 2,
     baseMagnitude: 60,
-    spCost: 1,
+    spCost: RARITY_SP_COST.Rare,
     maxLevel: 5,
     description: 'Mountain Dwarf Exclusive: Deflects 60% of the next enemy attack.',
   },
@@ -629,7 +642,7 @@ const RACIAL_SKILLS: SkillDefinition[] = [
     manaCost: 32,
     cooldownRounds: 3,
     baseMagnitude: 70,
-    spCost: 2,
+    spCost: RARITY_SP_COST.Legendary,
     maxLevel: 5,
     description: 'Mountain Dwarf Exclusive: Bounces 70% of incoming damage back at attackers.',
   },
@@ -644,9 +657,9 @@ const RACIAL_SKILLS: SkillDefinition[] = [
     manaCost: 30,
     cooldownRounds: 3,
     baseMagnitude: 95,
-    spCost: 1,
+    spCost: RARITY_SP_COST.Epic,
     maxLevel: 5,
-    description: 'Dragonkin Exclusive: Scorches enemy team for 95 burn damage over rounds.',
+    description: 'Dragonkin Exclusive: Scorches enemy team for 95 burn damage.',
   },
   {
     id: 'race_dragonkin_2',
@@ -659,7 +672,7 @@ const RACIAL_SKILLS: SkillDefinition[] = [
     manaCost: 36,
     cooldownRounds: 3,
     baseMagnitude: 80,
-    spCost: 2,
+    spCost: RARITY_SP_COST.Mythical,
     maxLevel: 5,
     description: 'Dragonkin Exclusive: Grants +80% critical strike chance on your next strike.',
   },
@@ -674,7 +687,7 @@ const RACIAL_SKILLS: SkillDefinition[] = [
     manaCost: 28,
     cooldownRounds: 2,
     baseMagnitude: 60,
-    spCost: 1,
+    spCost: RARITY_SP_COST.Epic,
     maxLevel: 5,
     description: 'Abyssal Demon Exclusive: Steals 60% of your next strike damage as HP.',
   },
@@ -690,7 +703,7 @@ const RACIAL_SKILLS: SkillDefinition[] = [
     cooldownRounds: 3,
     baseMagnitude: 8,
     durationSeconds: 8,
-    spCost: 2,
+    spCost: RARITY_SP_COST.Legendary,
     maxLevel: 5,
     description: 'Abyssal Demon Exclusive: Corrupts enemy question prompt with abyssal static for 8s.',
   },
@@ -705,7 +718,7 @@ const RACIAL_SKILLS: SkillDefinition[] = [
     manaCost: 30,
     cooldownRounds: 3,
     baseMagnitude: 240,
-    spCost: 1,
+    spCost: RARITY_SP_COST.Epic,
     maxLevel: 5,
     description: 'Seraphim Exclusive: Restores 240 Team HP with radiant grace.',
   },
@@ -720,7 +733,7 @@ const RACIAL_SKILLS: SkillDefinition[] = [
     manaCost: 38,
     cooldownRounds: 3,
     baseMagnitude: 280,
-    spCost: 2,
+    spCost: RARITY_SP_COST.Mythical,
     maxLevel: 5,
     description: 'Seraphim Exclusive: Shields your team behind a 280 HP celestial barrier.',
   },
@@ -735,9 +748,9 @@ const RACIAL_SKILLS: SkillDefinition[] = [
     manaCost: 22,
     cooldownRounds: 2,
     baseMagnitude: 45,
-    spCost: 1,
+    spCost: RARITY_SP_COST.Rare,
     maxLevel: 5,
-    description: 'Beastkin Exclusive: Boosts next strike damage by +45% and +20% crit.',
+    description: 'Beastkin Exclusive: Boosts next strike damage by +45%.',
   },
   {
     id: 'race_beastkin_2',
@@ -750,7 +763,7 @@ const RACIAL_SKILLS: SkillDefinition[] = [
     manaCost: 34,
     cooldownRounds: 3,
     baseMagnitude: 85,
-    spCost: 2,
+    spCost: RARITY_SP_COST.Legendary,
     maxLevel: 5,
     description: 'Beastkin Exclusive: Deals +85% execution damage against wounded enemies.',
   },
@@ -765,9 +778,9 @@ const RACIAL_SKILLS: SkillDefinition[] = [
     manaCost: 24,
     cooldownRounds: 3,
     baseMagnitude: 35,
-    spCost: 1,
+    spCost: RARITY_SP_COST.Epic,
     maxLevel: 5,
-    description: 'Arch-Lich Exclusive: Saps enemy MP reserves while empowering your next spell.',
+    description: 'Arch-Lich Exclusive: Saps enemy MP reserves while boosting spell edge by +35%.',
   },
   {
     id: 'race_lich_2',
@@ -780,7 +793,7 @@ const RACIAL_SKILLS: SkillDefinition[] = [
     manaCost: 40,
     cooldownRounds: 3,
     baseMagnitude: 85,
-    spCost: 3,
+    spCost: RARITY_SP_COST['God Tier'],
     maxLevel: 5,
     description: 'Arch-Lich Exclusive: Rebounds 85% of all incoming strike damage back to the enemy.',
   },
@@ -795,7 +808,7 @@ const RACIAL_SKILLS: SkillDefinition[] = [
     manaCost: 26,
     cooldownRounds: 4,
     baseMagnitude: 2,
-    spCost: 1,
+    spCost: RARITY_SP_COST.Epic,
     maxLevel: 4,
     description: 'Rune Automaton Exclusive: Resets 2 rounds of cooldown on all other equipped skills.',
   },
@@ -810,7 +823,7 @@ const RACIAL_SKILLS: SkillDefinition[] = [
     manaCost: 42,
     cooldownRounds: 4,
     baseMagnitude: 78,
-    spCost: 2,
+    spCost: RARITY_SP_COST.Mythical,
     maxLevel: 5,
     description: 'Rune Automaton Exclusive: Locks hull integrity to deflect 78% of the next hit.',
   },
@@ -826,7 +839,7 @@ const RACIAL_SKILLS: SkillDefinition[] = [
     cooldownRounds: 3,
     baseMagnitude: 90,
     durationSeconds: 7,
-    spCost: 1,
+    spCost: RARITY_SP_COST.Rare,
     maxLevel: 5,
     description: 'Astral Fae Exclusive: Accelerates enemy timer by 90% for 7s.',
   },
@@ -842,9 +855,9 @@ const RACIAL_SKILLS: SkillDefinition[] = [
     cooldownRounds: 4,
     baseMagnitude: 95,
     durationSeconds: 8,
-    spCost: 3,
+    spCost: RARITY_SP_COST['God Tier'],
     maxLevel: 5,
-    description: 'Astral Fae Exclusive: Glitches enemies, accelerates their clock, and boosts your strike.',
+    description: 'Astral Fae Exclusive: Glitches enemies, accelerates their clock, and boosts your strike by +95% for 8s.',
   },
 ];
 
@@ -926,7 +939,7 @@ const ARCHETYPES: ArchetypeBlueprint[] = [
     branch: 'Offense',
     roleId: 'fighter',
     prefixes: ['Bastion', 'Duelist', 'Stalwart', 'Counter', 'Vengeance', 'Champion'],
-    nouns: ['Riposte', 'Counter', 'Reprisal', 'Backlash', 'Parry', 'Clash'],
+    nouns: ['Riposte', 'Retort', 'Reprisal', 'Backlash', 'Parry', 'Clash'],
     manaBase: 19,
     cdBase: 2,
     magBase: 32,
@@ -1035,7 +1048,7 @@ const ARCHETYPES: ArchetypeBlueprint[] = [
     cdBase: 2,
     magBase: 1,
     descTemplate: (m) =>
-      `Reveals a civil engineering formula hint and eliminates ${m >= 2 ? 2 : 1} wrong option(s) for you.`,
+      `Reveals a civil engineering formula hint and eliminates ${m} wrong option(s) for you.`,
   },
   {
     effectType: 'HINT_ALLIES',
@@ -1047,7 +1060,7 @@ const ARCHETYPES: ArchetypeBlueprint[] = [
     cdBase: 2,
     magBase: 1,
     descTemplate: (m) =>
-      `Support skill: shares formula insight and eliminates ${m >= 2 ? 2 : 1} wrong option(s) for your entire team.`,
+      `Support skill: shares formula insight and eliminates ${m} wrong option(s) for your entire team.`,
   },
   {
     effectType: 'REVEAL_ANSWER',
@@ -1057,15 +1070,16 @@ const ARCHETYPES: ArchetypeBlueprint[] = [
     nouns: ['Sight', 'Revelation', 'Answer', 'Verdict', 'Scripture', 'Vision'],
     manaBase: 46,
     cdBase: 4,
-    magBase: 1,
-    descTemplate: () => `Highlights the exact correct answer option for this question.`,
+    magBase: 10,
+    descTemplate: (m) =>
+      `Highlights the exact correct answer option and empowers your strike by +${m}%.`,
   },
   {
     effectType: 'TEAM_HEAL',
     branch: 'Support & Wisdom',
     roleId: 'cleric',
     prefixes: ['Vital', 'Benediction', 'Spring', 'Seraphic', 'Renewing', 'Grace'],
-    nouns: ['Mend', 'Hymn', 'Prayer', 'Elixir', 'Pulse', 'Grace'],
+    nouns: ['Mend', 'Hymn', 'Prayer', 'Elixir', 'Pulse', 'Chant'],
     manaBase: 24,
     cdBase: 2,
     magBase: 115,
@@ -1113,7 +1127,7 @@ const ARCHETYPES: ArchetypeBlueprint[] = [
     manaBase: 22,
     cdBase: 2,
     magBase: 24,
-    descTemplate: (m) => `Drains ${m} MP from enemy casters and boosts your spell edge.`,
+    descTemplate: (m) => `Restores ${Math.round(m * 0.6)} MP and boosts spell strike power by +${m}%.`,
   },
   {
     effectType: 'SPEED_CAST',
@@ -1150,15 +1164,6 @@ const RARITY_MULTIPLIER: Record<SkillRarity, number> = {
   'God Tier': 2.9,
 };
 
-const RARITY_SP_COST: Record<SkillRarity, number> = {
-  Common: 1,
-  Rare: 1,
-  Epic: 2,
-  Legendary: 2,
-  Mythical: 3,
-  'God Tier': 4,
-};
-
 const RARITY_SUFFIX: Record<SkillRarity, string[]> = {
   Common: ['I', 'Apprentice', 'Initiate'],
   Rare: ['II', 'Adept', 'Vanguard'],
@@ -1167,6 +1172,64 @@ const RARITY_SUFFIX: Record<SkillRarity, string[]> = {
   Mythical: ['V', 'Mythic', 'Transcendent'],
   'God Tier': ['VI', 'Deific', 'Omnipotent'],
 };
+
+interface TacticalStyle {
+  tag: string;
+  magMult: number;
+  mpDelta: number;
+  cdDelta: number;
+  durDelta: number;
+  universalRole: boolean;
+  note: string;
+}
+
+const TACTICAL_STYLES: TacticalStyle[] = [
+  {
+    tag: 'Balanced',
+    magMult: 1.0,
+    mpDelta: 0,
+    cdDelta: 0,
+    durDelta: 0,
+    universalRole: false,
+    note: '',
+  },
+  {
+    tag: 'Swift',
+    magMult: 0.85,
+    mpDelta: -4,
+    cdDelta: -1,
+    durDelta: -0.5,
+    universalRole: false,
+    note: 'Swift-cast discipline: lower MP cost & faster cooldown.',
+  },
+  {
+    tag: 'Overcharged',
+    magMult: 1.25,
+    mpDelta: 8,
+    cdDelta: 1,
+    durDelta: 0.5,
+    universalRole: false,
+    note: 'Overcharged discipline: amplified output at higher MP & cooldown.',
+  },
+  {
+    tag: 'Guild',
+    magMult: 1.0,
+    mpDelta: 2,
+    cdDelta: 0,
+    durDelta: 0,
+    universalRole: true,
+    note: 'Universal Guild adaptation: full 100% power for any Role.',
+  },
+  {
+    tag: 'Focused',
+    magMult: 1.12,
+    mpDelta: 5,
+    cdDelta: 0,
+    durDelta: 1.5,
+    universalRole: true,
+    note: 'Focused universal discipline: reinforced effect & extended window.',
+  },
+];
 
 function buildFullSkillCatalog(): SkillDefinition[] {
   const list: SkillDefinition[] = [...SIGNATURE_SKILLS, ...RACIAL_SKILLS];
@@ -1191,47 +1254,57 @@ function buildFullSkillCatalog(): SkillDefinition[] {
 
     while (countsByRarity[rarity] < TARGET_PER_RARITY) {
       const arch = ARCHETYPES[seq % ARCHETYPES.length];
-      const prefix = arch.prefixes[Math.floor(seq / ARCHETYPES.length) % arch.prefixes.length];
-      const noun = arch.nouns[(seq + Math.floor(seq / 6)) % arch.nouns.length];
+      const occurrence = Math.floor(seq / ARCHETYPES.length);
+      const style = TACTICAL_STYLES[occurrence % TACTICAL_STYLES.length];
+      const prefix = arch.prefixes[(occurrence + seq) % arch.prefixes.length];
+      const noun = arch.nouns[(seq + occurrence * 2) % arch.nouns.length];
       const tierTag = suffixes[seq % suffixes.length];
-      const variantCode = Math.floor(seq / (ARCHETYPES.length * suffixes.length));
-      const numeral = variantCode > 0 ? ` · Mk ${variantCode + 1}` : '';
 
-      const isHint =
+      const isDiscrete =
         arch.effectType === 'HINT_SELF' ||
         arch.effectType === 'HINT_ALLIES' ||
-        arch.effectType === 'REVEAL_ANSWER';
-      const mag = isHint
-        ? rarity === 'Common' || rarity === 'Rare'
+        arch.effectType === 'COOLDOWN_RESET';
+
+      const mag = isDiscrete
+        ? arch.effectType === 'COOLDOWN_RESET'
+          ? rarity === 'Mythical' || rarity === 'God Tier'
+            ? 2
+            : 1
+          : rarity === 'Common' || rarity === 'Rare'
           ? 1
           : 2
-        : arch.effectType === 'COOLDOWN_RESET'
-        ? rarity === 'Mythical' || rarity === 'God Tier'
-          ? 2
-          : 1
-        : Math.round(arch.magBase * mult + (seq % 5) * 2);
+        : Math.max(1, Math.round(arch.magBase * mult * style.magMult));
 
       const dur = arch.durBase
-        ? Math.min(12, Math.round(arch.durBase + (mult - 1) * 3.5))
+        ? Math.max(
+            2,
+            Math.min(
+              14,
+              Math.round((arch.durBase + (mult - 1) * 3.5 + style.durDelta) * 2) / 2
+            )
+          )
         : undefined;
 
       const manaCost = Math.max(
         6,
-        Math.min(68, Math.round(arch.manaBase + (mult - 1) * 10 - (seq % 3)))
+        Math.min(72, Math.round(arch.manaBase + (mult - 1) * 10 + style.mpDelta))
       );
 
-      // Rotate some generated skills to universal or alternate fitting roles so every role has rich trees
-      const roleChoices: (RoleId | 'universal')[] = [
-        arch.roleId,
-        arch.roleId,
-        arch.roleId,
-        'universal',
-      ];
-      const assignedRole = roleChoices[seq % roleChoices.length];
+      const cooldownRounds = Math.min(
+        5,
+        Math.max(1, arch.cdBase + (rarity === 'God Tier' ? 1 : 0) + style.cdDelta)
+      );
+
+      const assignedRole: RoleId | 'universal' = style.universalRole
+        ? 'universal'
+        : arch.roleId;
 
       const slug = rarity.toLowerCase().replace(/\s+/g, '_');
       const id = `gen_${slug}_${seq + 1}`;
-      const name = `${prefix} ${noun} (${tierTag}${numeral})`;
+      const styleLabel = style.tag === 'Balanced' ? '' : ` · ${style.tag}`;
+      const name = `${prefix} ${noun} (${tierTag}${styleLabel})`;
+      const baseDesc = arch.descTemplate(mag, dur);
+      const description = style.note ? `${baseDesc} ${style.note}` : baseDesc;
 
       list.push({
         id,
@@ -1241,12 +1314,12 @@ function buildFullSkillCatalog(): SkillDefinition[] {
         roleId: assignedRole,
         effectType: arch.effectType,
         manaCost,
-        cooldownRounds: Math.min(5, Math.max(1, arch.cdBase + (rarity === 'God Tier' ? 1 : 0))),
+        cooldownRounds,
         baseMagnitude: mag,
         ...(dur ? { durationSeconds: dur } : {}),
         spCost,
         maxLevel: rarity === 'God Tier' ? 3 : 5,
-        description: arch.descTemplate(mag, dur),
+        description,
       });
 
       countsByRarity[rarity] += 1;
@@ -1260,14 +1333,17 @@ function buildFullSkillCatalog(): SkillDefinition[] {
 export const ARENA_SKILLS: SkillDefinition[] = buildFullSkillCatalog();
 
 const SKILL_MAP = new Map<string, SkillDefinition>(ARENA_SKILLS.map((s) => [s.id, s]));
+const ARCHETYPE_MAP = new Map<SkillEffectType, ArchetypeBlueprint>(
+  ARCHETYPES.map((a) => [a.effectType, a])
+);
 
 export function getSkillById(id: string): SkillDefinition | undefined {
   return SKILL_MAP.get(id);
 }
 
 /**
- * Computes effective skill magnitude factoring in:
- * 1) Skill upgrade level (+12% per level above Lv.1)
+ * Computes effective skill magnitude and duration factoring in:
+ * 1) Skill upgrade level (+18% potency & +0.5s duration per level above Lv.1, discrete counts scaling at Lv.2/Lv.4)
  * 2) Off-role penalty: skills outside the player's active main Role are reduced by 50%.
  */
 export function getEffectiveSkillMagnitude(
@@ -1280,28 +1356,53 @@ export function getEffectiveSkillMagnitude(
   isOffRole: boolean;
   multiplier: number;
 } {
+  const safeLevel = Math.max(1, Math.min(skill.maxLevel, level));
   const isOffRole = skill.roleId !== 'universal' && skill.roleId !== activeRoleId;
   const roleFactor = isOffRole ? 0.5 : 1.0;
-  const levelFactor = 1 + Math.max(0, level - 1) * 0.12;
+  const levelFactor = 1 + (safeLevel - 1) * 0.18;
   const multiplier = roleFactor * levelFactor;
 
   const isDiscreteCount =
     skill.effectType === 'HINT_SELF' ||
     skill.effectType === 'HINT_ALLIES' ||
-    skill.effectType === 'REVEAL_ANSWER' ||
     skill.effectType === 'COOLDOWN_RESET';
 
-  const magnitude = isDiscreteCount
-    ? isOffRole
-      ? Math.max(1, Math.floor(skill.baseMagnitude * 0.5))
-      : Math.round(skill.baseMagnitude)
-    : Math.max(1, Math.round(skill.baseMagnitude * multiplier));
+  let magnitude: number;
+  if (isDiscreteCount) {
+    const levelBonus = Math.floor(safeLevel / 2);
+    const scaled = Math.min(3, Math.round(skill.baseMagnitude) + levelBonus);
+    magnitude = isOffRole ? Math.max(1, Math.floor(scaled * 0.5)) : scaled;
+  } else {
+    magnitude = Math.max(1, Math.round(skill.baseMagnitude * multiplier));
+  }
 
   const durationSeconds = skill.durationSeconds
-    ? Math.max(1.5, Math.round(skill.durationSeconds * roleFactor * 10) / 10)
+    ? Math.max(
+        1.5,
+        Math.round((skill.durationSeconds + (safeLevel - 1) * 0.5) * roleFactor * 10) / 10
+      )
     : undefined;
 
   return { magnitude, durationSeconds, isOffRole, multiplier };
+}
+
+/**
+ * Generates a live level-aware & role-aware description showing current effective values.
+ */
+export function formatSkillDescription(
+  skill: SkillDefinition,
+  activeRoleId: RoleId,
+  level = 1
+): string {
+  const eff = getEffectiveSkillMagnitude(skill, activeRoleId, level);
+  const arch = ARCHETYPE_MAP.get(skill.effectType);
+  if (!arch) return skill.description;
+
+  const baseText = arch.descTemplate(eff.magnitude, eff.durationSeconds);
+  if (skill.speciesOnly) {
+    return `${getSpeciesById(skill.speciesOnly).name} Exclusive: ${baseText}`;
+  }
+  return baseText;
 }
 
 export function getRarityCounts(): Record<SkillRarity, number> {

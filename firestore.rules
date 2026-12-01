@@ -261,8 +261,9 @@ service cloud.firestore {
                'rankTier', 'unlockedSkills', 'equippedSkillIds', 'updatedAt'
              ]) &&
              data.keys().hasOnly([
-               'uid', 'displayName', 'speciesId', 'roleId', 'skillPoints',
-               'wins', 'losses', 'matchesPlayed', 'winStreak',
+               'uid', 'displayName', 'speciesId', 'roleId',
+               'hasSelectedBuild', 'hasReceivedBlessing', 'combatPowerPenalty',
+               'skillPoints', 'wins', 'losses', 'matchesPlayed', 'winStreak',
                'totalCorrectAnswers', 'totalSolveMs', 'avgSolveMs',
                'rankTier', 'unlockedSkills', 'equippedSkillIds', 'updatedAt'
              ]) &&
@@ -270,6 +271,9 @@ service cloud.firestore {
              data.displayName is string && data.displayName.size() <= 128 &&
              data.speciesId is string && data.speciesId.size() <= 48 &&
              data.roleId is string && data.roleId.size() <= 48 &&
+             (!('hasSelectedBuild' in data) || data.hasSelectedBuild is bool) &&
+             (!('hasReceivedBlessing' in data) || data.hasReceivedBlessing is bool) &&
+             (!('combatPowerPenalty' in data) || (data.combatPowerPenalty is number && data.combatPowerPenalty >= 0 && data.combatPowerPenalty <= 100000)) &&
              data.skillPoints is number && data.skillPoints >= 0 && data.skillPoints <= 10000 &&
              data.wins is number && data.wins >= 0 &&
              data.losses is number && data.losses >= 0 &&

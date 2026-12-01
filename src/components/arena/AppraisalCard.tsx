@@ -121,6 +121,11 @@ export const AppraisalCard: React.FC<AppraisalCardProps> = ({
           <p className="font-tech-mono text-2xl font-bold tabular-nums text-amber-300">
             {snapshot.stats.combatPower}
           </p>
+          {Boolean(snapshot.stats.combatPowerPenalty) && (
+            <p className="font-tech-mono text-[10.5px] tabular-nums text-rose-300">
+              (-{snapshot.stats.combatPowerPenalty} CP re-spec penalty)
+            </p>
+          )}
           <p className="mt-0.5 font-tech-mono text-[11px] tabular-nums text-slate-400">
             {snapshot.wins}W-{snapshot.losses}L · {snapshot.winRatePct}% WR ·{' '}
             {snapshot.avgSolveSeconds > 0 ? `${snapshot.avgSolveSeconds}s avg` : 'New'}

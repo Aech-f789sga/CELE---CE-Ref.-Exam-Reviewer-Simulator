@@ -136,6 +136,12 @@ export interface AdventurerProfile {
   displayName: string;
   speciesId: SpeciesId;
   roleId: RoleId;
+  /** True after the player confirms their initial free Role + Species selection. */
+  hasSelectedBuild?: boolean;
+  /** True after the player touches the Holy Orb and receives their 6 random starting skills. */
+  hasReceivedBlessing?: boolean;
+  /** Cumulative Combat Power penalty (-500 per post-onboarding Role/Species switch). */
+  combatPowerPenalty?: number;
   skillPoints: number;
   wins: number;
   losses: number;
@@ -161,6 +167,7 @@ export interface AppraisalStats {
   intel: number;
   critPct: number;
   combatPower: number;
+  combatPowerPenalty?: number;
 }
 
 export interface AppraisalSnapshot {

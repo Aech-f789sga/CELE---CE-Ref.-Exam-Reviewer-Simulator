@@ -3,14 +3,24 @@ import { auth, db } from './firebase';
 import {
   getRoleById,
   getSkillById,
+  getSkillSpCost,
   getSpeciesById,
 } from '../data/arenaCatalog';
 import {
   computeGuildRank,
   createDefaultAdventurerProfile,
-  getStarterSkillIds,
+  rollHolyBlessingSkills,
+  sortSkillsByRarityDesc,
 } from '../data/arenaRankings';
-import type { AdventurerProfile, RoleId, SpeciesId } from '../data/arenaTypes';
+import type {
+  AdventurerProfile,
+  RoleId,
+  SkillDefinition,
+  SpeciesId,
+} from '../data/arenaTypes';
+
+export const RESPEC_SP_COST = 50;
+export const RESPEC_CP_PENALTY = 500;
 
 const LOCAL_PROFILE_PREFIX = 'ce_board_rpg_profile_v1';
 
@@ -66,6 +76,40 @@ function loadLocalProfile(uid: string): AdventurerProfile | null {
   }
 }
 
+function normalizeLoadedProfile(
+  raw: AdventurerProfile,
+  displayName: string
+): AdventurerProfile {
+  const unlockedKeys = Object.keys(raw.unlockedSkills ?? {});
+  const hasPlayed =
+    (raw.matchesPlayed ?? 0) > 0 ||
+    (raw.wins ?? 0) > 0 ||
+    (raw.losses ?? 0) > 0 ||
+    unlockedKeys.length > 4 ||
+    (raw.skillPoints ?? 3) !== 3;
+
+  const hasSelectedBuild =
+    typeof raw.hasSelectedBuild === 'boolean' ? raw.hasSelectedBuild : hasPlayed;
+  const hasReceivedBlessing =
+    typeof raw.hasReceivedBlessing === 'boolean'
+      ? raw.hasReceivedBlessing
+      : hasPlayed;
+
+  const shouldResetLegacyStarters =
+    raw.hasSelectedBuild === undefined && !hasPlayed;
+
+  return {
+    ...raw,
+    displayName: displayName || raw.displayName || 'Adventurer',
+    hasSelectedBuild,
+    hasReceivedBlessing,
+    combatPowerPenalty: Math.max(0, raw.combatPowerPenalty ?? 0),
+    unlockedSkills: shouldResetLegacyStarters ? {} : raw.unlockedSkills ?? {},
+    equippedSkillIds: shouldResetLegacyStarters ? [] : raw.equippedSkillIds ?? [],
+    rankTier: computeGuildRank(raw.wins, raw.avgSolveMs, raw.winStreak).rank,
+  };
+}
+
 export async function loadAdventurerProfile(
   uid: string,
   displayName: string
@@ -78,11 +122,7 @@ export async function loadAdventurerProfile(
     const snap = await getDoc(doc(db, 'rpgProfiles', safeUid));
     if (snap.exists()) {
       const remote = snap.data() as AdventurerProfile;
-      const merged: AdventurerProfile = {
-        ...remote,
-        displayName: displayName || remote.displayName || 'Adventurer',
-        rankTier: computeGuildRank(remote.wins, remote.avgSolveMs, remote.winStreak).rank,
-      };
+      const merged = normalizeLoadedProfile(remote, displayName);
       saveLocalProfile(merged);
       return merged;
     }
@@ -91,11 +131,7 @@ export async function loadAdventurerProfile(
   }
 
   if (local) {
-    return {
-      ...local,
-      displayName: displayName || local.displayName || 'Adventurer',
-      rankTier: computeGuildRank(local.wins, local.avgSolveMs, local.winStreak).rank,
-    };
+    return normalizeLoadedProfile(local, displayName);
   }
 
   const fresh = createDefaultAdventurerProfile(safeUid, displayName);
@@ -111,6 +147,9 @@ export async function saveAdventurerProfile(
   const next: AdventurerProfile = {
     ...profile,
     uid: safeUid,
+    hasSelectedBuild: Boolean(profile.hasSelectedBuild),
+    hasReceivedBlessing: Boolean(profile.hasReceivedBlessing),
+    combatPowerPenalty: Math.max(0, Math.round(profile.combatPowerPenalty ?? 0)),
     rankTier,
     updatedAt: new Date().toISOString(),
   };
@@ -127,35 +166,120 @@ export async function saveAdventurerProfile(
   return next;
 }
 
-export async function changeRoleAndSpecies(
+/**
+ * First-time free Role + Species confirmation for new adventurers.
+ * Does not grant skills yet; Step 2 (Holy Orb Blessing) determines the first 6 skills.
+ */
+export async function confirmInitialBuild(
   profile: AdventurerProfile,
   roleId: RoleId,
   speciesId: SpeciesId
 ): Promise<AdventurerProfile> {
   getRoleById(roleId);
   getSpeciesById(speciesId);
-  const starters = getStarterSkillIds(roleId, speciesId);
-  const unlocked = { ...profile.unlockedSkills };
-  for (const id of starters) {
-    if (!unlocked[id]) unlocked[id] = 1;
-  }
-
-  // Keep valid unlocked non-foreign-species equipped skills, fill remaining slots with starters
-  const kept = profile.equippedSkillIds.filter((id) => {
-    const s = getSkillById(id);
-    if (!s || !unlocked[id]) return false;
-    if (s.speciesOnly && s.speciesOnly !== speciesId) return false;
-    return true;
-  });
-  const mergedEquipped = Array.from(new Set([...kept, ...starters])).slice(0, 4);
-
   return saveAdventurerProfile({
     ...profile,
     roleId,
     speciesId,
+    hasSelectedBuild: true,
+    hasReceivedBlessing: Boolean(profile.hasReceivedBlessing),
+    combatPowerPenalty: Math.max(0, profile.combatPowerPenalty ?? 0),
+  });
+}
+
+/**
+ * Invokes the Holy Blessing Orb once for a new adventurer, granting 6 random
+ * eligible skills weighted by rarity probability.
+ */
+export async function performHolyBlessing(
+  profile: AdventurerProfile,
+  rng: () => number = Math.random
+): Promise<{ profile: AdventurerProfile; blessedSkills: SkillDefinition[] }> {
+  if (profile.hasReceivedBlessing) {
+    const existing = Object.keys(profile.unlockedSkills)
+      .map((id) => getSkillById(id))
+      .filter((s): s is SkillDefinition => Boolean(s));
+    return { profile, blessedSkills: existing.slice(0, 6) };
+  }
+
+  const blessedSkills = rollHolyBlessingSkills(profile.speciesId, 6, rng);
+  const unlocked = { ...profile.unlockedSkills };
+  for (const sk of blessedSkills) {
+    if (!unlocked[sk.id]) unlocked[sk.id] = 1;
+  }
+
+  const ranked = sortSkillsByRarityDesc(blessedSkills);
+  const topFour = ranked.map((s) => s.id).slice(0, 4);
+  const mergedEquipped = Array.from(
+    new Set([...profile.equippedSkillIds, ...topFour])
+  ).slice(0, 4);
+
+  const saved = await saveAdventurerProfile({
+    ...profile,
+    hasSelectedBuild: true,
+    hasReceivedBlessing: true,
     unlockedSkills: unlocked,
     equippedSkillIds: mergedEquipped,
   });
+
+  return { profile: saved, blessedSkills };
+}
+
+/**
+ * Switches Role and/or Species after initial registration.
+ * Costs 50 SP and permanently reduces Combat Power by 500.
+ */
+export async function changeRoleAndSpecies(
+  profile: AdventurerProfile,
+  roleId: RoleId,
+  speciesId: SpeciesId
+): Promise<{ profile: AdventurerProfile; error?: string }> {
+  getRoleById(roleId);
+  getSpeciesById(speciesId);
+
+  if (!profile.hasSelectedBuild) {
+    const initial = await confirmInitialBuild(profile, roleId, speciesId);
+    return { profile: initial };
+  }
+
+  if (roleId === profile.roleId && speciesId === profile.speciesId) {
+    return { profile };
+  }
+
+  if (profile.skillPoints < RESPEC_SP_COST) {
+    return {
+      profile,
+      error: `Switching Role or Species requires ${RESPEC_SP_COST} SP and reduces Combat Power by ${RESPEC_CP_PENALTY}.`,
+    };
+  }
+
+  // Keep valid unlocked non-foreign-species equipped skills; refill from other unlocked skills if needed
+  const validEquipped = profile.equippedSkillIds.filter((id) => {
+    const s = getSkillById(id);
+    if (!s || !profile.unlockedSkills[id]) return false;
+    if (s.speciesOnly && s.speciesOnly !== speciesId) return false;
+    return true;
+  });
+
+  const eligibleUnlocked = Object.keys(profile.unlockedSkills).filter((id) => {
+    const s = getSkillById(id);
+    return Boolean(s) && (!s!.speciesOnly || s!.speciesOnly === speciesId);
+  });
+
+  const mergedEquipped = Array.from(
+    new Set([...validEquipped, ...eligibleUnlocked])
+  ).slice(0, 4);
+
+  const saved = await saveAdventurerProfile({
+    ...profile,
+    roleId,
+    speciesId,
+    skillPoints: profile.skillPoints - RESPEC_SP_COST,
+    combatPowerPenalty: (profile.combatPowerPenalty ?? 0) + RESPEC_CP_PENALTY,
+    equippedSkillIds: mergedEquipped,
+  });
+
+  return { profile: saved };
 }
 
 export async function unlockOrUpgradeSkill(
@@ -182,10 +306,11 @@ export async function unlockOrUpgradeSkill(
   if (currentLvl >= skill.maxLevel) {
     return { profile, error: 'Skill is already at maximum rank.' };
   }
-  if (profile.skillPoints < skill.spCost) {
+  const spCost = getSkillSpCost(skill, currentLvl);
+  if (profile.skillPoints < spCost) {
     return {
       profile,
-      error: `Requires ${skill.spCost} Skill Point(s). Win Arena matches to earn +1 SP per win!`,
+      error: `Requires ${spCost} Skill Point(s). Win Arena matches to earn +1 SP per win!`,
     };
   }
 
@@ -200,7 +325,7 @@ export async function unlockOrUpgradeSkill(
 
   const updated = await saveAdventurerProfile({
     ...profile,
-    skillPoints: profile.skillPoints - skill.spCost,
+    skillPoints: profile.skillPoints - spCost,
     unlockedSkills: nextUnlocked,
     equippedSkillIds: nextEquipped,
   });

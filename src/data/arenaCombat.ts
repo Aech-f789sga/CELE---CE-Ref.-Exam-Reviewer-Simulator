@@ -113,7 +113,10 @@ export function generateQuestionHint(
 
   return {
     hintText,
-    eliminatedOptions: rotated.slice(0, Math.min(2, Math.max(1, eliminateCount))),
+    eliminatedOptions: rotated.slice(
+      0,
+      Math.min(Math.max(1, wrongLabels.length), Math.max(1, eliminateCount))
+    ),
   };
 }
 
@@ -550,7 +553,8 @@ export function resolveSkillCast(
     }
     case 'REVEAL_ANSWER': {
       revealedAnswer = question.correctAnswer;
-      logText += ` — Invoked Oracle Sight!`;
+      casterTeam.nextStrikeBonus += mag / 100;
+      logText += ` — Invoked Oracle Sight (+${mag}% Strike)!`;
       break;
     }
     case 'HINT_SELF': {

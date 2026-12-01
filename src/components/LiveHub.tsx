@@ -137,10 +137,16 @@ export function LiveHub({ onJoined, onExit, adventurerProfile, onOpenSanctum }: 
     }));
   };
 
+  const needsSanctumAwakening = Boolean(
+    adventurerProfile &&
+      (!adventurerProfile.hasSelectedBuild || !adventurerProfile.hasReceivedBlessing)
+  );
+
   const drawCount = expectedItemCount(config);
   const canCreate =
     !busy &&
     Boolean(uid) &&
+    (mode !== 'arena' || !needsSanctumAwakening) &&
     (config.kind === 'drill' ? config.surprise || config.topicIds.length > 0 : true) &&
     drawCount > 0;
 
@@ -178,8 +184,17 @@ export function LiveHub({ onJoined, onExit, adventurerProfile, onOpenSanctum }: 
     setError(null);
     try {
       const room = await joinRoom(normalised, { uid, name, photoURL: profile?.photoURL });
-      if (room.mode === 'arena' && adventurerProfile) {
-        await joinOrSyncArenaPlayer(normalised, adventurerProfile, room.hostId === uid);
+      if (room.mode === 'arena') {
+        if (needsSanctumAwakening) {
+          setError(
+            'Complete your Role, Species, and Holy Orb Blessing in Guild Sanctum before entering Guild Arena.'
+          );
+          onOpenSanctum?.();
+          return;
+        }
+        if (adventurerProfile) {
+          await joinOrSyncArenaPlayer(normalised, adventurerProfile, room.hostId === uid);
+        }
       }
       onJoined(normalised, room);
     } catch (e) {
@@ -256,13 +271,22 @@ export function LiveHub({ onJoined, onExit, adventurerProfile, onOpenSanctum }: 
             <div>
               <p className="text-sm font-bold text-white">
                 {adventurerProfile.displayName} ·{' '}
-                {getSpeciesById(adventurerProfile.speciesId).name}{' '}
-                {getRoleById(adventurerProfile.roleId).name}
+                {needsSanctumAwakening
+                  ? 'Unawakened Initiate'
+                  : `${getSpeciesById(adventurerProfile.speciesId).name} ${getRoleById(adventurerProfile.roleId).name}`}
               </p>
               <p className="font-tech-mono text-[11px] tabular-nums text-slate-400">
-                {adventurerProfile.wins}W-{adventurerProfile.losses}L · Skill Points:{' '}
-                <span className="text-emerald-300">{adventurerProfile.skillPoints} SP</span> ·{' '}
-                {Object.keys(adventurerProfile.unlockedSkills).length} Skills Unlocked
+                {needsSanctumAwakening ? (
+                  <span className="text-amber-300">
+                    Select Role &amp; Species and touch the Holy Orb to awaken 6 starting skills
+                  </span>
+                ) : (
+                  <>
+                    {adventurerProfile.wins}W-{adventurerProfile.losses}L · Skill Points:{' '}
+                    <span className="text-emerald-300">{adventurerProfile.skillPoints} SP</span> ·{' '}
+                    {Object.keys(adventurerProfile.unlockedSkills).length} Skills Unlocked
+                  </>
+                )}
               </p>
             </div>
           </div>
@@ -273,7 +297,9 @@ export function LiveHub({ onJoined, onExit, adventurerProfile, onOpenSanctum }: 
             className="flex items-center gap-1.5 rounded-xl bg-amber-500 px-4 py-2 text-xs font-bold text-slate-950 hover:bg-amber-400 cursor-pointer"
           >
             <Sparkles className="h-3.5 w-3.5" />
-            Guild Sanctum & Skill Tree
+            {needsSanctumAwakening
+              ? 'Awaken in Guild Sanctum'
+              : 'Guild Sanctum & Skill Tree'}
           </button>
         </div>
       )}
@@ -528,15 +554,26 @@ export function LiveHub({ onJoined, onExit, adventurerProfile, onOpenSanctum }: 
                 'Pick at least one topic to see the paper size.'
               )}
             </p>
-            <button
-              type="button"
-              onClick={() => void handleCreate()}
-              disabled={!canCreate}
-              className="flex items-center gap-1.5 rounded-xl bg-amber-500 px-4 py-2 text-[12px] font-bold text-amber-950 transition-colors hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
-            >
-              {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
-              Open the room
-            </button>
+            {mode === 'arena' && needsSanctumAwakening && onOpenSanctum ? (
+              <button
+                type="button"
+                onClick={onOpenSanctum}
+                className="flex items-center gap-1.5 rounded-xl bg-amber-500 px-4 py-2 text-[12px] font-bold text-slate-950 transition-colors hover:bg-amber-400 cursor-pointer"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                Complete Sanctum Awakening First
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => void handleCreate()}
+                disabled={!canCreate}
+                className="flex items-center gap-1.5 rounded-xl bg-amber-500 px-4 py-2 text-[12px] font-bold text-amber-950 transition-colors hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+              >
+                {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
+                Open the room
+              </button>
+            )}
           </div>
         </div>
       ) : (

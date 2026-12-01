@@ -2,11 +2,13 @@
  * Guild Rankings (F -> SSS), Isekai Appraisal calculations, and AI Guild Bots.
  */
 import {
+  ARENA_SKILLS,
   getEffectiveSkillMagnitude,
   getRoleById,
   getSkillById,
   getSpeciesById,
   ROLES,
+  SKILL_RARITIES,
   SPECIES,
 } from './arenaCatalog';
 import type {
@@ -18,6 +20,8 @@ import type {
   BotDifficulty,
   GuildRank,
   RoleId,
+  SkillDefinition,
+  SkillRarity,
   SpeciesId,
 } from './arenaTypes';
 
@@ -107,7 +111,7 @@ export function computeGuildRank(
 
 export function computeAppraisalStats(profile: Pick<
   AdventurerProfile,
-  'speciesId' | 'roleId' | 'wins' | 'unlockedSkills'
+  'speciesId' | 'roleId' | 'wins' | 'unlockedSkills' | 'combatPowerPenalty'
 >): AppraisalStats {
   const role = getRoleById(profile.roleId);
   const species = getSpeciesById(profile.speciesId);
@@ -125,11 +129,23 @@ export function computeAppraisalStats(profile: Pick<
     6 + role.statBonuses.critPct + species.statBonuses.critPct + Math.floor(winTier / 3)
   );
 
-  const combatPower = Math.round(
+  const rawCombatPower = Math.round(
     hp * 0.45 + mp * 1.1 + atk * 4.8 + def * 3.6 + spd * 3.2 + intel * 4.2 + critPct * 6
   );
+  const penalty = Math.max(0, Math.round(profile.combatPowerPenalty ?? 0));
+  const combatPower = Math.max(0, rawCombatPower - penalty);
 
-  return { hp, mp, atk, def, spd, intel, critPct, combatPower };
+  return {
+    hp,
+    mp,
+    atk,
+    def,
+    spd,
+    intel,
+    critPct,
+    combatPower,
+    ...(penalty > 0 ? { combatPowerPenalty: penalty } : {}),
+  };
 }
 
 export function buildAppraisalSnapshot(
@@ -196,22 +212,88 @@ export function getStarterSkillIds(roleId: RoleId, speciesId: SpeciesId): string
   return Array.from(new Set(starter)).slice(0, 4);
 }
 
+/**
+ * Rarity probability weights for the Holy Awakening Orb blessing:
+ * Common 80, Rare 50, Epic 10, Legendary 1, Mythical 0.1, God Tier 0.01.
+ */
+export const BLESSING_RARITY_WEIGHTS: Record<SkillRarity, number> = {
+  Common: 80,
+  Rare: 50,
+  Epic: 10,
+  Legendary: 1,
+  Mythical: 0.1,
+  'God Tier': 0.01,
+};
+
+export function rollHolyBlessingSkills(
+  speciesId: SpeciesId,
+  count = 6,
+  rng: () => number = Math.random
+): SkillDefinition[] {
+  const eligible = ARENA_SKILLS.filter(
+    (s) => !s.speciesOnly || s.speciesOnly === speciesId
+  );
+
+  const buckets: Record<SkillRarity, SkillDefinition[]> = {
+    Common: [],
+    Rare: [],
+    Epic: [],
+    Legendary: [],
+    Mythical: [],
+    'God Tier': [],
+  };
+  for (const s of eligible) {
+    buckets[s.rarity].push(s);
+  }
+
+  const chosen: SkillDefinition[] = [];
+  for (let i = 0; i < count; i++) {
+    const activeRarities = SKILL_RARITIES.filter((r) => buckets[r].length > 0);
+    if (activeRarities.length === 0) break;
+
+    const totalWeight = activeRarities.reduce(
+      (sum, r) => sum + BLESSING_RARITY_WEIGHTS[r],
+      0
+    );
+    let cursor = Math.max(0, Math.min(0.999999999, rng())) * totalWeight;
+    let pickedRarity = activeRarities[activeRarities.length - 1];
+    for (const r of activeRarities) {
+      cursor -= BLESSING_RARITY_WEIGHTS[r];
+      if (cursor <= 0) {
+        pickedRarity = r;
+        break;
+      }
+    }
+
+    const pool = buckets[pickedRarity];
+    const idx = Math.min(pool.length - 1, Math.floor(Math.max(0, rng()) * pool.length));
+    const [picked] = pool.splice(idx, 1);
+    if (picked) chosen.push(picked);
+  }
+
+  return chosen;
+}
+
+export function sortSkillsByRarityDesc(skills: SkillDefinition[]): SkillDefinition[] {
+  const order = new Map<SkillRarity, number>(SKILL_RARITIES.map((r, i) => [r, i]));
+  return [...skills].sort((a, b) => (order.get(b.rarity) ?? 0) - (order.get(a.rarity) ?? 0));
+}
+
 export function createDefaultAdventurerProfile(
   uid: string,
   displayName: string,
   roleId: RoleId = 'fighter',
   speciesId: SpeciesId = 'human'
 ): AdventurerProfile {
-  const starters = getStarterSkillIds(roleId, speciesId);
-  const unlockedSkills: Record<string, number> = {};
-  for (const id of starters) unlockedSkills[id] = 1;
-
   return {
     uid,
     displayName: displayName || 'Adventurer',
     speciesId,
     roleId,
-    // Players start with Role + Species starter kit AND 3 free Skill Points
+    hasSelectedBuild: false,
+    hasReceivedBlessing: false,
+    combatPowerPenalty: 0,
+    // Players start with 3 free Skill Points; first 6 skills come from the Holy Orb Blessing
     skillPoints: 3,
     wins: 0,
     losses: 0,
@@ -221,8 +303,8 @@ export function createDefaultAdventurerProfile(
     totalSolveMs: 0,
     avgSolveMs: 0,
     rankTier: 'F',
-    unlockedSkills,
-    equippedSkillIds: starters,
+    unlockedSkills: {},
+    equippedSkillIds: [],
     updatedAt: new Date().toISOString(),
   };
 }
@@ -270,6 +352,9 @@ export function createBotCombatPlayer(
     displayName: botName,
     speciesId: species.id,
     roleId: role.id,
+    hasSelectedBuild: true,
+    hasReceivedBlessing: true,
+    combatPowerPenalty: 0,
     skillPoints: 0,
     wins,
     losses: difficulty === 'Novice' ? 3 : 2,

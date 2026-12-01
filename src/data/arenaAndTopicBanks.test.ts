@@ -10,22 +10,28 @@ import {
 import {
   ARENA_SKILLS,
   SKILL_RARITIES,
+  RARITY_SP_COST,
   ROLES,
   SPECIES,
+  formatSkillDescription,
   getEffectiveSkillMagnitude,
   getRarityCounts,
+  getSkillSpCost,
 } from './arenaCatalog';
 import {
+  BLESSING_RARITY_WEIGHTS,
+  computeAppraisalStats,
   computeGuildRank,
   createDefaultAdventurerProfile,
   createBotCombatPlayer,
+  rollHolyBlessingSkills,
 } from './arenaRankings';
 import {
   createTeamState,
   resolveAnswerSubmission,
   resolveSkillCast,
 } from './arenaCombat';
-import type { ArenaBattleState } from './arenaTypes';
+import type { ArenaBattleState, SkillRarity } from './arenaTypes';
 
 test('topicBanks: every topic has keyed or pending items and drill planning sums cleanly', () => {
   assert.equal(TOPICS.length, 45);
@@ -51,7 +57,7 @@ test('topicBanks: every topic has keyed or pending items and drill planning sums
   assert.ok(TOPIC_QUESTIONS.length >= 700);
 });
 
-test('arenaCatalog: over 100 skills per rarity and 50% off-role penalty enforced', () => {
+test('arenaCatalog: over 100 skills per rarity, strictly increasing SP cost by rarity, no duplicate clones, and level-based scaling', () => {
   assert.ok(ROLES.length >= 10);
   assert.ok(SPECIES.length >= 10);
 
@@ -63,26 +69,125 @@ test('arenaCatalog: over 100 skills per rarity and 50% off-role penalty enforced
     );
   }
 
-  const mageSkill = ARENA_SKILLS.find(
-    (s) => s.roleId === 'mage' && s.baseMagnitude >= 20
-  );
-  assert.ok(mageSkill, 'Expected a mage role skill with magnitude >= 20');
+  // Strictly increasing SP cost across rarities
+  for (let i = 1; i < SKILL_RARITIES.length; i++) {
+    const prev = SKILL_RARITIES[i - 1];
+    const curr = SKILL_RARITIES[i];
+    assert.ok(
+      RARITY_SP_COST[curr] > RARITY_SP_COST[prev],
+      `Expected SP cost of ${curr} (${RARITY_SP_COST[curr]}) > ${prev} (${RARITY_SP_COST[prev]})`
+    );
+  }
 
-  const onRole = getEffectiveSkillMagnitude(mageSkill, 'mage', 1);
-  const offRole = getEffectiveSkillMagnitude(mageSkill, 'fighter', 1);
-  assert.equal(onRole.isOffRole, false);
-  assert.equal(offRole.isOffRole, true);
-  assert.ok(offRole.magnitude <= Math.ceil(onRole.magnitude * 0.5));
+  // Every skill in catalog matches its rarity's minimum SP cost
+  for (const sk of ARENA_SKILLS) {
+    assert.ok(
+      getSkillSpCost(sk, 0) >= RARITY_SP_COST[sk.rarity],
+      `Skill ${sk.id} (${sk.rarity}) should cost at least ${RARITY_SP_COST[sk.rarity]} SP`
+    );
+  }
+
+  // Generated skills inside same rarity & effectType differ by real tactical profile (not identical stats/role)
+  const seenSignatures = new Set<string>();
+  for (const sk of ARENA_SKILLS) {
+    assert.ok(
+      !/\b(\w+)\s+\1\b/i.test(sk.name),
+      `Skill ${sk.id} has repeated adjacent words in name: "${sk.name}"`
+    );
+  }
+  for (const sk of ARENA_SKILLS.filter((s) => s.id.startsWith('gen_'))) {
+    const sig = `${sk.rarity}|${sk.effectType}|${sk.roleId}|${sk.manaCost}|${sk.cooldownRounds}|${sk.baseMagnitude}|${sk.durationSeconds ?? 0}`;
+    assert.ok(!seenSignatures.has(sig), `Found near-duplicate generated skill signature: ${sig}`);
+    seenSignatures.add(sig);
+  }
+
+  // Level scaling increases magnitude, duration, and live formatted description
+  const mageSkill = ARENA_SKILLS.find(
+    (s) => s.roleId === 'mage' && s.baseMagnitude >= 20 && s.maxLevel >= 3
+  )!;
+  assert.ok(mageSkill);
+
+  const onRoleLv1 = getEffectiveSkillMagnitude(mageSkill, 'mage', 1);
+  const onRoleLv2 = getEffectiveSkillMagnitude(mageSkill, 'mage', 2);
+  const onRoleLv3 = getEffectiveSkillMagnitude(mageSkill, 'mage', 3);
+  const offRoleLv1 = getEffectiveSkillMagnitude(mageSkill, 'fighter', 1);
+  assert.equal(onRoleLv1.isOffRole, false);
+  assert.equal(offRoleLv1.isOffRole, true);
+  assert.ok(offRoleLv1.magnitude <= Math.ceil(onRoleLv1.magnitude * 0.5));
+  assert.ok(onRoleLv2.magnitude > onRoleLv1.magnitude);
+  assert.ok(onRoleLv3.magnitude > onRoleLv2.magnitude);
+
+  const descLv1 = formatSkillDescription(mageSkill, 'mage', 1);
+  const descLv3 = formatSkillDescription(mageSkill, 'mage', 3);
+  assert.notEqual(descLv1, descLv3);
+
+  const timedSkill = ARENA_SKILLS.find(
+    (s) => s.effectType === 'GLITCH_ENEMY' && s.durationSeconds && s.maxLevel >= 3
+  )!;
+  const timedLv1 = getEffectiveSkillMagnitude(timedSkill, timedSkill.roleId === 'universal' ? 'assassin' : timedSkill.roleId, 1);
+  const timedLv3 = getEffectiveSkillMagnitude(timedSkill, timedSkill.roleId === 'universal' ? 'assassin' : timedSkill.roleId, 3);
+  assert.ok((timedLv3.durationSeconds ?? 0) > (timedLv1.durationSeconds ?? 0));
 });
 
-test('arenaRankings: progresses from F to SSS based on wins and speed', () => {
+test('arenaRankings: progresses from F to SSS, new users await Role/Species + Holy Blessing, and CP penalty applies', () => {
   assert.equal(computeGuildRank(0, 0, 0).rank, 'F');
   assert.equal(computeGuildRank(1, 25000, 0).rank, 'E');
   assert.equal(computeGuildRank(25, 4000, 8).rank, 'SSS');
 
   const starter = createDefaultAdventurerProfile('u1', 'Kael', 'mage', 'elf');
   assert.equal(starter.skillPoints, 3);
-  assert.ok(starter.equippedSkillIds.length > 0);
+  assert.equal(starter.hasSelectedBuild, false);
+  assert.equal(starter.hasReceivedBlessing, false);
+  assert.equal(starter.combatPowerPenalty, 0);
+  assert.deepEqual(starter.equippedSkillIds, []);
+
+  // CP penalty strictly subtracts 500 per re-spec
+  const baseStats = computeAppraisalStats(starter);
+  const penalizedStats = computeAppraisalStats({ ...starter, combatPowerPenalty: 500 });
+  assert.equal(baseStats.combatPower - penalizedStats.combatPower, 500);
+  assert.equal(penalizedStats.combatPowerPenalty, 500);
+
+  // Holy Blessing rarity weights match spec & always returns 6 unique eligible skills
+  assert.deepEqual(BLESSING_RARITY_WEIGHTS, {
+    Common: 80,
+    Rare: 50,
+    Epic: 10,
+    Legendary: 1,
+    Mythical: 0.1,
+    'God Tier': 0.01,
+  });
+
+  const blessed = rollHolyBlessingSkills('elf', 6);
+  assert.equal(blessed.length, 6);
+  assert.equal(new Set(blessed.map((s) => s.id)).size, 6);
+  for (const sk of blessed) {
+    assert.ok(!sk.speciesOnly || sk.speciesOnly === 'elf');
+  }
+
+  // Empirical probability distribution check over 3000 draws: Common > Rare > Epic > Legendary > Mythical/God
+  const counts: Record<SkillRarity, number> = {
+    Common: 0,
+    Rare: 0,
+    Epic: 0,
+    Legendary: 0,
+    Mythical: 0,
+    'God Tier': 0,
+  };
+  let seed = 42;
+  const detRng = () => {
+    seed = (seed * 1664525 + 1013904223) % 4294967296;
+    return seed / 4294967296;
+  };
+  for (let i = 0; i < 500; i++) {
+    for (const sk of rollHolyBlessingSkills('human', 6, detRng)) {
+      counts[sk.rarity] += 1;
+    }
+  }
+  assert.ok(counts.Common > counts.Rare);
+  assert.ok(counts.Rare > counts.Epic);
+  assert.ok(counts.Epic > counts.Legendary);
+  assert.ok(counts.Legendary >= counts.Mythical);
+  assert.ok(counts.Mythical >= counts['God Tier']);
 });
 
 test('arenaCombat: wrong answer locks team & boosts counter; deflect/bounce mitigate and reflect', () => {

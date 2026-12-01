@@ -15,6 +15,7 @@ import {
 import { EngineeringFigure } from '../EngineeringFigure';
 import { MathView } from '../MathView';
 import {
+  formatSkillDescription,
   getEffectiveSkillMagnitude,
   getSkillById,
   RARITY_COLORS,
@@ -790,11 +791,11 @@ export const ArenaBattleStage: React.FC<ArenaBattleStageProps> = ({
                     </span>
                   </div>
                   <p className="mt-1 line-clamp-2 text-[11px] text-slate-300">
-                    {def.description}
+                    {formatSkillDescription(def, me.appraisal.roleId, slot.level)}
                   </p>
                   <div className="mt-2 flex items-center justify-between text-[10.5px] font-tech-mono tabular-nums">
                     <span className={c.text}>
-                      {def.rarity}
+                      {def.rarity} · Lv.{slot.level}
                       {eff.isOffRole && (
                         <span className="ml-1 inline-flex items-center gap-0.5 text-rose-300">
                           <ShieldAlert className="h-2.5 w-2.5" />
