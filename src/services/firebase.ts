@@ -562,6 +562,89 @@ export async function fetchAllUsers(): Promise<UserProfile[]> {
   }
 }
 
+/**
+ * Was this account created by a real sign-in, or by one of the local shortcuts?
+ *
+ * Only `loginWithGoogle` / `loginWithEmailPassword` hand out a genuine Firebase
+ * UID — 28 characters of base62 that never begin with a word. The two
+ * non-Google paths mint their own: `authenticateLocalGoogleUser` uses
+ * `local_<email>` and `registerUserByAdmin` uses `manual_<email>`. So the
+ * prefix is the discriminator, and it is the only one that survives the fact
+ * that a fabricated profile carries a perfectly ordinary `email` field.
+ */
+export function isNonGoogleUid(uid?: string | null): boolean {
+  if (!uid) return false;
+  return uid.startsWith('local_') || uid.startsWith('manual_');
+}
+
+export interface AdminAccount {
+  uid: string;
+  email: string;
+  displayName: string;
+  /** True when the account was created without Firebase Auth. */
+  nonGoogle: boolean;
+  /** The designated super administrator is never revoked — revoking it would
+   *  leave nobody able to reach the panel. */
+  protectedAccount: boolean;
+}
+
+/** Every account carrying admin rights, annotated with how it got here. */
+export function listAdminAccounts(users: UserProfile[]): AdminAccount[] {
+  return users
+    .filter(
+      (u) =>
+        u.role === 'admin' ||
+        (u.email || '').trim().toLowerCase() === DESIGNATED_ADMIN_EMAIL.toLowerCase()
+    )
+    .map((u) => ({
+      uid: u.uid,
+      email: (u.email || '').trim().toLowerCase(),
+      displayName: u.displayName || (u.email || '').split('@')[0] || 'Candidate',
+      nonGoogle: isNonGoogleUid(u.uid),
+      protectedAccount:
+        (u.email || '').trim().toLowerCase() === DESIGNATED_ADMIN_EMAIL.toLowerCase(),
+    }))
+    .sort((a, b) => Number(a.nonGoogle) - Number(b.nonGoogle) || a.email.localeCompare(b.email));
+}
+
+/**
+ * Strip admin rights from every account that never signed in with Google.
+ *
+ * Demotes rather than deletes. A revoked account keeps its profile, its
+ * attempts and its history; it simply stops being an administrator. The
+ * `admins/{uid}` marker is removed too, because the security rules treat that
+ * document as proof of admin on its own — demoting the profile while leaving
+ * the marker would change nothing at all.
+ */
+export async function revokeNonGoogleAdmins(
+  users: UserProfile[]
+): Promise<{ revoked: AdminAccount[]; failed: { email: string; error: string }[] }> {
+  const targets = listAdminAccounts(users).filter((a) => a.nonGoogle && !a.protectedAccount);
+  const revoked: AdminAccount[] = [];
+  const failed: { email: string; error: string }[] = [];
+
+  for (const account of targets) {
+    try {
+      await setDoc(
+        doc(db, 'users', account.uid),
+        { role: 'user' as const },
+        { merge: true }
+      );
+      // The marker document is a second, independent grant of admin in
+      // firestore.rules; removing only the profile role would leave it intact.
+      await deleteDoc(doc(db, 'admins', account.uid)).catch(() => undefined);
+      revoked.push(account);
+    } catch (err) {
+      failed.push({
+        email: account.email,
+        error: err instanceof Error ? err.message : 'Unknown error',
+      });
+    }
+  }
+
+  return { revoked, failed };
+}
+
 export async function registerUserByAdmin(
   email: string,
   displayName?: string

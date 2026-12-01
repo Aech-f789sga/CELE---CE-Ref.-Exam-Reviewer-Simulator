@@ -71,6 +71,9 @@ import {
   FeatureInteraction,
   fetchQuestionReports,
   QuestionReport,
+  listAdminAccounts,
+  revokeNonGoogleAdmins,
+  AdminAccount,
 } from '../services/firebase';
 import { CommunityStatsCards } from './CommunityStatsCards';
 import { FeatureAccessSection } from './FeatureAccessSection';
@@ -96,6 +99,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [isAddUserModalOpen, setIsAddUserModalOpen] = useState<boolean>(false);
   const [newUserEmail, setNewUserEmail] = useState<string>('');
+  // Admin roster cleanup. The list is derived from live data rather than
+  // hardcoded, because the accounts that need revoking are whatever the
+  // database happens to hold — three of them were promoted outside this UI.
+  const [isAdminAuditOpen, setIsAdminAuditOpen] = useState<boolean>(false);
+  const [isRevoking, setIsRevoking] = useState<boolean>(false);
+  const [revokeReport, setRevokeReport] = useState<
+    { revoked: AdminAccount[]; failed: { email: string; error: string }[] } | null
+  >(null);
   const [newUserName, setNewUserName] = useState<string>('');
   const [isAddingUser, setIsAddingUser] = useState<boolean>(false);
   const [addUserSuccess, setAddUserSuccess] = useState<string | null>(null);
@@ -490,6 +501,28 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
     (u) => u.role === 'admin' || u.email.toLowerCase() === designatedAdminEmail.toLowerCase()
   ).length;
   const standardUsersCount = totalUsers - adminUsersCount;
+
+  // Who actually holds admin, and how each of them got it. `nonGoogle` marks an
+  // account minted by one of the local sign-in shortcuts — no Firebase Auth
+  // user, no Google identity, just a `local_`/`manual_` document.
+  const adminAccounts = listAdminAccounts(usersList);
+  const revocableAdmins = adminAccounts.filter((a) => a.nonGoogle && !a.protectedAccount);
+
+  const handleRevokeNonGoogleAdmins = async () => {
+    setIsRevoking(true);
+    try {
+      const result = await revokeNonGoogleAdmins(usersList);
+      setRevokeReport(result);
+      if (result.revoked.length > 0) {
+        const gone = new Set(result.revoked.map((a) => a.uid));
+        setUsersList((prev) =>
+          prev.map((u) => (gone.has(u.uid) ? { ...u, role: 'user' as const } : u))
+        );
+      }
+    } finally {
+      setIsRevoking(false);
+    }
+  };
 
   const unreadMessagesCount = messagesList.filter((m) => m.status === 'unread').length;
   const donationMessagesCount = messagesList.filter((m) => m.category === 'Admin Donation').length;
@@ -1148,8 +1181,147 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
             >
               <Plus className="w-4 h-4" />
             </button>
+            <button
+              type="button"
+              onClick={() => {
+                setRevokeReport(null);
+                setIsAdminAuditOpen((v) => !v);
+              }}
+              className={`p-2 rounded-xl border transition-colors cursor-pointer ${
+                revocableAdmins.length > 0
+                  ? 'bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border-rose-500/40'
+                  : 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700'
+              }`}
+              title="Audit administrator accounts"
+            >
+              <ShieldCheck className="w-4 h-4" />
+            </button>
           </div>
         </div>
+
+        {isAdminAuditOpen && (
+          <div className="mb-5 rounded-2xl border border-slate-800 bg-slate-950/60 p-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-bold text-white font-arnie">
+                  Administrator roster ({adminAccounts.length})
+                </h3>
+                <p className="text-[11px] text-slate-400 mt-1 leading-relaxed">
+                  An account is marked <span className="text-rose-300 font-mono">NO GOOGLE</span> when
+                  it was created by the local sign-in shortcut rather than a real Google popup. Those
+                  carry a <span className="font-mono">local_</span> or{' '}
+                  <span className="font-mono">manual_</span> UID and have no Firebase identity behind
+                  them. Revoking demotes the account to a standard user and deletes its{' '}
+                  <span className="font-mono">admins/</span> marker; the profile, attempts and history
+                  are kept.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsAdminAuditOpen(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+                aria-label="Close admin audit"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="mt-3 space-y-1.5">
+              {adminAccounts.length === 0 ? (
+                <p className="text-xs text-slate-400">No administrator accounts found.</p>
+              ) : (
+                adminAccounts.map((a) => (
+                  <div
+                    key={a.uid}
+                    className={`flex items-center justify-between gap-3 rounded-xl border px-3 py-2 ${
+                      a.protectedAccount
+                        ? 'border-amber-500/30 bg-amber-500/5'
+                        : a.nonGoogle
+                        ? 'border-rose-500/30 bg-rose-500/5'
+                        : 'border-emerald-500/25 bg-emerald-500/5'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-xs font-bold text-white truncate">{a.displayName}</span>
+                        {a.protectedAccount && (
+                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 font-mono">
+                            SUPER ADMIN
+                          </span>
+                        )}
+                        {a.nonGoogle ? (
+                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/40 font-mono">
+                            NO GOOGLE
+                          </span>
+                        ) : (
+                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/40 font-mono">
+                            GOOGLE
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[10px] text-slate-400 font-mono truncate mt-0.5">
+                        {a.email} · {a.uid.length > 26 ? `${a.uid.slice(0, 26)}…` : a.uid}
+                      </div>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            {revokeReport && (
+              <div
+                className={`mt-3 rounded-xl border px-3 py-2 text-[11px] leading-relaxed ${
+                  revokeReport.failed.length > 0
+                    ? 'border-amber-500/40 bg-amber-500/10 text-amber-200'
+                    : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200'
+                }`}
+              >
+                <div className="font-bold flex items-center gap-1.5">
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  Revoked {revokeReport.revoked.length} non-Google administrator
+                  {revokeReport.revoked.length === 1 ? '' : 's'}.
+                </div>
+                {revokeReport.revoked.length > 0 && (
+                  <div className="font-mono mt-1 opacity-90">
+                    {revokeReport.revoked.map((a) => a.email).join(', ')}
+                  </div>
+                )}
+                {revokeReport.failed.length > 0 && (
+                  <div className="mt-1">
+                    <span className="font-bold">Could not revoke:</span>{' '}
+                    <span className="font-mono">
+                      {revokeReport.failed.map((f) => `${f.email} (${f.error})`).join('; ')}
+                    </span>
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="mt-3 flex items-center gap-2">
+              <button
+                type="button"
+                disabled={isRevoking || revocableAdmins.length === 0}
+                onClick={handleRevokeNonGoogleAdmins}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
+                  isRevoking || revocableAdmins.length === 0
+                    ? 'bg-slate-800/60 text-slate-500 border-slate-800 cursor-not-allowed'
+                    : 'bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 border-rose-500/50 cursor-pointer'
+                }`}
+              >
+                {isRevoking
+                  ? 'Revoking…'
+                  : revocableAdmins.length === 0
+                  ? 'No non-Google admins to revoke'
+                  : `Revoke ${revocableAdmins.length} non-Google admin${
+                      revocableAdmins.length === 1 ? '' : 's'
+                    }`}
+              </button>
+              <span className="text-[10px] text-slate-500">
+                The super administrator is never revoked.
+              </span>
+            </div>
+          </div>
+        )}
 
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
