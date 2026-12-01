@@ -10,16 +10,14 @@
  *
  * ## Key status
  *
- * **No answer key has been supplied for this booklet.** Every item is
- * therefore `keyPending` and nothing here is scored: the drill reports the
- * sitting as unscoreable rather than marking every answer wrong. The
- * arithmetic that keeps a pending item out of a score, a pass mark and the
- * leaderboard lives in `grading.ts`; `keyPending` is the only switch, and it
- * is set here once per item by the factory below.
+ * Keyed. The booklet's own printed key — "[STRENGTH OF MATERIALS] / ANSWER KEY", one page,
+ * items 1–227 in five columns — is encoded in `STR_KEY` below, indexed by item
+ * number. Every item is therefore scorable and nothing in this module sets
+ * `keyPending`.
  *
- * When the key arrives it is encoded as a letters-only array in this module,
- * the way `FLUID_KEY` and `STAT_KEY` already are, and the `keyPending` flag
- * comes off the topic definitions in `topicBanks.ts`. Nothing else changes.
+ * The key is letters only; the booklet prints no worked solutions, so
+ * `solution` says exactly that rather than inventing a derivation for an answer
+ * we only know the letter of.
  *
  * ## Sections
  *
@@ -119,6 +117,32 @@ import type { TopicQuestion } from './topicBanks';
  * a panel scaled to a phone width would shrink its dimension labels below
  * reading size. `w-auto h-auto` keeps the aspect ratio.
  */
+export const STR_KEY: string[] = [
+  'B', 'A', 'D', 'A', 'B', 'D', 'C', 'A', 'D', 'D',
+  'B', 'B', 'C', 'A', 'D', 'D', 'A', 'B', 'A', 'C',
+  'B', 'C', 'B', 'C', 'A', 'A', 'B', 'B', 'C', 'B',
+  'A', 'B', 'D', 'C', 'C', 'A', 'A', 'D', 'B', 'B',
+  'B', 'C', 'C', 'A', 'B', 'D', 'B', 'D', 'C', 'B',
+  'A', 'B', 'C', 'D', 'A', 'B', 'D', 'B', 'B', 'B',
+  'B', 'D', 'C', 'B', 'B', 'D', 'C', 'D', 'B', 'B',
+  'A', 'D', 'C', 'A', 'A', 'D', 'B', 'C', 'A', 'B',
+  'D', 'B', 'C', 'B', 'D', 'C', 'A', 'B', 'C', 'D',
+  'D', 'A', 'B', 'B', 'A', 'A', 'A', 'B', 'C', 'B',
+  'C', 'D', 'C', 'A', 'B', 'A', 'D', 'D', 'A', 'B',
+  'C', 'B', 'C', 'D', 'B', 'D', 'C', 'A', 'C', 'D',
+  'B', 'A', 'C', 'B', 'C', 'B', 'D', 'C', 'D', 'B',
+  'B', 'B', 'A', 'D', 'C', 'A', 'C', 'C', 'A', 'D',
+  'B', 'D', 'D', 'C', 'A', 'A', 'B', 'D', 'B', 'C',
+  'A', 'A', 'C', 'A', 'A', 'D', 'B', 'D', 'A', 'A',
+  'A', 'A', 'A', 'A', 'A', 'B', 'B', 'A', 'A', 'A',
+  'D', 'B', 'A', 'D', 'C', 'B', 'C', 'B', 'A', 'A',
+  'C', 'C', 'A', 'D', 'D', 'A', 'C', 'D', 'A', 'A',
+  'C', 'B', 'D', 'C', 'A', 'B', 'C', 'B', 'A', 'C',
+  'A', 'C', 'D', 'C', 'B', 'B', 'B', 'B', 'B', 'A',
+  'B', 'B', 'D', 'D', 'A', 'B', 'A', 'B', 'C', 'A',
+  'D', 'C', 'D', 'B', 'B', 'B', 'B',
+];
+
 function strPanel(situation: number, caption: string): string {
   const file = String(situation).padStart(2, '0');
   return `<div class="flex flex-col items-center justify-center w-full py-2">
@@ -153,20 +177,18 @@ function makeStrItem(topicId: string, category: string) {
     figureCaption: figure ? `Situation ${situation}` : undefined,
     options: opts.map((t, i) => ({ label: 'ABCD'[i] as 'A', text: t })),
     /*
-     * Placeholder only. `keyPending` below is what stops this letter from
-     * ever being compared against a learner's answer, so it is deliberately
-     * not a guess at the right one.
+     * `STR_KEY` is complete for 1–227. A new item outside that range has no
+     * key, and silently inheriting the `'A'` fallback would score it wrongly —
+     * extend the array with the printed letter first.
      */
-    correctAnswer: 'A',
-    keyPending: true,
+    correctAnswer: (STR_KEY[number - 1] ?? 'A') as 'A' | 'B' | 'C' | 'D',
     topicId,
     situation,
     situationText: situationText || undefined,
     solution: {
-      summary: 'No printed key supplied for this booklet yet.',
+      summary: 'Printed key only — this booklet carries no worked solutions.',
       steps: [],
-      finalAnswer: '',
-      note: 'Answer key pending — this item is not scored.',
+      finalAnswer: STR_KEY[number - 1] ?? '',
     },
   });
 }

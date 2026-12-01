@@ -9,16 +9,14 @@
  *
  * ## Key status
  *
- * **No answer key has been supplied for this booklet.** Every item is therefore
- * `keyPending` and nothing here is scored: the drill reports the sitting as
- * unscoreable rather than marking every answer wrong. The arithmetic that keeps
- * a pending item out of a score, a pass mark and the leaderboard lives in
- * `grading.ts`; `keyPending` is the only switch, and it is set here once per
- * item by the factory below.
+ * Keyed. The booklet's own printed key — "[HYDRAULICS] / ANSWER KEY", one page,
+ * items 1–178 in five columns — is encoded in `HYD_KEY` below, indexed by item
+ * number. Every item is therefore scorable and nothing in this module sets
+ * `keyPending`.
  *
- * When the key arrives it is encoded as a letters-only array in this module,
- * the way `FLUID_KEY` and `STAT_KEY` already are, and the `keyPending` flag
- * comes off the topic definitions in `topicBanks.ts`. Nothing else changes.
+ * The key is letters only; the booklet prints no worked solutions, so
+ * `solution` says exactly that rather than inventing a derivation for an answer
+ * we only know the letter of.
  *
  * ## Sections
  *
@@ -111,6 +109,27 @@ import type { TopicQuestion } from './topicBanks';
  * `figureSvg` is injected with `dangerouslySetInnerHTML`, so it must be HTML
  * rather than a bare path — handing it a URL renders the path as text.
  */
+export const HYD_KEY: string[] = [
+  'C', 'B', 'B', 'D', 'A', 'A', 'B', 'C', 'C', 'A',
+  'B', 'A', 'B', 'C', 'A', 'A', 'B', 'D', 'A', 'D',
+  'B', 'B', 'A', 'B', 'B', 'B', 'B', 'B', 'D', 'B',
+  'A', 'B', 'C', 'C', 'C', 'D', 'A', 'A', 'B', 'C',
+  'A', 'A', 'D', 'B', 'C', 'B', 'D', 'C', 'A', 'C',
+  'B', 'B', 'A', 'D', 'D', 'B', 'A', 'B', 'A', 'C',
+  'C', 'C', 'C', 'D', 'D', 'A', 'B', 'C', 'B', 'A',
+  'D', 'D', 'D', 'A', 'C', 'C', 'B', 'A', 'A', 'B',
+  'A', 'B', 'B', 'C', 'B', 'A', 'D', 'D', 'B', 'A',
+  'A', 'A', 'B', 'B', 'C', 'A', 'D', 'C', 'B', 'C',
+  'A', 'A', 'D', 'B', 'B', 'A', 'C', 'B', 'A', 'A',
+  'C', 'C', 'A', 'B', 'C', 'B', 'B', 'B', 'B', 'C',
+  'B', 'C', 'A', 'C', 'C', 'D', 'B', 'D', 'D', 'A',
+  'A', 'C', 'C', 'C', 'C', 'C', 'B', 'D', 'C', 'D',
+  'B', 'A', 'C', 'C', 'A', 'B', 'B', 'C', 'A', 'B',
+  'C', 'A', 'A', 'A', 'A', 'D', 'B', 'C', 'B', 'C',
+  'D', 'D', 'B', 'A', 'B', 'C', 'A', 'B', 'B', 'A',
+  'B', 'A', 'C', 'B', 'C', 'D', 'B', 'D',
+];
+
 function hydPanel(number: number, caption: string): string {
   const file = String(number).padStart(3, '0');
   return `<div class="flex flex-col items-center justify-center w-full py-2">
@@ -145,16 +164,19 @@ function makeHydItem(topicId: string, category: string) {
     figureCaption: figure ? `Item ${number}` : undefined,
     options: opts.map((t, i) => ({ label: 'ABCD'[i] as 'A', text: t })),
     /*
-     * Placeholder only. `keyPending` below is what stops this letter from
-     * ever being compared against a learner's answer, so it is deliberately
-     * not a guess at the right one.
+     * `HYD_KEY` is complete for 1–178. A new item outside that range has no
+     * key, and silently inheriting the `'A'` fallback would score it wrongly —
+     * extend the array with the printed letter first.
      */
-    correctAnswer: 'A',
-    keyPending: true,
+    correctAnswer: (HYD_KEY[number - 1] ?? 'A') as 'A' | 'B' | 'C' | 'D',
     topicId,
     situation: situation ?? undefined,
     situationText: situationText || undefined,
-    solution: { summary: '', steps: [], finalAnswer: '' },
+    solution: {
+      summary: 'Printed key only — this booklet carries no worked solutions.',
+      steps: [],
+      finalAnswer: HYD_KEY[number - 1] ?? '',
+    },
   });
 }
 

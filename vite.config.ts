@@ -80,7 +80,21 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,jpg,webp,woff2}'],
+        /*
+         * `jpg` is deliberately absent from the first pattern. `src/images/**`
+         * holds about 2,900 exam-booklet scans — 372 MB once Vite has emitted
+         * them into `assets/` — and a bare `jpg` turns a 40 MB precache into a
+         * 414 MB one that the service worker tries to download on first visit.
+         * Those scans are loaded on demand when a paper is opened.
+         *
+         * The two panel sets are the exception: they belong to by-topic drills,
+         * which are meant to work offline, and they are small (3 MB + 6 MB).
+         */
+        globPatterns: [
+          '**/*.{js,css,html,svg,png,webp,woff2}',
+          'images/strength/*.jpg',
+          'images/hydraulics/*.jpg',
+        ],
         maximumFileSizeToCacheInBytes: 15 * 1024 * 1024,
       },
     }),

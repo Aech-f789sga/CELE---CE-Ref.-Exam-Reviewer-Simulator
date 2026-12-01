@@ -2,6 +2,29 @@
   "note": "Release notes shown in the update prompt and the What's new panel. Newest first. Edit this file only — src/data/changelog.ts imports it and re-fetches it from the network so a stale tab can name the build it is about to receive.",
   "releases": [
     {
+      "version": "1.11.0",
+      "date": "2026-12-01",
+      "title": "Hydraulics joins, and two banks get their answer keys",
+      "changes": [
+        {
+          "kind": "content",
+          "text": "An eighth by-topic subject: Hydraulics, 178 items across nine sections — flow rate, Bernoulli, power and pumps, orifices, pipe flow, pipe systems, the three-reservoir problem, open channel and momentum. Pick a section, or several, and sit as many items as you want from each."
+        },
+        {
+          "kind": "new",
+          "text": "Sixty-three of those items read off a sketch — a siphon, a pipe junction, a trapezoidal channel, a three-reservoir network — so each drawing is reproduced as a panel cut from the scanned page, dimension labels and tables included."
+        },
+        {
+          "kind": "new",
+          "text": "The Hydraulics and Strength of Materials keys are in. All 178 Hydraulics items and all 227 Strength items are now scored: your sitting gets a mark, the leaderboard accepts it, and a wrong answer is marked wrong rather than set aside."
+        },
+        {
+          "kind": "content",
+          "text": "Physics is the last bank still without a key, so it keeps the current treatment — it opens, it takes your answers and ratings, but nothing is marked until the key is encoded. A sitting with no key still records no score."
+        }
+      ]
+    },
+    {
       "version": "1.10.0",
       "date": "2026-11-23",
       "title": "Strength of Materials joins the by-topic drills",
