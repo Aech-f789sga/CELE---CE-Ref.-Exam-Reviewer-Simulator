@@ -130,6 +130,14 @@ export const AppraisalCard: React.FC<AppraisalCardProps> = ({
             {snapshot.wins}W-{snapshot.losses}L · {snapshot.winRatePct}% WR ·{' '}
             {snapshot.avgSolveSeconds > 0 ? `${snapshot.avgSolveSeconds}s avg` : 'New'}
           </p>
+          {(snapshot.trainingPoints ?? 0) > 0 && (
+            <p
+              title="Credit from by-topic drills and Gillesania papers. Raises HP, ATK, DEF, SPD, INT and crit without affecting Arena rank."
+              className="mt-0.5 font-tech-mono text-[10.5px] tabular-nums text-emerald-400/90"
+            >
+              {snapshot.trainingPoints} TP · training ground
+            </p>
+          )}
         </div>
       </div>
 

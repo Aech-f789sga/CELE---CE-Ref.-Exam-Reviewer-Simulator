@@ -145,6 +145,13 @@ export interface AdventurerProfile {
   /** Cumulative Combat Power penalty (-500 per post-onboarding Role/Species switch). */
   combatPowerPenalty?: number;
   skillPoints: number;
+  /**
+   * Cumulative credit from practice: by-topic drills and Gillesania papers.
+   * Feeds the appraisal stats as a slower tier than arena wins, so training
+   * grows an adventurer without inflating PvP results. Optional so profiles
+   * written before this existed load unchanged.
+   */
+  trainingPoints?: number;
   wins: number;
   losses: number;
   matchesPlayed: number;
@@ -185,6 +192,8 @@ export interface AppraisalSnapshot {
   title: string;
   wins: number;
   losses: number;
+  /** Credit earned from drills and Gillesania papers; grows appraisal stats. */
+  trainingPoints?: number;
   winRatePct: number;
   avgSolveSeconds: number;
   winStreak: number;

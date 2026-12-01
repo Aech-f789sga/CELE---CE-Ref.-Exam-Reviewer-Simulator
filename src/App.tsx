@@ -94,6 +94,7 @@ import { removeSavedDrill, saveDrill, type SavedDrill } from './data/savedDrills
 import { loadDifficulty, weightOf } from './data/itemDifficulty';
 import { watchTopicLock } from './data/topicLock';
 import { watchFeatureLock } from './data/featureLocks';
+import { loadAdventurerProfile, recordTrainingPerformance } from './services/arenaProfile';
 
 function CustomBgLayer() {
   const [bg, setBg] = useState<string | null>(null);
@@ -622,6 +623,24 @@ function MainApp() {
     setCurrentTab('setup');
   };
 
+  /**
+   * Solo practice is the adventurer's training ground. A by-topic drill or a
+   * Gillesania paper grows appraisal stats and can earn Skill Points, without
+   * touching the wins, streak or solve time that decide Arena rank.
+   *
+   * Fire-and-forget on purpose: a failed RPG write must never hold up the
+   * results screen or the drill ledger, which are the points of the sitting.
+   */
+  const creditTraining = (correct: number, scorable: number) => {
+    const uid = activeUser?.uid;
+    if (!uid || correct <= 0 || scorable <= 0) return;
+    const name =
+      activeUser?.displayName || activeUser?.email?.split('@')[0] || 'Adventurer';
+    void loadAdventurerProfile(uid, name)
+      .then((adventurer) => recordTrainingPerformance(adventurer, { correct, scorable }))
+      .catch((err) => console.warn('Training credit unavailable:', err));
+  };
+
   const handleSubmitExam = (
     userAnswers: Record<string, 'A' | 'B' | 'C' | 'D'>,
     timeSpentSeconds: number
@@ -708,6 +727,12 @@ function MainApp() {
           timerMode,
           completedAt: new Date().toISOString(),
         }).catch((e) => console.warn('Cloud attempt record fallback:', e));
+
+        // Besavilla papers are reference notes, not practice. Gillesania board
+        // papers count towards the adventurer's training.
+        if (selectedSource !== 'Besavilla') {
+          creditTraining(correctCount, summary.scorable);
+        }
       }
     } else {
       /*
@@ -774,6 +799,10 @@ function MainApp() {
             rated: row.rated,
           });
         }
+
+        // A drill is the training ground proper: it grows the adventurer even
+        // though it never reaches the GWA, the cycles or the leaderboards.
+        creditTraining(correctCount, summary.scorable);
       }
 
       console.info(

@@ -2,6 +2,21 @@
   "note": "Release notes shown in the update prompt and the What's new panel. Newest first. Edit this file only — src/data/changelog.ts imports it and re-fetches it from the network so a stale tab can name the build it is about to receive.",
   "releases": [
     {
+      "version": "1.16.0",
+      "date": "2026-12-01",
+      "title": "Drills and board papers train your adventurer",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "By-topic drills and Gillesania board papers now earn training credit. Credit comes from correct answers with a 25% bonus at 70% accuracy; Skill Points come from volume and accuracy — one per ten correct plus one at 80%, capped at three a sitting. Besavilla papers are reference notes and earn nothing."
+        },
+        {
+          "kind": "new",
+          "text": "Training credit raises HP, ATK, DEF, SPD, INT and crit on a slower curve than duels and weighted toward intellect. Arena wins, losses, streak and average solve time are untouched, so solo practice cannot move PvP rank. The appraisal card shows the earned TP."
+        }
+      ]
+    },
+    {
       "version": "1.15.0",
       "date": "2026-12-01",
       "title": "Multiplayer can be closed from Feature Access",

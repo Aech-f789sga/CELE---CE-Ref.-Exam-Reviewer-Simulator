@@ -111,22 +111,29 @@ export function computeGuildRank(
 
 export function computeAppraisalStats(profile: Pick<
   AdventurerProfile,
-  'speciesId' | 'roleId' | 'wins' | 'unlockedSkills' | 'combatPowerPenalty'
+  'speciesId' | 'roleId' | 'wins' | 'unlockedSkills' | 'combatPowerPenalty' | 'trainingPoints'
 >): AppraisalStats {
   const role = getRoleById(profile.roleId);
   const species = getSpeciesById(profile.speciesId);
   const skillMastery = Math.min(30, Object.keys(profile.unlockedSkills).length);
   const winTier = Math.min(25, profile.wins);
+  /*
+   * Practice grows the same attributes as a duel, but on a slower curve and
+   * weighted toward intellect — a drill is study, not a fight. Twelve training
+   * points buy one tier, so a strong ten-item drill is worth less than a win
+   * and a hundred drills still cap out where twenty-five wins would.
+   */
+  const trainingTier = Math.min(25, Math.floor((profile.trainingPoints ?? 0) / 12));
 
-  const hp = 720 + role.statBonuses.hp + species.statBonuses.hp + winTier * 14;
+  const hp = 720 + role.statBonuses.hp + species.statBonuses.hp + winTier * 14 + trainingTier * 7;
   const mp = 80 + role.statBonuses.mp + species.statBonuses.mp + skillMastery * 2;
-  const atk = 42 + role.statBonuses.atk + species.statBonuses.atk + winTier * 2;
-  const def = 20 + role.statBonuses.def + species.statBonuses.def + winTier;
-  const spd = 25 + role.statBonuses.spd + species.statBonuses.spd + Math.floor(winTier / 2);
-  const intel = 25 + role.statBonuses.intel + species.statBonuses.intel + skillMastery;
+  const atk = 42 + role.statBonuses.atk + species.statBonuses.atk + winTier * 2 + trainingTier;
+  const def = 20 + role.statBonuses.def + species.statBonuses.def + winTier + Math.floor(trainingTier / 2);
+  const spd = 25 + role.statBonuses.spd + species.statBonuses.spd + Math.floor(winTier / 2) + Math.floor(trainingTier / 3);
+  const intel = 25 + role.statBonuses.intel + species.statBonuses.intel + skillMastery + trainingTier * 2;
   const critPct = Math.min(
     65,
-    6 + role.statBonuses.critPct + species.statBonuses.critPct + Math.floor(winTier / 3)
+    6 + role.statBonuses.critPct + species.statBonuses.critPct + Math.floor(winTier / 3) + Math.floor(trainingTier / 5)
   );
 
   const rawCombatPower = Math.round(
@@ -192,6 +199,7 @@ export function buildAppraisalSnapshot(
     title: rankInfo.title,
     wins: profile.wins,
     losses: profile.losses,
+    trainingPoints: profile.trainingPoints ?? 0,
     winRatePct,
     avgSolveSeconds:
       profile.avgSolveMs > 0 ? Math.round((profile.avgSolveMs / 1000) * 10) / 10 : 0,

@@ -186,6 +186,17 @@ test('arenaRankings: progresses from F to SSS, new users await Role/Species + Ho
   assert.equal(baseStats.combatPower - penalizedStats.combatPower, 500);
   assert.equal(penalizedStats.combatPowerPenalty, 500);
 
+  // Practice grows the appraisal stats without being a match. A profile with
+  // training credit but no wins must still out-stat a fresh one, with intel
+  // leading the growth because drills are study.
+  const trainedStats = computeAppraisalStats({ ...starter, trainingPoints: 120 });
+  assert.equal(starter.trainingPoints ?? 0, 0);
+  assert.ok(trainedStats.hp > baseStats.hp);
+  assert.ok(trainedStats.atk > baseStats.atk);
+  assert.ok(trainedStats.intel > baseStats.intel);
+  assert.ok(trainedStats.combatPower > baseStats.combatPower);
+  assert.ok(trainedStats.intel - baseStats.intel > trainedStats.atk - baseStats.atk);
+
   // Holy Blessing rarity weights & alignment weights match spec & always returns 6 unique eligible skills
   assert.deepEqual(BLESSING_RARITY_WEIGHTS, {
     Common: 80,

@@ -496,3 +496,36 @@ export async function recordArenaMatchOutcome(
     rankPromoted: updated.rankTier !== prevRank,
   };
 }
+
+/**
+ * Credit a solo sitting as training, not as a duel.
+ *
+ * By-topic drills and Gillesania papers are the practice ground: they grow the
+ * adventurer's appraisal stats and can earn Skill Points, but they never touch
+ * wins, losses, streak or avgSolveMs — the three inputs to PvP rank. A learner
+ * who drills alone must not climb the Arena ladder by doing so.
+ *
+ * Credit follows performance on two axes: correct answers give a base amount,
+ * and clearing 70% accuracy adds a quarter again. Skill Points need both volume
+ * and accuracy — one per ten correct, plus one at 80% accuracy, capped at three
+ * so a long paper cannot bank a whole skill tree in a sitting.
+ */
+export async function recordTrainingPerformance(
+  profile: AdventurerProfile,
+  performance: { correct: number; scorable: number }
+): Promise<{ profile: AdventurerProfile; trainingEarned: number; spEarned: number }> {
+  const correct = Math.max(0, Math.floor(performance.correct));
+  const scorable = Math.max(0, Math.floor(performance.scorable));
+  const accuracy = scorable > 0 ? correct / scorable : 0;
+
+  const trainingEarned = correct + (accuracy >= 0.7 ? Math.round(correct * 0.25) : 0);
+  const spEarned = Math.min(3, Math.floor(correct / 10) + (accuracy >= 0.8 ? 1 : 0));
+
+  const updated = await saveAdventurerProfile({
+    ...profile,
+    trainingPoints: (profile.trainingPoints ?? 0) + trainingEarned,
+    skillPoints: profile.skillPoints + spEarned,
+  });
+
+  return { profile: updated, trainingEarned, spEarned };
+}
