@@ -2,6 +2,21 @@
   "note": "Release notes shown in the update prompt and the What's new panel. Newest first. Edit this file only — src/data/changelog.ts imports it and re-fetches it from the network so a stale tab can name the build it is about to receive.",
   "releases": [
     {
+      "version": "1.14.0",
+      "date": "2026-12-01",
+      "title": "The coffer dam gets its drawing back",
+      "changes": [
+        {
+          "kind": "fixed",
+          "text": "Situation 53 was shipping as three sentences and two questions with no figure. Its drawing exists — sheet piling driven into the ground, dimensioned H — but the typesetter set it at the top of the facing column, above the first question that uses it, so the panel cut from the heading never saw it. It is now found, cut to the drawing, and stapled under the situation text, which is what the twenty other situations with a displaced figure already do."
+        },
+        {
+          "kind": "fixed",
+          "text": "The rest of the bank was audited the same way, situation by situation, against the printed page: Situation 1 (three bars), 41 (a pole under a triangular load), 63 (a pole pulled by a cable) and 71–73 (the three tanks) print their data as Given: lines and carry no drawing at all, so their panels are correct as prose. The audit is recorded here so the next pass does not re-open them."
+        }
+      ]
+    },
+    {
       "version": "1.13.0",
       "date": "2026-12-01",
       "title": "Figures that were only figures, and a Physics key",
