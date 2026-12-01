@@ -81,6 +81,11 @@ import { CommunityStatsCards } from './CommunityStatsCards';
 import { FeatureAccessSection } from './FeatureAccessSection';
 import { AdminQuestionReports } from './AdminQuestionReports';
 import { errorCode, setTopicUnlocked, watchTopicLock, type TopicLock } from '../data/topicLock';
+import {
+  watchFeatureLock,
+  setFeatureUnlocked,
+  type FeatureLock,
+} from '../data/featureLocks';
 
 interface AdminPanelProps {
   onNavigateToExam?: (subject: 'MSTC' | 'HPGE' | 'PSAD') => void;
@@ -152,6 +157,27 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
     return watchTopicLock(setTopicLock);
   }, []);
 
+  // Name the actual cause of a failed switch write. A denial has three very
+  // different reasons — the account is not ADMIN, the rule was never deployed,
+  // or the write never reached the server — and each needs a different fix.
+  const describeFeatureWriteError = (err: unknown): string => {
+    const code = errorCode(err);
+    const who = user?.email || profile?.email || 'this account';
+    const uid = user?.uid ? ` (uid ${user.uid})` : '';
+    const offline = code === 'unavailable' || code === 'deadline-exceeded';
+    if (code === 'write-not-confirmed') {
+      return 'Firestore accepted the write but did not keep it, so nothing was saved. The ' +
+        'app_config rule is probably missing from the published ruleset.';
+    }
+    if (offline) {
+      return `Firestore could not be reached from ${who}${uid}, so nothing was saved. ` +
+        'Check the connection and try again.';
+    }
+    return `Firestore refused the write from ${who}${uid}. That address has to be ` +
+      `${designatedAdminEmail}, or an admins/${user?.uid ?? '<uid>'} document has to ` +
+      `exist, or the app_config rule has not been published (${code}).`;
+  };
+
   const toggleTopicAccess = async (next: boolean) => {
     setTopicSaving(true);
     setTopicError(null);
@@ -159,27 +185,30 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
       // The write publishes to every watcher, so the switch updates itself.
       await setTopicUnlocked(next);
     } catch (err) {
-      // Name the actual cause. A denial here has three very different reasons:
-      // the account is not ADMIN, the rule was never deployed, or the write
-      // never reached the server at all. Say which account Firestore judged,
-      // because the fix depends on it and it is not otherwise visible.
-      const code = errorCode(err);
-      const who = user?.email || profile?.email || 'this account';
-      const uid = user?.uid ? ` (uid ${user.uid})` : '';
-      const offline = code === 'unavailable' || code === 'deadline-exceeded';
-      setTopicError(
-        code === 'write-not-confirmed'
-          ? 'Firestore accepted the write but did not keep it, so nothing was saved. The ' +
-            'app_config rule is probably missing from the published ruleset.'
-          : offline
-            ? `Firestore could not be reached from ${who}${uid}, so nothing was saved. ` +
-              'Check the connection and try again.'
-            : `Firestore refused the write from ${who}${uid}. That address has to be ` +
-              `${designatedAdminEmail}, or an admins/${user?.uid ?? '<uid>'} document has to ` +
-              `exist, or the app_config rule has not been published (${code}).`
-      );
+      setTopicError(describeFeatureWriteError(err));
     } finally {
       setTopicSaving(false);
+    }
+  };
+
+  // Multiplayer access switch (app_config/multiplayer). Separate document, so
+  // closing topic drills never touches a room that is already in progress.
+  const [liveLock, setLiveLock] = useState<FeatureLock | null>(null);
+  const [liveSaving, setLiveSaving] = useState<boolean>(false);
+  const [liveError, setLiveError] = useState<string | null>(null);
+  const liveUnlocked = liveLock ? liveLock.unlocked : null;
+
+  useEffect(() => watchFeatureLock('multiplayer', setLiveLock), []);
+
+  const toggleLiveAccess = async (next: boolean) => {
+    setLiveSaving(true);
+    setLiveError(null);
+    try {
+      await setFeatureUnlocked('multiplayer', next);
+    } catch (err) {
+      setLiveError(describeFeatureWriteError(err));
+    } finally {
+      setLiveSaving(false);
     }
   };
 
@@ -806,8 +835,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
             <Layers className="w-4 h-4" />
             <span>Feature Access</span>
             <span
+              title={`By topics: ${
+                topicUnlocked === null ? 'checking' : topicUnlocked ? 'open' : 'locked'
+              } · Multiplayer: ${
+                liveUnlocked === null ? 'checking' : liveUnlocked ? 'open' : 'locked'
+              }`}
               className={`px-1.5 py-0.2 rounded-full text-[10px] font-black ${
-                topicUnlocked
+                topicUnlocked && liveUnlocked
                   ? adminSection === 'features'
                     ? 'bg-emerald-500 text-slate-950'
                     : 'bg-emerald-500/20 text-emerald-300'
@@ -816,7 +850,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
                     : 'bg-slate-800 text-slate-400'
               }`}
             >
-              {topicUnlocked === null ? '…' : topicUnlocked ? 'Open' : 'Locked'}
+              {topicUnlocked === null || liveUnlocked === null
+                ? '…'
+                : topicUnlocked && liveUnlocked
+                ? 'Open'
+                : topicUnlocked === false && liveUnlocked === false
+                ? 'Locked'
+                : '1 locked'}
             </span>
           </button>
 
@@ -2365,6 +2405,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
           readSource={topicLock?.source ?? null}
           readError={topicLock?.error ?? null}
           onToggle={(next) => void toggleTopicAccess(next)}
+          multiplayerUnlocked={liveUnlocked}
+          multiplayerSaving={liveSaving}
+          multiplayerError={liveError}
+          multiplayerReadSource={liveLock?.source ?? null}
+          multiplayerReadError={liveLock?.error ?? null}
+          onToggleMultiplayer={(next) => void toggleLiveAccess(next)}
         />
       )}
     </div>

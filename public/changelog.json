@@ -2,6 +2,25 @@
   "note": "Release notes shown in the update prompt and the What's new panel. Newest first. Edit this file only — src/data/changelog.ts imports it and re-fetches it from the network so a stale tab can name the build it is about to receive.",
   "releases": [
     {
+      "version": "1.15.0",
+      "date": "2026-12-01",
+      "title": "Multiplayer can be closed from Feature Access",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "A second switch in Admin → Feature Access opens or closes Multiplayer for everyone else, independent of the By topics switch. Both live in app_config, so a change reaches every screen without a reload."
+        },
+        {
+          "kind": "new",
+          "text": "While Multiplayer is closed, reviewees still see the tab so they know the mode exists, but it is marked Locked and cannot be opened. The room hub shows the same explanation if reached by a direct link. Switching the flag mid-paper does not evict anybody already in a room — only new rooms and joins are paused."
+        },
+        {
+          "kind": "fixed",
+          "text": "The two switches now share one watcher implementation. The topic switch kept its old import names through a thin wrapper, so no caller had to change, and a failed write names the account and the likely rule problem exactly as before."
+        }
+      ]
+    },
+    {
       "version": "1.14.1",
       "date": "2026-12-01",
       "title": "Arial now means Arial",

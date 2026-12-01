@@ -2,7 +2,7 @@
  * Phase routing for a live room (Co-op, Versus, and Guild Arena 2-Team RPG).
  */
 import { useEffect, useState } from 'react';
-import { Loader2, LogOut } from 'lucide-react';
+import { Loader2, LogOut, Lock } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useLiveRoom } from '../hooks/useLiveRoom';
 import { leaveRoom } from '../services/liveRooms';
@@ -21,13 +21,16 @@ import { ArenaResultsView } from './arena/ArenaResultsView';
 
 interface Props {
   onExit: () => void;
+  /** Admin has closed multiplayer to reviewees. The gate sits here, at the
+   *  hub, rather than in App: a room already in progress keeps its screen. */
+  locked?: boolean;
 }
 
-export function LiveSession({ onExit }: Props) {
+export function LiveSession({ onExit, locked = false }: Props) {
   return (
     <div className="space-y-3">
       <BetaStrip />
-      <LiveSessionBody onExit={onExit} />
+      <LiveSessionBody onExit={onExit} locked={locked} />
     </div>
   );
 }
@@ -46,7 +49,7 @@ function BetaStrip() {
   );
 }
 
-function LiveSessionBody({ onExit }: Props) {
+function LiveSessionBody({ onExit, locked = false }: Props) {
   const { user, profile } = useAuth();
   const uid = user?.uid ?? profile?.uid;
   const displayName =
@@ -99,12 +102,32 @@ function LiveSessionBody({ onExit }: Props) {
   return (
     <>
       {!code ? (
-        <LiveHub
-          onJoined={(joined) => setCode(joined)}
-          onExit={onExit}
-          adventurerProfile={adventurerProfile}
-          onOpenSanctum={() => setSanctumOpen(true)}
-        />
+        /* Only the hub is gated. Once a code is set the room owns the screen,
+           so closing the feature mid-paper does not evict its players. */
+        locked ? (
+          <div className="mx-auto max-w-md rounded-3xl border border-slate-800 bg-slate-900/80 p-8 text-center">
+            <Lock className="mx-auto h-8 w-8 text-slate-500" />
+            <h2 className="mt-3 font-arnie text-lg font-bold text-white">Multiplayer is locked</h2>
+            <p className="mt-1.5 text-[12.5px] leading-relaxed text-slate-400">
+              The administrator has paused live rooms. Nobody can create or join one until it is
+              opened again. A room already in progress is unaffected.
+            </p>
+            <button
+              type="button"
+              onClick={onExit}
+              className="mt-5 rounded-xl bg-amber-500 px-4 py-2 text-[11px] font-bold text-slate-950 transition-colors hover:bg-amber-400 cursor-pointer"
+            >
+              Back to Exam Portal
+            </button>
+          </div>
+        ) : (
+          <LiveHub
+            onJoined={(joined) => setCode(joined)}
+            onExit={onExit}
+            adventurerProfile={adventurerProfile}
+            onOpenSanctum={() => setSanctumOpen(true)}
+          />
+        )
       ) : live.loading ? (
         <div className="flex min-h-[40vh] items-center justify-center gap-2 text-[12.5px] text-slate-400">
           <Loader2 className="h-4 w-4 animate-spin" />

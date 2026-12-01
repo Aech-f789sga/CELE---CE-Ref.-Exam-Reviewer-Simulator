@@ -10,7 +10,7 @@
  * implying the questions are protected. An admin who reads "locked" and assumes
  * the content is hidden would be wrong, and that is worth one line of copy.
  */
-import { AlertTriangle, Layers } from 'lucide-react';
+import { AlertTriangle, Layers, Users } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 
 interface Props {
@@ -23,6 +23,13 @@ interface Props {
   /** Firebase error code from the read, e.g. `permission-denied`. */
   readError?: string | null;
   onToggle: (next: boolean) => void;
+  /** The same set of fields for the multiplayer switch. */
+  multiplayerUnlocked: boolean | null;
+  multiplayerSaving: boolean;
+  multiplayerError: string | null;
+  multiplayerReadSource?: 'firestore' | 'fallback' | null;
+  multiplayerReadError?: string | null;
+  onToggleMultiplayer: (next: boolean) => void;
 }
 
 export function FeatureAccessSection({
@@ -32,9 +39,16 @@ export function FeatureAccessSection({
   readSource = null,
   readError = null,
   onToggle,
+  multiplayerUnlocked,
+  multiplayerSaving,
+  multiplayerError,
+  multiplayerReadSource = null,
+  multiplayerReadError = null,
+  onToggleMultiplayer,
 }: Props) {
   const { themeConfig } = useTheme();
   const busy = saving || unlocked === null;
+  const liveBusy = multiplayerSaving || multiplayerUnlocked === null;
 
   return (
     <div
@@ -89,10 +103,65 @@ export function FeatureAccessSection({
         </button>
       </div>
 
+      {/* Multiplayer. Same switch, separate document — closing topic drills
+          must never close a room someone is already sitting in. */}
+      <div className="rounded-2xl border border-slate-800 bg-slate-950/50 p-4 flex flex-col sm:flex-row sm:items-center gap-4">
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-sm font-bold text-white">Multiplayer</span>
+            <span
+              data-testid="multiplayer-status"
+              className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
+                multiplayerUnlocked
+                  ? 'bg-emerald-500/20 text-emerald-300'
+                  : 'bg-slate-800 text-slate-400'
+              }`}
+            >
+              {multiplayerUnlocked === null
+                ? 'Checking…'
+                : multiplayerUnlocked
+                ? 'Open to everyone'
+                : 'Admin only'}
+            </span>
+          </div>
+          <p className="text-xs text-slate-400 mt-1">
+            Create and join live rooms for co-op and versus papers. While this is off, reviewees
+            still see the tab but it is marked locked and cannot be opened; admins keep access.
+            An open room is not evicted when the switch goes off — no new rooms or joins are
+            accepted.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          role="switch"
+          aria-checked={multiplayerUnlocked === true}
+          aria-label="Allow reviewees to use Multiplayer"
+          disabled={liveBusy}
+          onClick={() => onToggleMultiplayer(multiplayerUnlocked !== true)}
+          className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+            multiplayerUnlocked ? 'bg-emerald-500 border-emerald-400' : 'bg-slate-800 border-slate-700'
+          }`}
+        >
+          <span
+            className={`inline-block h-5 w-5 rounded-full bg-white shadow transition-transform ${
+              multiplayerUnlocked ? 'translate-x-6' : 'translate-x-1'
+            }`}
+          />
+        </button>
+      </div>
+
       {error && (
         <div className="flex items-start gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-[11px] text-rose-200">
           <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-          <span>{error}</span>
+          <span>By topics: {error}</span>
+        </div>
+      )}
+
+      {multiplayerError && (
+        <div className="flex items-start gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-[11px] text-rose-200">
+          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+          <span>Multiplayer: {multiplayerError}</span>
         </div>
       )}
 
@@ -110,6 +179,18 @@ export function FeatureAccessSection({
         read: {readSource ?? 'pending'}
         {readError ? ` (${readError})` : ''}
         {readSource === 'fallback' && !readError ? ' — not confirmed by the server' : ''}
+      </div>
+      <div
+        data-testid="multiplayer-lock-source"
+        className={`text-[10px] font-tech-mono ${
+          multiplayerReadError ? 'text-rose-300' : 'text-slate-500'
+        }`}
+      >
+        multiplayer read: {multiplayerReadSource ?? 'pending'}
+        {multiplayerReadError ? ` (${multiplayerReadError})` : ''}
+        {multiplayerReadSource === 'fallback' && !multiplayerReadError
+          ? ' — not confirmed by the server'
+          : ''}
       </div>
     </div>
   );

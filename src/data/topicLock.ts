@@ -1,55 +1,21 @@
-import { doc, onSnapshot, setDoc } from 'firebase/firestore';
-import { db } from '../services/firebase';
+/**
+ * Back-compat shim.
+ *
+ * The topic switch now lives with the other feature switches in
+ * `featureLocks.ts`. Existing callers keep working through these wrappers,
+ * which bind the feature argument once instead of repeating it at every
+ * call site.
+ */
+import { watchFeatureLock, setFeatureUnlocked, errorCode } from './featureLocks';
+import type { FeatureLock } from './featureLocks';
 
-export interface TopicLock {
-  unlocked: boolean;
-  updatedAt?: string;
-  source?: 'firestore' | 'fallback';
-  error?: string | null;
-}
-
-const DOC_REF = () => doc(db, 'app_config', 'topic_exams');
-
-export function errorCode(err: unknown): string {
-  if (err && typeof err === 'object' && 'code' in err && typeof (err as { code?: unknown }).code === 'string') {
-    return (err as { code: string }).code;
-  }
-  return err instanceof Error ? err.message : 'unknown-error';
-}
+export type TopicLock = FeatureLock;
+export { errorCode };
 
 export function watchTopicLock(cb: (lock: TopicLock) => void): () => void {
-  return onSnapshot(
-    DOC_REF(),
-    (snap) => {
-      if (!snap.exists()) {
-        cb({ unlocked: true, source: 'firestore', error: null });
-        return;
-      }
-      const data = snap.data() as { unlocked?: boolean; updatedAt?: string };
-      cb({
-        unlocked: data.unlocked !== false,
-        updatedAt: data.updatedAt,
-        source: 'firestore',
-        error: null,
-      });
-    },
-    (err) => {
-      cb({
-        unlocked: true,
-        source: 'fallback',
-        error: errorCode(err),
-      });
-    }
-  );
+  return watchFeatureLock('topic_exams', cb);
 }
 
 export async function setTopicUnlocked(unlocked: boolean): Promise<void> {
-  await setDoc(
-    DOC_REF(),
-    {
-      unlocked,
-      updatedAt: new Date().toISOString(),
-    },
-    { merge: true }
-  );
+  await setFeatureUnlocked('topic_exams', unlocked);
 }

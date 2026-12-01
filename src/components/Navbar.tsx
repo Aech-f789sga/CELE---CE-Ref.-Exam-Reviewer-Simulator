@@ -24,6 +24,7 @@ import {
   Compass,
   MessageSquare,
   Inbox,
+  Lock,
 } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
@@ -43,6 +44,9 @@ interface NavbarProps {
   onOpenChangelog?: () => void;
   /** Marks the button with a dot when a release has not been opened yet. */
   hasUnseenChanges?: boolean;
+  /** The admin has closed live rooms to reviewees. The tab stays visible, but
+   *  cannot be opened — the same treatment the By topics entry gets. */
+  multiplayerLocked?: boolean;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -56,6 +60,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenContactAdmin,
   onOpenChangelog,
   hasUnseenChanges,
+  multiplayerLocked = false,
 }) => {
   const { themeConfig, fontId, setThemeId } = useTheme();
   const { user, profile, isAdmin, openAuthModal, signOut, loading: authLoading } = useAuth();
@@ -169,11 +174,21 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <button
                   data-tour="tab-live"
                   data-active={currentTab === 'live'}
-                  onClick={() => setCurrentTab('live')}
-                  title="Multiplayer — sit a paper with other people"
-                  className={`flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all whitespace-nowrap cursor-pointer ${
-                    currentTab === 'live' ? 'shadow-md font-semibold' : 'hover:opacity-80'
-                  }`}
+                  data-locked={multiplayerLocked}
+                  aria-disabled={multiplayerLocked}
+                  onClick={() => {
+                    if (!multiplayerLocked) setCurrentTab('live');
+                  }}
+                  title={
+                    multiplayerLocked
+                      ? 'Multiplayer — locked by the administrator'
+                      : 'Multiplayer — sit a paper with other people'
+                  }
+                  className={`flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all whitespace-nowrap ${
+                    multiplayerLocked
+                      ? 'opacity-60 cursor-not-allowed'
+                      : 'cursor-pointer hover:opacity-80'
+                  } ${currentTab === 'live' ? 'shadow-md font-semibold' : ''}`}
                   style={{
                     backgroundColor: currentTab === 'live' ? themeConfig.accent : 'transparent',
                     color: currentTab === 'live' ? themeConfig.accentText : themeConfig.textSecondary,
@@ -190,6 +205,12 @@ export const Navbar: React.FC<NavbarProps> = ({
                   <span className="hidden sm:inline rounded border border-amber-500/50 bg-amber-500/15 px-1 py-px text-[8px] font-black uppercase tracking-wider text-amber-300">
                     Beta
                   </span>
+                  {multiplayerLocked && (
+                    <span className="inline-flex items-center gap-0.5 rounded border border-slate-600 bg-slate-800 px-1 py-px text-[8px] font-black uppercase tracking-wider text-slate-400">
+                      <Lock className="w-2.5 h-2.5" />
+                      Locked
+                    </span>
+                  )}
                 </button>
 
                 <button

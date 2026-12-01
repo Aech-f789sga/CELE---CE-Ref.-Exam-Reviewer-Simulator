@@ -93,6 +93,7 @@ import { recordDrillResult } from './data/drillResults';
 import { removeSavedDrill, saveDrill, type SavedDrill } from './data/savedDrills';
 import { loadDifficulty, weightOf } from './data/itemDifficulty';
 import { watchTopicLock } from './data/topicLock';
+import { watchFeatureLock } from './data/featureLocks';
 
 function CustomBgLayer() {
   const [bg, setBg] = useState<string | null>(null);
@@ -210,6 +211,23 @@ function MainApp() {
   );
   const canOpenTopicExam = isAdmin || topicExamState.open;
   const topicExamLocked = topicExamState.known && !canOpenTopicExam;
+
+  /*
+   * Multiplayer has its own switch and its own watcher. `known` keeps the tab
+   * from flashing "Locked" before the first read lands, and the fallback in
+   * `watchFeatureLock` means a broken ruleset opens the feature rather than
+   * locking every learner out of it. Admins are never gated.
+   */
+  const [liveFeatureState, setLiveFeatureState] = useState<{ known: boolean; open: boolean }>({
+    known: false,
+    open: false,
+  });
+  useEffect(
+    () => watchFeatureLock('multiplayer', (lock) => setLiveFeatureState({ known: true, open: lock.unlocked })),
+    []
+  );
+  const canOpenMultiplayer = isAdmin || liveFeatureState.open;
+  const multiplayerLocked = liveFeatureState.known && !canOpenMultiplayer;
 
   /**
    * "What's new" — the panel, and the dot that advertises it.
@@ -888,6 +906,7 @@ function MainApp() {
           activeSubject={selectedSubject}
           onSubjectChange={handleSubjectChange}
           isExamRunning={isExamRunning}
+          multiplayerLocked={multiplayerLocked}
           onOpenThemeModal={() => setIsThemeModalOpen(true)}
           onOpenTour={() => setIsTourOpen(true)}
           onOpenContactAdmin={() => handleOpenContactAdmin('message')}
@@ -919,7 +938,12 @@ function MainApp() {
             room is a place with other people in it, and its paper runs on its
             own clock rather than the portal's selected paper.
           */}
-          {currentTab === 'live' && <LiveRoomSession onExit={() => setCurrentTab('setup')} />}
+          {currentTab === 'live' && (
+            <LiveRoomSession
+              onExit={() => setCurrentTab('setup')}
+              locked={multiplayerLocked}
+            />
+          )}
 
           {/* VIEW 1: Active Exam Engine */}
           {currentTab !== 'live' && isExamRunning && (
