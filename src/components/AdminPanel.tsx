@@ -44,7 +44,8 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import {
-  fetchAllUsers,
+  fetchAllUserDocuments,
+  dedupeUsersByEmail,
   fetchExamAttempts,
   registerUserByAdmin,
   createAnnouncement,
@@ -105,7 +106,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
   const [isAdminAuditOpen, setIsAdminAuditOpen] = useState<boolean>(false);
   const [isRevoking, setIsRevoking] = useState<boolean>(false);
   const [revokeReport, setRevokeReport] = useState<
-    { revoked: AdminAccount[]; failed: { email: string; error: string }[] } | null
+    { removed: AdminAccount[]; failed: { email: string; uid: string; error: string }[] } | null
   >(null);
   const [newUserName, setNewUserName] = useState<string>('');
   const [isAddingUser, setIsAddingUser] = useState<boolean>(false);
@@ -194,7 +195,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
         allPresences,
         allReports,
       ] = await Promise.all([
-        fetchAllUsers(),
+        // Raw, duplicates included: the admin audit has to see the extra
+        // documents in order to delete them. Everything drawn below collapses
+        // them through `rosterUsers` first.
+        fetchAllUserDocuments(),
         fetchExamAttempts(undefined, true),
         fetchAnnouncements(false),
         fetchUserAdminMessages(),
@@ -244,8 +248,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
     return isUserIdle(getUserPresence(uid, email));
   };
 
-  const onlineUsersCount = usersList.filter((u) => isUserOnline(u.uid, u.email)).length;
-  const idleUsersCount = usersList.filter((u) => isUserIdleNow(u.uid, u.email)).length;
+  // One row per address, for anything that draws a person. `usersList` stays
+  // raw because the administrator audit below needs to see — and delete — the
+  // extra documents a shortcut sign-in left behind.
+  const rosterUsers = dedupeUsersByEmail(usersList);
+
+  const onlineUsersCount = rosterUsers.filter((u) => isUserOnline(u.uid, u.email)).length;
+  const idleUsersCount = rosterUsers.filter((u) => isUserIdleNow(u.uid, u.email)).length;
 
   // Feature usage aggregation for admin analytics
   const featureStats = React.useMemo(() => {
@@ -486,7 +495,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
     }
   };
 
-  const filteredUsers = usersList.filter((u) => {
+  const filteredUsers = rosterUsers.filter((u) => {
     const q = searchTerm.toLowerCase();
     return (
       (u.email || '').toLowerCase().includes(q) ||
@@ -496,27 +505,30 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
   });
 
   // Calculate statistics
-  const totalUsers = usersList.length;
-  const adminUsersCount = usersList.filter(
+  const totalUsers = rosterUsers.length;
+  const adminUsersCount = rosterUsers.filter(
     (u) => u.role === 'admin' || u.email.toLowerCase() === designatedAdminEmail.toLowerCase()
   ).length;
   const standardUsersCount = totalUsers - adminUsersCount;
 
   // Who actually holds admin, and how each of them got it. `nonGoogle` marks an
   // account minted by one of the local sign-in shortcuts — no Firebase Auth
-  // user, no Google identity, just a `local_`/`manual_` document.
+  // user, no Google identity, just a document whose UID is not a Firebase UID.
   const adminAccounts = listAdminAccounts(usersList);
-  const revocableAdmins = adminAccounts.filter((a) => a.nonGoogle && !a.protectedAccount);
+  const revocableAdmins = adminAccounts.filter((a) => a.action !== 'keep');
 
   const handleRevokeNonGoogleAdmins = async () => {
     setIsRevoking(true);
     try {
       const result = await revokeNonGoogleAdmins(usersList);
       setRevokeReport(result);
-      if (result.revoked.length > 0) {
-        const gone = new Set(result.revoked.map((a) => a.uid));
+      if (result.removed.length > 0) {
+        const gone = new Set(result.removed.map((a) => a.uid));
+        const demoted = new Set(result.removed.filter((a) => a.action === 'demote').map((a) => a.uid));
         setUsersList((prev) =>
-          prev.map((u) => (gone.has(u.uid) ? { ...u, role: 'user' as const } : u))
+          prev
+            .filter((u) => !gone.has(u.uid) || demoted.has(u.uid))
+            .map((u) => (demoted.has(u.uid) ? { ...u, role: 'user' as const } : u))
         );
       }
     } finally {
@@ -704,7 +716,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
           >
             <Users className="w-4 h-4" />
             <span>User Accounts Roster</span>
-            <span className="text-[10px] opacity-75 font-mono">({usersList.length})</span>
+            <span className="text-[10px] opacity-75 font-mono">({rosterUsers.length})</span>
           </button>
 
           <button
@@ -1207,13 +1219,16 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
                   Administrator roster ({adminAccounts.length})
                 </h3>
                 <p className="text-[11px] text-slate-400 mt-1 leading-relaxed">
-                  An account is marked <span className="text-rose-300 font-mono">NO GOOGLE</span> when
-                  it was created by the local sign-in shortcut rather than a real Google popup. Those
-                  carry a <span className="font-mono">local_</span> or{' '}
-                  <span className="font-mono">manual_</span> UID and have no Firebase identity behind
-                  them. Revoking demotes the account to a standard user and deletes its{' '}
-                  <span className="font-mono">admins/</span> marker; the profile, attempts and history
-                  are kept.
+                  A real Firebase account has a long alphanumeric UID with no separators. Anything
+                  carrying <span className="font-mono">-</span> or{' '}
+                  <span className="font-mono">_</span> —{' '}
+                  <span className="font-mono">local_…</span>,{' '}
+                  <span className="font-mono">manual_…</span>,{' '}
+                  <span className="font-mono">admin-…</span>,{' '}
+                  <span className="font-mono">google-uid-…</span> — was minted by this app and has no
+                  Google identity behind it. Where such a row duplicates an address that also has a
+                  real account it is deleted; where it is the only account at that address it is
+                  demoted to a standard user instead, keeping its profile, attempts and history.
                 </p>
               </div>
               <button
@@ -1234,28 +1249,31 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
                   <div
                     key={a.uid}
                     className={`flex items-center justify-between gap-3 rounded-xl border px-3 py-2 ${
-                      a.protectedAccount
-                        ? 'border-amber-500/30 bg-amber-500/5'
-                        : a.nonGoogle
-                        ? 'border-rose-500/30 bg-rose-500/5'
-                        : 'border-emerald-500/25 bg-emerald-500/5'
+                      a.action === 'keep'
+                        ? 'border-emerald-500/25 bg-emerald-500/5'
+                        : 'border-rose-500/30 bg-rose-500/5'
                     }`}
                   >
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="text-xs font-bold text-white truncate">{a.displayName}</span>
-                        {a.protectedAccount && (
-                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 font-mono">
-                            SUPER ADMIN
+                        {a.action === 'keep' ? (
+                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/40 font-mono">
+                            GOOGLE
                           </span>
-                        )}
-                        {a.nonGoogle ? (
+                        ) : (
                           <span className="text-[9px] px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/40 font-mono">
                             NO GOOGLE
                           </span>
-                        ) : (
-                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/40 font-mono">
-                            GOOGLE
+                        )}
+                        {a.action === 'delete' && (
+                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-600 font-mono">
+                            DUPLICATE · WILL BE DELETED
+                          </span>
+                        )}
+                        {a.action === 'demote' && (
+                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-600 font-mono">
+                            ONLY ACCOUNT · WILL BE DEMOTED
                           </span>
                         )}
                       </div>
@@ -1278,17 +1296,25 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
               >
                 <div className="font-bold flex items-center gap-1.5">
                   <CheckCircle2 className="w-3.5 h-3.5" />
-                  Revoked {revokeReport.revoked.length} non-Google administrator
-                  {revokeReport.revoked.length === 1 ? '' : 's'}.
+                  Cleaned up {revokeReport.removed.length} non-Google administrator
+                  {revokeReport.removed.length === 1 ? '' : 's'}
+                  {revokeReport.removed.length > 0
+                    ? ` (${revokeReport.removed.filter((a) => a.action === 'delete').length} duplicate${
+                        revokeReport.removed.filter((a) => a.action === 'delete').length === 1 ? '' : 's'
+                      } deleted, ${revokeReport.removed.filter((a) => a.action === 'demote').length} demoted)`
+                    : ''}
+                  .
                 </div>
-                {revokeReport.revoked.length > 0 && (
+                {revokeReport.removed.length > 0 && (
                   <div className="font-mono mt-1 opacity-90">
-                    {revokeReport.revoked.map((a) => a.email).join(', ')}
+                    {revokeReport.removed
+                      .map((a) => `${a.email} [${a.uid.length > 18 ? `${a.uid.slice(0, 18)}…` : a.uid}]`)
+                      .join(', ')}
                   </div>
                 )}
                 {revokeReport.failed.length > 0 && (
                   <div className="mt-1">
-                    <span className="font-bold">Could not revoke:</span>{' '}
+                    <span className="font-bold">Could not clean up:</span>{' '}
                     <span className="font-mono">
                       {revokeReport.failed.map((f) => `${f.email} (${f.error})`).join('; ')}
                     </span>
@@ -1297,7 +1323,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
               </div>
             )}
 
-            <div className="mt-3 flex items-center gap-2">
+            <div className="mt-3 flex items-center gap-2 flex-wrap">
               <button
                 type="button"
                 disabled={isRevoking || revocableAdmins.length === 0}
@@ -1309,15 +1335,15 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
                 }`}
               >
                 {isRevoking
-                  ? 'Revoking…'
+                  ? 'Cleaning up…'
                   : revocableAdmins.length === 0
-                  ? 'No non-Google admins to revoke'
-                  : `Revoke ${revocableAdmins.length} non-Google admin${
+                  ? 'No non-Google admins to remove'
+                  : `Remove ${revocableAdmins.length} non-Google admin account${
                       revocableAdmins.length === 1 ? '' : 's'
                     }`}
               </button>
               <span className="text-[10px] text-slate-500">
-                The super administrator is never revoked.
+                Duplicates are deleted; a sole account is demoted, never deleted.
               </span>
             </div>
           </div>
@@ -1786,8 +1812,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
                   onChange={(e) => setSelectedUserForHistory(e.target.value)}
                   className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-amber-400"
                 >
-                  <option value="all">All Examinees ({usersList.length})</option>
-                  {usersList.map((u) => {
+                  <option value="all">All Examinees ({rosterUsers.length})</option>
+                  {rosterUsers.map((u) => {
                     const online = isUserOnline(u.uid, u.email);
                     return (
                       <option key={u.uid} value={u.uid}>

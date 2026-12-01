@@ -288,12 +288,83 @@ export function getUsernameChangeCooldown(lastChangedAt?: string): {
   };
 }
 
+/**
+ * One profile per address, whatever route the person signed in by.
+ *
+ * A profile document is keyed by UID, but this app has minted several UIDs for
+ * the same person over its life: the real Firebase UID, `local_<email>` from
+ * the local shortcut, `manual_<email>` from the roster form, and older
+ * `admin-…`, `user-uid-…` and `google-uid-…` documents. Signing in again
+ * therefore wrote a *second* profile instead of updating the first — and
+ * because admin is granted by email as well as by role, every copy appeared in
+ * the roster as its own administrator.
+ *
+ * So before any write, gather the documents that belong to this address, pick
+ * the one Firebase Auth itself would address, fold the rest into it and delete
+ * them. If the address had admin anywhere, the survivor keeps it.
+ *
+ * Deletion is best-effort: `users` deletes require admin in the rules, and a
+ * learner signing in must still get a working session. Failing to delete a
+ * stray copy leaves it behind, but never produces a new one.
+ */
+async function consolidateProfiles(
+  email: string,
+  preferredUid: string,
+  fallbackRole: 'admin' | 'user'
+): Promise<{ uid: string; role: 'admin' | 'user'; createdAt?: string }> {
+  const norm = email.trim().toLowerCase();
+  if (!norm) return { uid: preferredUid, role: fallbackRole };
+
+  let docs: UserProfile[] = [];
+  try {
+    const snap = await getDocs(query(collection(db, 'users'), where('email', '==', norm)));
+    docs = snap.docs.map((d) => d.data() as UserProfile);
+  } catch {
+    return { uid: preferredUid, role: fallbackRole };
+  }
+  if (docs.length === 0) return { uid: preferredUid, role: fallbackRole };
+
+  const preferred = docs.find((d) => d.uid === preferredUid);
+  const canonical =
+    (preferred && !isNonGoogleUid(preferred.uid) ? preferred : undefined) ||
+    docs.find((d) => !isNonGoogleUid(d.uid)) ||
+    preferred ||
+    docs[0];
+
+  const role: 'admin' | 'user' =
+    docs.some((d) => d.role === 'admin') || fallbackRole === 'admin' ? 'admin' : 'user';
+  const createdAt = docs
+    .map((d) => d.createdAt)
+    .filter((v): v is string => Boolean(v))
+    .sort()[0];
+
+  for (const stale of docs) {
+    if (stale.uid === canonical.uid) continue;
+    await deleteDoc(doc(db, 'admins', stale.uid)).catch(() => undefined);
+    await deleteDoc(doc(db, 'users', stale.uid)).catch(() => undefined);
+  }
+
+  return { uid: canonical.uid, role, createdAt };
+}
+
 export async function syncUserProfile(fbUser: FirebaseUser): Promise<UserProfile> {
-  const email = fbUser.email || '';
-  const uid = sanitizeDocId(fbUser.uid);
-  const userRef = doc(db, 'users', uid);
+  // Stored lower-cased. Firestore has no case-insensitive query, so a document
+  // written as `Derrick@Gmail.com` would be invisible to the duplicate lookup
+  // for `derrick@gmail.com` and the next sign-in would create a second profile.
+  const email = (fbUser.email || '').trim().toLowerCase();
   const now = new Date().toISOString();
-  const role: 'admin' | 'user' = isUserAdmin(email) ? 'admin' : 'user';
+
+  // Consolidate first: the surviving document may not be the one this UID
+  // addresses, because an older copy of this person may already be stored
+  // under a shortcut UID.
+  const consolidated = await consolidateProfiles(
+    email,
+    sanitizeDocId(fbUser.uid),
+    isUserAdmin(email) ? 'admin' : 'user'
+  );
+  const uid = consolidated.uid;
+  const userRef = doc(db, 'users', uid);
+  const role = consolidated.role;
 
   let existing: Partial<UserProfile> | null = null;
   try {
@@ -400,9 +471,19 @@ export async function authenticateLocalGoogleUser(
   photoURL = ''
 ): Promise<UserProfile> {
   const normEmail = email.trim().toLowerCase();
-  const uid = sanitizeDocId(`local_${normEmail}`);
   const now = new Date().toISOString();
-  const role: 'admin' | 'user' = isUserAdmin(normEmail) ? 'admin' : 'user';
+
+  // The shortcut's own UID is only a fallback. If this address already has a
+  // profile — and especially if it has a real Firebase one — that document is
+  // reused, so signing in through the shortcut never adds a second copy of the
+  // same person to the roster.
+  const consolidated = await consolidateProfiles(
+    normEmail,
+    sanitizeDocId(`local_${normEmail}`),
+    isUserAdmin(normEmail) ? 'admin' : 'user'
+  );
+  const uid = consolidated.uid;
+  const role = consolidated.role;
 
   const profile: UserProfile = {
     uid,
@@ -410,7 +491,7 @@ export async function authenticateLocalGoogleUser(
     displayName: displayName.trim() || normEmail.split('@')[0] || 'Candidate',
     photoURL,
     role,
-    createdAt: now,
+    createdAt: consolidated.createdAt || now,
     lastLoginAt: now,
   };
 
@@ -553,7 +634,58 @@ export async function fetchAllAttemptsForLeaderboard(): Promise<CloudExamAttempt
   }
 }
 
-export async function fetchAllUsers(): Promise<UserProfile[]> {
+/**
+ * One row per address.
+ *
+ * The same person can be stored more than once — a real Firebase profile plus
+ * one or more documents left by the shortcut sign-ins — and every consumer of
+ * this list draws a row per document. That is how one administrator came to be
+ * counted as four. The survivor is the account Firebase Auth itself would
+ * address, then an administrator, then the oldest profile, so the row that
+ * remains is the one carrying the real history.
+ *
+ * Order of first appearance is preserved, and profiles with no email are passed
+ * through untouched rather than silently dropped.
+ */
+export function dedupeUsersByEmail(users: UserProfile[]): UserProfile[] {
+  const rank = (u: UserProfile) => (isNonGoogleUid(u.uid) ? 0 : 4) + (u.role === 'admin' ? 2 : 0);
+  const best = new Map<string, UserProfile>();
+  const out: UserProfile[] = [];
+
+  for (const u of users) {
+    const key = (u.email || '').trim().toLowerCase();
+    if (!key) {
+      out.push(u);
+      continue;
+    }
+    const current = best.get(key);
+    if (!current) {
+      best.set(key, u);
+      out.push(u);
+      continue;
+    }
+    const better =
+      rank(u) > rank(current) ||
+      (rank(u) === rank(current) &&
+        Boolean(u.createdAt) &&
+        (!current.createdAt || (u.createdAt as string) < (current.createdAt as string)));
+    if (better) {
+      best.set(key, u);
+      const at = out.indexOf(current);
+      if (at >= 0) out[at] = u;
+    }
+  }
+  return out;
+}
+
+/**
+ * Every profile document, one per row — duplicates included.
+ *
+ * Only the admin audit wants this: it has to see the extra documents in order
+ * to delete them. Everything that merely draws a roster or a leaderboard should
+ * use `fetchAllUsers`, which collapses them first.
+ */
+export async function fetchAllUserDocuments(): Promise<UserProfile[]> {
   try {
     const snap = await getDocs(collection(db, 'users'));
     return snap.docs.map((d) => d.data() as UserProfile);
@@ -562,20 +694,35 @@ export async function fetchAllUsers(): Promise<UserProfile[]> {
   }
 }
 
-/**
- * Was this account created by a real sign-in, or by one of the local shortcuts?
- *
- * Only `loginWithGoogle` / `loginWithEmailPassword` hand out a genuine Firebase
- * UID — 28 characters of base62 that never begin with a word. The two
- * non-Google paths mint their own: `authenticateLocalGoogleUser` uses
- * `local_<email>` and `registerUserByAdmin` uses `manual_<email>`. So the
- * prefix is the discriminator, and it is the only one that survives the fact
- * that a fabricated profile carries a perfectly ordinary `email` field.
- */
-export function isNonGoogleUid(uid?: string | null): boolean {
-  if (!uid) return false;
-  return uid.startsWith('local_') || uid.startsWith('manual_');
+export async function fetchAllUsers(): Promise<UserProfile[]> {
+  return dedupeUsersByEmail(await fetchAllUserDocuments());
 }
+
+/**
+ * Is this UID a real Firebase identity, or one this app minted itself?
+ *
+ * Firebase Auth issues a long alphanumeric UID — 28 characters for the Google
+ * and password providers — and never a separator. Every UID this app
+ * fabricates carries one instead, because `sanitizeDocId` preserves `-` and `_`
+ * and replaces everything else with `_`: `local_…` from the local shortcut,
+ * `manual_…` from the roster form, and the older `admin-…`, `user-uid-…` and
+ * `google-uid-…` documents that earlier versions left behind. Testing the shape
+ * catches all of them — including a document that calls itself `google-uid-…`
+ * while having no Google identity behind it at all.
+ *
+ * The length floor is deliberately loose rather than pinned to 28: a real UID
+ * that happened to be a different length must not be mistaken for a fabrication
+ * and deleted.
+ */
+const FIREBASE_UID = /^[A-Za-z0-9]{20,}$/;
+
+export function isNonGoogleUid(uid?: string | null): boolean {
+  if (!uid) return true;
+  return !FIREBASE_UID.test(uid);
+}
+
+/** What cleanup will do to one row of the admin roster. */
+export type AdminCleanupAction = 'keep' | 'delete' | 'demote';
 
 export interface AdminAccount {
   uid: string;
@@ -583,66 +730,93 @@ export interface AdminAccount {
   displayName: string;
   /** True when the account was created without Firebase Auth. */
   nonGoogle: boolean;
-  /** The designated super administrator is never revoked — revoking it would
-   *  leave nobody able to reach the panel. */
-  protectedAccount: boolean;
-}
-
-/** Every account carrying admin rights, annotated with how it got here. */
-export function listAdminAccounts(users: UserProfile[]): AdminAccount[] {
-  return users
-    .filter(
-      (u) =>
-        u.role === 'admin' ||
-        (u.email || '').trim().toLowerCase() === DESIGNATED_ADMIN_EMAIL.toLowerCase()
-    )
-    .map((u) => ({
-      uid: u.uid,
-      email: (u.email || '').trim().toLowerCase(),
-      displayName: u.displayName || (u.email || '').split('@')[0] || 'Candidate',
-      nonGoogle: isNonGoogleUid(u.uid),
-      protectedAccount:
-        (u.email || '').trim().toLowerCase() === DESIGNATED_ADMIN_EMAIL.toLowerCase(),
-    }))
-    .sort((a, b) => Number(a.nonGoogle) - Number(b.nonGoogle) || a.email.localeCompare(b.email));
+  /** A real account with the same address exists, so this row is a duplicate
+   *  artefact of the shortcut rather than a separate person. */
+  duplicate: boolean;
+  action: AdminCleanupAction;
 }
 
 /**
- * Strip admin rights from every account that never signed in with Google.
+ * Every account carrying admin rights, annotated with how it got here.
  *
- * Demotes rather than deletes. A revoked account keeps its profile, its
- * attempts and its history; it simply stops being an administrator. The
- * `admins/{uid}` marker is removed too, because the security rules treat that
- * document as proof of admin on its own — demoting the profile while leaving
- * the marker would change nothing at all.
+ * Admin is granted two ways — `role === 'admin'` on the profile, and the
+ * designated address by email alone — so a roster that only looked at `role`
+ * would miss exactly the documents worth cleaning.
  */
-export async function revokeNonGoogleAdmins(
-  users: UserProfile[]
-): Promise<{ revoked: AdminAccount[]; failed: { email: string; error: string }[] }> {
-  const targets = listAdminAccounts(users).filter((a) => a.nonGoogle && !a.protectedAccount);
-  const revoked: AdminAccount[] = [];
-  const failed: { email: string; error: string }[] = [];
+export function listAdminAccounts(users: UserProfile[]): AdminAccount[] {
+  const norm = (e?: string) => (e || '').trim().toLowerCase();
+  const designated = norm(DESIGNATED_ADMIN_EMAIL);
+  const realEmails = new Set(
+    users.filter((u) => !isNonGoogleUid(u.uid)).map((u) => norm(u.email))
+  );
+
+  return users
+    .filter((u) => u.role === 'admin' || norm(u.email) === designated)
+    .map((u) => {
+      const email = norm(u.email);
+      const nonGoogle = isNonGoogleUid(u.uid);
+      const duplicate = nonGoogle && realEmails.has(email);
+      return {
+        uid: u.uid,
+        email,
+        displayName: u.displayName || email.split('@')[0] || 'Candidate',
+        nonGoogle,
+        duplicate,
+        // A duplicate of a real account can go entirely; a shortcut account
+        // with no real sibling is demoted instead, so a person never loses
+        // their profile and history over a privilege change.
+        action: (!nonGoogle ? 'keep' : duplicate ? 'delete' : 'demote') as AdminCleanupAction,
+      };
+    })
+    .sort(
+      (a, b) =>
+        Number(a.nonGoogle) - Number(b.nonGoogle) ||
+        a.email.localeCompare(b.email) ||
+        a.uid.localeCompare(b.uid)
+    );
+}
+
+/**
+ * Remove admin from every account that never signed in with Google.
+ *
+ * Two outcomes, both of which strip the `admins/{uid}` marker first — the
+ * security rules treat that document as an independent grant, so demoting a
+ * profile while leaving the marker behind would change nothing at all.
+ *
+ *   delete  the row duplicates a real account at the same address. Keeping it
+ *           would leave a second profile for one person and, because admin is
+ *           also granted by email, it would keep appearing as an administrator
+ *           no matter what its `role` said.
+ *   demote  the row is the only account at that address. Role drops to `user`
+ *           and the profile, attempts and history survive.
+ */
+export async function revokeNonGoogleAdmins(users: UserProfile[]): Promise<{
+  removed: AdminAccount[];
+  failed: { email: string; uid: string; error: string }[];
+}> {
+  const targets = listAdminAccounts(users).filter((a) => a.action !== 'keep');
+  const removed: AdminAccount[] = [];
+  const failed: { email: string; uid: string; error: string }[] = [];
 
   for (const account of targets) {
     try {
-      await setDoc(
-        doc(db, 'users', account.uid),
-        { role: 'user' as const },
-        { merge: true }
-      );
-      // The marker document is a second, independent grant of admin in
-      // firestore.rules; removing only the profile role would leave it intact.
       await deleteDoc(doc(db, 'admins', account.uid)).catch(() => undefined);
-      revoked.push(account);
+      if (account.action === 'delete') {
+        await deleteDoc(doc(db, 'users', account.uid));
+      } else {
+        await setDoc(doc(db, 'users', account.uid), { role: 'user' as const }, { merge: true });
+      }
+      removed.push(account);
     } catch (err) {
       failed.push({
         email: account.email,
+        uid: account.uid,
         error: err instanceof Error ? err.message : 'Unknown error',
       });
     }
   }
 
-  return { revoked, failed };
+  return { removed, failed };
 }
 
 export async function registerUserByAdmin(
@@ -650,15 +824,25 @@ export async function registerUserByAdmin(
   displayName?: string
 ): Promise<UserProfile> {
   const norm = email.trim().toLowerCase();
-  const uid = sanitizeDocId(`manual_${norm}`);
   const now = new Date().toISOString();
+
+  // Reuse the existing profile for this address if there is one. Registering
+  // somebody who already signed in with Google must update that document, not
+  // create a `manual_` twin beside it.
+  const consolidated = await consolidateProfiles(
+    norm,
+    sanitizeDocId(`manual_${norm}`),
+    isUserAdmin(norm) ? 'admin' : 'user'
+  );
+  const uid = consolidated.uid;
+
   const profile: UserProfile = {
     uid,
     email: norm,
     displayName: displayName?.trim() || norm.split('@')[0] || 'Candidate',
     photoURL: '',
-    role: isUserAdmin(norm) ? 'admin' : 'user',
-    createdAt: now,
+    role: consolidated.role,
+    createdAt: consolidated.createdAt || now,
     lastLoginAt: now,
     isManuallyRegistered: true,
   };
