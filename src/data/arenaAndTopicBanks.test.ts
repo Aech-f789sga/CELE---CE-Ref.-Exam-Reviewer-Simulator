@@ -19,11 +19,14 @@ import {
   getSkillSpCost,
 } from './arenaCatalog';
 import {
+  BLESSING_ALIGNMENT_WEIGHTS,
   BLESSING_RARITY_WEIGHTS,
   computeAppraisalStats,
   computeGuildRank,
   createDefaultAdventurerProfile,
   createBotCombatPlayer,
+  CURRENT_AWAKENING_VERSION,
+  getSkillBlessingAffinityWeight,
   rollHolyBlessingSkills,
 } from './arenaRankings';
 import {
@@ -31,6 +34,7 @@ import {
   resolveAnswerSubmission,
   resolveSkillCast,
 } from './arenaCombat';
+import { normalizeLoadedProfile } from '../services/arenaProfile';
 import type { ArenaBattleState, SkillRarity } from './arenaTypes';
 
 test('topicBanks: every topic has keyed or pending items and drill planning sums cleanly', () => {
@@ -138,8 +142,43 @@ test('arenaRankings: progresses from F to SSS, new users await Role/Species + Ho
   assert.equal(starter.skillPoints, 3);
   assert.equal(starter.hasSelectedBuild, false);
   assert.equal(starter.hasReceivedBlessing, false);
+  assert.equal(starter.awakeningVersion, CURRENT_AWAKENING_VERSION);
   assert.equal(starter.combatPowerPenalty, 0);
   assert.deepEqual(starter.equippedSkillIds, []);
+
+  // Reset Awaken to All: legacy / pre-epoch profiles (awakeningVersion < CURRENT_AWAKENING_VERSION) reset cleanly while keeping wins & refunding SP
+  const legacyAwakened = {
+    ...starter,
+    hasSelectedBuild: true,
+    hasReceivedBlessing: true,
+    awakeningVersion: 1,
+    combatPowerPenalty: 500,
+    wins: 4,
+    losses: 1,
+    matchesPlayed: 5,
+    skillPoints: 2,
+    unlockedSkills: { sig_power_common: 2, sig_reveal_rare: 1 },
+    equippedSkillIds: ['sig_power_common', 'sig_reveal_rare'],
+  };
+  const { profile: resetProf, didReset } = normalizeLoadedProfile(legacyAwakened, 'Kael');
+  assert.equal(didReset, true);
+  assert.equal(resetProf.hasSelectedBuild, false);
+  assert.equal(resetProf.hasReceivedBlessing, false);
+  assert.equal(resetProf.awakeningVersion, CURRENT_AWAKENING_VERSION);
+  assert.equal(resetProf.combatPowerPenalty, 0);
+  assert.deepEqual(resetProf.unlockedSkills, {});
+  assert.deepEqual(resetProf.equippedSkillIds, []);
+  assert.equal(resetProf.wins, 4);
+  assert.equal(resetProf.skillPoints, 7); // 3 base + 4 wins refunded
+
+  // Profiles already at CURRENT_AWAKENING_VERSION are NOT reset again
+  const { profile: keepProf, didReset: didResetAgain } = normalizeLoadedProfile(
+    { ...resetProf, hasSelectedBuild: true, hasReceivedBlessing: true },
+    'Kael'
+  );
+  assert.equal(didResetAgain, false);
+  assert.equal(keepProf.hasSelectedBuild, true);
+  assert.equal(keepProf.hasReceivedBlessing, true);
 
   // CP penalty strictly subtracts 500 per re-spec
   const baseStats = computeAppraisalStats(starter);
@@ -147,7 +186,7 @@ test('arenaRankings: progresses from F to SSS, new users await Role/Species + Ho
   assert.equal(baseStats.combatPower - penalizedStats.combatPower, 500);
   assert.equal(penalizedStats.combatPowerPenalty, 500);
 
-  // Holy Blessing rarity weights match spec & always returns 6 unique eligible skills
+  // Holy Blessing rarity weights & alignment weights match spec & always returns 6 unique eligible skills
   assert.deepEqual(BLESSING_RARITY_WEIGHTS, {
     Common: 80,
     Rare: 50,
@@ -156,15 +195,32 @@ test('arenaRankings: progresses from F to SSS, new users await Role/Species + Ho
     Mythical: 0.1,
     'God Tier': 0.01,
   });
+  assert.ok(BLESSING_ALIGNMENT_WEIGHTS.speciesExclusive > BLESSING_ALIGNMENT_WEIGHTS.roleAligned);
+  assert.ok(BLESSING_ALIGNMENT_WEIGHTS.roleAligned > BLESSING_ALIGNMENT_WEIGHTS.universal);
+  assert.ok(BLESSING_ALIGNMENT_WEIGHTS.universal > BLESSING_ALIGNMENT_WEIGHTS.offRole);
 
-  const blessed = rollHolyBlessingSkills('elf', 6);
+  const elfRacial = ARENA_SKILLS.find((s) => s.speciesOnly === 'elf')!;
+  const mageSkill = ARENA_SKILLS.find((s) => s.roleId === 'mage' && !s.speciesOnly)!;
+  const fighterSkill = ARENA_SKILLS.find((s) => s.roleId === 'fighter' && !s.speciesOnly)!;
+  assert.ok(
+    getSkillBlessingAffinityWeight(elfRacial, 'mage', 'elf') >
+      getSkillBlessingAffinityWeight(mageSkill, 'mage', 'elf')
+  );
+  assert.ok(
+    getSkillBlessingAffinityWeight(mageSkill, 'mage', 'elf') >
+      getSkillBlessingAffinityWeight(fighterSkill, 'mage', 'elf')
+  );
+
+  const blessed = rollHolyBlessingSkills('mage', 'elf', 6);
   assert.equal(blessed.length, 6);
   assert.equal(new Set(blessed.map((s) => s.id)).size, 6);
   for (const sk of blessed) {
     assert.ok(!sk.speciesOnly || sk.speciesOnly === 'elf');
   }
 
-  // Empirical probability distribution check over 3000 draws: Common > Rare > Epic > Legendary > Mythical/God
+  // Empirical probability distribution check over 3000 draws for Mage + Elf:
+  // 1) Common > Rare > Epic > Legendary >= Mythical >= God Tier
+  // 2) Role-aligned Mage skills drop at a much higher per-skill rate than off-role Fighter skills
   const counts: Record<SkillRarity, number> = {
     Common: 0,
     Rare: 0,
@@ -173,14 +229,18 @@ test('arenaRankings: progresses from F to SSS, new users await Role/Species + Ho
     Mythical: 0,
     'God Tier': 0,
   };
+  let mageHits = 0;
+  let fighterHits = 0;
   let seed = 42;
   const detRng = () => {
     seed = (seed * 1664525 + 1013904223) % 4294967296;
     return seed / 4294967296;
   };
   for (let i = 0; i < 500; i++) {
-    for (const sk of rollHolyBlessingSkills('human', 6, detRng)) {
+    for (const sk of rollHolyBlessingSkills('mage', 'elf', 6, detRng)) {
       counts[sk.rarity] += 1;
+      if (sk.roleId === 'mage') mageHits += 1;
+      if (sk.roleId === 'fighter') fighterHits += 1;
     }
   }
   assert.ok(counts.Common > counts.Rare);
@@ -188,6 +248,14 @@ test('arenaRankings: progresses from F to SSS, new users await Role/Species + Ho
   assert.ok(counts.Epic > counts.Legendary);
   assert.ok(counts.Legendary >= counts.Mythical);
   assert.ok(counts.Mythical >= counts['God Tier']);
+  const totalMageInCatalog = ARENA_SKILLS.filter((s) => s.roleId === 'mage').length;
+  const totalFighterInCatalog = ARENA_SKILLS.filter((s) => s.roleId === 'fighter').length;
+  const perMageRate = mageHits / totalMageInCatalog;
+  const perFighterRate = fighterHits / totalFighterInCatalog;
+  assert.ok(
+    perMageRate > perFighterRate * 2.5,
+    `Expected per-skill Mage drop rate (${perMageRate.toFixed(2)}) > 2.5x Fighter rate (${perFighterRate.toFixed(2)})`
+  );
 });
 
 test('arenaCombat: wrong answer locks team & boosts counter; deflect/bounce mitigate and reflect', () => {

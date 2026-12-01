@@ -26,6 +26,7 @@ import {
 } from '../../data/arenaCatalog';
 import { playArenaSfx } from '../../data/arenaCombat';
 import {
+  BLESSING_ALIGNMENT_WEIGHTS,
   BLESSING_RARITY_WEIGHTS,
   buildAppraisalSnapshot,
 } from '../../data/arenaRankings';
@@ -396,25 +397,67 @@ export const GuildSanctumModal: React.FC<GuildSanctumModalProps> = ({
                   </div>
 
                   {/* Drop Probability Table */}
-                  <div className="mx-auto max-w-2xl rounded-xl border border-slate-800 bg-slate-900/70 p-4">
-                    <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                      Holy Blessing Rarity Probability Weights
-                    </p>
-                    <div className="mt-2.5 grid grid-cols-3 gap-2 sm:grid-cols-6">
-                      {SKILL_RARITIES.map((r) => {
-                        const c = RARITY_COLORS[r];
-                        return (
-                          <div
-                            key={r}
-                            className={`rounded-lg border px-2 py-2 ${c.border} ${c.bg}`}
-                          >
-                            <p className={`text-[11px] font-bold ${c.text}`}>{r}</p>
-                            <p className="mt-0.5 font-tech-mono text-xs font-bold tabular-nums text-white">
-                              {BLESSING_RARITY_WEIGHTS[r]}%
-                            </p>
-                          </div>
-                        );
-                      })}
+                  <div className="mx-auto max-w-2xl space-y-3 rounded-xl border border-slate-800 bg-slate-900/70 p-4">
+                    <div>
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                        Holy Blessing Rarity Probability Weights
+                      </p>
+                      <div className="mt-2.5 grid grid-cols-3 gap-2 sm:grid-cols-6">
+                        {SKILL_RARITIES.map((r) => {
+                          const c = RARITY_COLORS[r];
+                          return (
+                            <div
+                              key={r}
+                              className={`rounded-lg border px-2 py-2 ${c.border} ${c.bg}`}
+                            >
+                              <p className={`text-[11px] font-bold ${c.text}`}>{r}</p>
+                              <p className="mt-0.5 font-tech-mono text-xs font-bold tabular-nums text-white">
+                                {BLESSING_RARITY_WEIGHTS[r]}%
+                              </p>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="border-t border-slate-800 pt-3">
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                        Role &amp; Species Affinity Resonance
+                      </p>
+                      <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                        <div className="rounded-lg border border-sky-500/35 bg-sky-500/10 px-2.5 py-2">
+                          <p className="truncate text-[11px] font-semibold text-sky-200">
+                            {activeSpecies.name} Exclusive
+                          </p>
+                          <p className="mt-0.5 font-tech-mono text-xs font-bold tabular-nums text-white">
+                            {BLESSING_ALIGNMENT_WEIGHTS.speciesExclusive}x Rate
+                          </p>
+                        </div>
+                        <div className="rounded-lg border border-amber-500/35 bg-amber-500/10 px-2.5 py-2">
+                          <p className="truncate text-[11px] font-semibold text-amber-200">
+                            {activeRole.name} Role
+                          </p>
+                          <p className="mt-0.5 font-tech-mono text-xs font-bold tabular-nums text-white">
+                            {BLESSING_ALIGNMENT_WEIGHTS.roleAligned}x Rate
+                          </p>
+                        </div>
+                        <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-2">
+                          <p className="truncate text-[11px] font-semibold text-emerald-200">
+                            Universal Arts
+                          </p>
+                          <p className="mt-0.5 font-tech-mono text-xs font-bold tabular-nums text-white">
+                            {BLESSING_ALIGNMENT_WEIGHTS.universal}x Rate
+                          </p>
+                        </div>
+                        <div className="rounded-lg border border-slate-700 bg-slate-950/60 px-2.5 py-2">
+                          <p className="truncate text-[11px] font-semibold text-slate-300">
+                            Off-Role Skills
+                          </p>
+                          <p className="mt-0.5 font-tech-mono text-xs font-bold tabular-nums text-slate-400">
+                            {BLESSING_ALIGNMENT_WEIGHTS.offRole}x Base
+                          </p>
+                        </div>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -454,6 +497,13 @@ export const GuildSanctumModal: React.FC<GuildSanctumModalProps> = ({
                     {blessedReveal.map((sk) => {
                       const c = RARITY_COLORS[sk.rarity];
                       const isEquipped = profile.equippedSkillIds.includes(sk.id);
+                      const alignLabel = sk.speciesOnly
+                        ? `${activeSpecies.name} Exclusive`
+                        : sk.roleId === profile.roleId
+                        ? `${activeRole.name} Aligned · 100%`
+                        : sk.roleId === 'universal'
+                        ? 'Universal · 100%'
+                        : `${getRoleById(sk.roleId).name} (Off-Role · 50%)`;
                       return (
                         <div
                           key={sk.id}
@@ -474,6 +524,9 @@ export const GuildSanctumModal: React.FC<GuildSanctumModalProps> = ({
                               </span>
                             )}
                           </div>
+                          <p className="mt-1 text-[11px] font-medium text-amber-200/90">
+                            {alignLabel}
+                          </p>
                           <p className="mt-2 text-xs leading-relaxed text-slate-200">
                             {formatSkillDescription(sk, profile.roleId, 1)}
                           </p>

@@ -9,6 +9,7 @@ import {
 import {
   computeGuildRank,
   createDefaultAdventurerProfile,
+  CURRENT_AWAKENING_VERSION,
   rollHolyBlessingSkills,
   sortSkillsByRarityDesc,
 } from '../data/arenaRankings';
@@ -21,8 +22,10 @@ import type {
 
 export const RESPEC_SP_COST = 50;
 export const RESPEC_CP_PENALTY = 500;
+export { CURRENT_AWAKENING_VERSION };
 
 const LOCAL_PROFILE_PREFIX = 'ce_board_rpg_profile_v1';
+const AWAKEN_CONFIG_REF = () => doc(db, 'app_config', 'arena_awaken');
 
 enum OperationType {
   CREATE = 'create',
@@ -76,38 +79,86 @@ function loadLocalProfile(uid: string): AdventurerProfile | null {
   }
 }
 
-function normalizeLoadedProfile(
+export function normalizeLoadedProfile(
   raw: AdventurerProfile,
-  displayName: string
-): AdventurerProfile {
-  const unlockedKeys = Object.keys(raw.unlockedSkills ?? {});
-  const hasPlayed =
-    (raw.matchesPlayed ?? 0) > 0 ||
-    (raw.wins ?? 0) > 0 ||
-    (raw.losses ?? 0) > 0 ||
-    unlockedKeys.length > 4 ||
-    (raw.skillPoints ?? 3) !== 3;
+  displayName: string,
+  requiredAwakeningVersion = CURRENT_AWAKENING_VERSION
+): { profile: AdventurerProfile; didReset: boolean } {
+  const targetVersion = Math.max(CURRENT_AWAKENING_VERSION, requiredAwakeningVersion);
+  const currentVersion =
+    typeof raw.awakeningVersion === 'number' && Number.isFinite(raw.awakeningVersion)
+      ? raw.awakeningVersion
+      : 1;
 
-  const hasSelectedBuild =
-    typeof raw.hasSelectedBuild === 'boolean' ? raw.hasSelectedBuild : hasPlayed;
-  const hasReceivedBlessing =
-    typeof raw.hasReceivedBlessing === 'boolean'
-      ? raw.hasReceivedBlessing
-      : hasPlayed;
-
-  const shouldResetLegacyStarters =
-    raw.hasSelectedBuild === undefined && !hasPlayed;
+  if (currentVersion < targetVersion) {
+    const refundedSp = Math.max(
+      3 + Math.max(0, raw.wins ?? 0),
+      raw.skillPoints ?? 3,
+      3
+    );
+    return {
+      didReset: true,
+      profile: {
+        ...raw,
+        displayName: displayName || raw.displayName || 'Adventurer',
+        hasSelectedBuild: false,
+        hasReceivedBlessing: false,
+        awakeningVersion: targetVersion,
+        combatPowerPenalty: 0,
+        skillPoints: refundedSp,
+        unlockedSkills: {},
+        equippedSkillIds: [],
+        rankTier: computeGuildRank(raw.wins, raw.avgSolveMs, raw.winStreak).rank,
+      },
+    };
+  }
 
   return {
-    ...raw,
-    displayName: displayName || raw.displayName || 'Adventurer',
-    hasSelectedBuild,
-    hasReceivedBlessing,
-    combatPowerPenalty: Math.max(0, raw.combatPowerPenalty ?? 0),
-    unlockedSkills: shouldResetLegacyStarters ? {} : raw.unlockedSkills ?? {},
-    equippedSkillIds: shouldResetLegacyStarters ? [] : raw.equippedSkillIds ?? [],
-    rankTier: computeGuildRank(raw.wins, raw.avgSolveMs, raw.winStreak).rank,
+    didReset: false,
+    profile: {
+      ...raw,
+      displayName: displayName || raw.displayName || 'Adventurer',
+      hasSelectedBuild: Boolean(raw.hasSelectedBuild),
+      hasReceivedBlessing: Boolean(raw.hasReceivedBlessing),
+      awakeningVersion: currentVersion,
+      combatPowerPenalty: Math.max(0, raw.combatPowerPenalty ?? 0),
+      unlockedSkills: raw.unlockedSkills ?? {},
+      equippedSkillIds: raw.equippedSkillIds ?? [],
+      rankTier: computeGuildRank(raw.wins, raw.avgSolveMs, raw.winStreak).rank,
+    },
   };
+}
+
+export async function getRequiredAwakeningVersion(): Promise<number> {
+  try {
+    const snap = await getDoc(AWAKEN_CONFIG_REF());
+    if (snap.exists()) {
+      const data = snap.data() as { minAwakeningVersion?: number };
+      if (
+        typeof data.minAwakeningVersion === 'number' &&
+        Number.isFinite(data.minAwakeningVersion)
+      ) {
+        return Math.max(CURRENT_AWAKENING_VERSION, Math.floor(data.minAwakeningVersion));
+      }
+    }
+  } catch {
+    /* fallback to bundled epoch */
+  }
+  return CURRENT_AWAKENING_VERSION;
+}
+
+export async function triggerGlobalAwakeningReset(): Promise<number> {
+  const current = await getRequiredAwakeningVersion();
+  const nextVersion = current + 1;
+  await setDoc(
+    AWAKEN_CONFIG_REF(),
+    {
+      minAwakeningVersion: nextVersion,
+      updatedAt: new Date().toISOString(),
+    },
+    { merge: true }
+  );
+  return nextVersion;
 }
 
 export async function loadAdventurerProfile(
@@ -118,23 +169,44 @@ export async function loadAdventurerProfile(
   const local = loadLocalProfile(safeUid);
   const path = `rpgProfiles/${safeUid}`;
 
-  try {
-    const snap = await getDoc(doc(db, 'rpgProfiles', safeUid));
-    if (snap.exists()) {
-      const remote = snap.data() as AdventurerProfile;
-      const merged = normalizeLoadedProfile(remote, displayName);
-      saveLocalProfile(merged);
-      return merged;
+  const [requiredVersion, remoteSnap] = await Promise.all([
+    getRequiredAwakeningVersion(),
+    getDoc(doc(db, 'rpgProfiles', safeUid)).catch((err) => {
+      logFirestoreError(err, OperationType.GET, path);
+      return null;
+    }),
+  ]);
+
+  if (remoteSnap && remoteSnap.exists()) {
+    const remote = remoteSnap.data() as AdventurerProfile;
+    const { profile: merged, didReset } = normalizeLoadedProfile(
+      remote,
+      displayName,
+      requiredVersion
+    );
+    if (didReset) {
+      return saveAdventurerProfile(merged);
     }
-  } catch (err) {
-    logFirestoreError(err, OperationType.GET, path);
+    saveLocalProfile(merged);
+    return merged;
   }
 
   if (local) {
-    return normalizeLoadedProfile(local, displayName);
+    const { profile: merged, didReset } = normalizeLoadedProfile(
+      local,
+      displayName,
+      requiredVersion
+    );
+    if (didReset) {
+      return saveAdventurerProfile(merged);
+    }
+    return merged;
   }
 
-  const fresh = createDefaultAdventurerProfile(safeUid, displayName);
+  const fresh = {
+    ...createDefaultAdventurerProfile(safeUid, displayName),
+    awakeningVersion: requiredVersion,
+  };
   await saveAdventurerProfile(fresh);
   return fresh;
 }
@@ -149,6 +221,10 @@ export async function saveAdventurerProfile(
     uid: safeUid,
     hasSelectedBuild: Boolean(profile.hasSelectedBuild),
     hasReceivedBlessing: Boolean(profile.hasReceivedBlessing),
+    awakeningVersion: Math.max(
+      CURRENT_AWAKENING_VERSION,
+      Math.floor(profile.awakeningVersion ?? CURRENT_AWAKENING_VERSION)
+    ),
     combatPowerPenalty: Math.max(0, Math.round(profile.combatPowerPenalty ?? 0)),
     rankTier,
     updatedAt: new Date().toISOString(),
@@ -183,13 +259,17 @@ export async function confirmInitialBuild(
     speciesId,
     hasSelectedBuild: true,
     hasReceivedBlessing: Boolean(profile.hasReceivedBlessing),
+    awakeningVersion: Math.max(
+      CURRENT_AWAKENING_VERSION,
+      profile.awakeningVersion ?? CURRENT_AWAKENING_VERSION
+    ),
     combatPowerPenalty: Math.max(0, profile.combatPowerPenalty ?? 0),
   });
 }
 
 /**
  * Invokes the Holy Blessing Orb once for a new adventurer, granting 6 random
- * eligible skills weighted by rarity probability.
+ * eligible skills weighted by rarity probability and Role/Species alignment.
  */
 export async function performHolyBlessing(
   profile: AdventurerProfile,
@@ -202,7 +282,12 @@ export async function performHolyBlessing(
     return { profile, blessedSkills: existing.slice(0, 6) };
   }
 
-  const blessedSkills = rollHolyBlessingSkills(profile.speciesId, 6, rng);
+  const blessedSkills = rollHolyBlessingSkills(
+    profile.roleId,
+    profile.speciesId,
+    6,
+    rng
+  );
   const unlocked = { ...profile.unlockedSkills };
   for (const sk of blessedSkills) {
     if (!unlocked[sk.id]) unlocked[sk.id] = 1;
@@ -218,6 +303,10 @@ export async function performHolyBlessing(
     ...profile,
     hasSelectedBuild: true,
     hasReceivedBlessing: true,
+    awakeningVersion: Math.max(
+      CURRENT_AWAKENING_VERSION,
+      profile.awakeningVersion ?? CURRENT_AWAKENING_VERSION
+    ),
     unlockedSkills: unlocked,
     equippedSkillIds: mergedEquipped,
   });

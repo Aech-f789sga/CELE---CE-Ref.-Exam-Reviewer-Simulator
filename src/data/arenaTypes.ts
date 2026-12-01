@@ -140,6 +140,8 @@ export interface AdventurerProfile {
   hasSelectedBuild?: boolean;
   /** True after the player touches the Holy Orb and receives their 6 random starting skills. */
   hasReceivedBlessing?: boolean;
+  /** Awakening epoch version; profiles below the active global epoch are reset to re-awaken. */
+  awakeningVersion?: number;
   /** Cumulative Combat Power penalty (-500 per post-onboarding Role/Species switch). */
   combatPowerPenalty?: number;
   skillPoints: number;

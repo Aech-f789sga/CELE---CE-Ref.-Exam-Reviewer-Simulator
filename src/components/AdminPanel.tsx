@@ -82,10 +82,9 @@ import { FeatureAccessSection } from './FeatureAccessSection';
 import { AdminQuestionReports } from './AdminQuestionReports';
 import { errorCode, setTopicUnlocked, watchTopicLock, type TopicLock } from '../data/topicLock';
 import {
-  watchFeatureLock,
-  setFeatureUnlocked,
-  type FeatureLock,
-} from '../data/featureLocks';
+  getRequiredAwakeningVersion,
+  triggerGlobalAwakeningReset,
+} from '../services/arenaProfile';
 
 interface AdminPanelProps {
   onNavigateToExam?: (subject: 'MSTC' | 'HPGE' | 'PSAD') => void;
@@ -152,30 +151,32 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
   const [topicError, setTopicError] = useState<string | null>(null);
   const topicUnlocked = topicLock ? topicLock.unlocked : null;
 
+  const [awakeningEpoch, setAwakeningEpoch] = useState<number | null>(null);
+  const [resettingAwaken, setResettingAwaken] = useState<boolean>(false);
+  const [awakenMessage, setAwakenMessage] = useState<string | null>(null);
+
   useEffect(() => {
     // Live, so the switch reflects a change made on another device too.
-    return watchTopicLock(setTopicLock);
+    const unsub = watchTopicLock(setTopicLock);
+    void getRequiredAwakeningVersion().then(setAwakeningEpoch);
+    return unsub;
   }, []);
 
-  // Name the actual cause of a failed switch write. A denial has three very
-  // different reasons — the account is not ADMIN, the rule was never deployed,
-  // or the write never reached the server — and each needs a different fix.
-  const describeFeatureWriteError = (err: unknown): string => {
-    const code = errorCode(err);
-    const who = user?.email || profile?.email || 'this account';
-    const uid = user?.uid ? ` (uid ${user.uid})` : '';
-    const offline = code === 'unavailable' || code === 'deadline-exceeded';
-    if (code === 'write-not-confirmed') {
-      return 'Firestore accepted the write but did not keep it, so nothing was saved. The ' +
-        'app_config rule is probably missing from the published ruleset.';
+  const handleResetAwakenAll = async () => {
+    setResettingAwaken(true);
+    setAwakenMessage(null);
+    setTopicError(null);
+    try {
+      const nextEpoch = await triggerGlobalAwakeningReset();
+      setAwakeningEpoch(nextEpoch);
+      setAwakenMessage(
+        `Awakening reset to Epoch v${nextEpoch} — all players will re-pick Role & Species and re-awaken on next Guild Arena visit.`
+      );
+    } catch (err) {
+      setTopicError(`Could not update global awakening epoch (${errorCode(err)}).`);
+    } finally {
+      setResettingAwaken(false);
     }
-    if (offline) {
-      return `Firestore could not be reached from ${who}${uid}, so nothing was saved. ` +
-        'Check the connection and try again.';
-    }
-    return `Firestore refused the write from ${who}${uid}. That address has to be ` +
-      `${designatedAdminEmail}, or an admins/${user?.uid ?? '<uid>'} document has to ` +
-      `exist, or the app_config rule has not been published (${code}).`;
   };
 
   const toggleTopicAccess = async (next: boolean) => {
@@ -185,30 +186,27 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
       // The write publishes to every watcher, so the switch updates itself.
       await setTopicUnlocked(next);
     } catch (err) {
-      setTopicError(describeFeatureWriteError(err));
+      // Name the actual cause. A denial here has three very different reasons:
+      // the account is not ADMIN, the rule was never deployed, or the write
+      // never reached the server at all. Say which account Firestore judged,
+      // because the fix depends on it and it is not otherwise visible.
+      const code = errorCode(err);
+      const who = user?.email || profile?.email || 'this account';
+      const uid = user?.uid ? ` (uid ${user.uid})` : '';
+      const offline = code === 'unavailable' || code === 'deadline-exceeded';
+      setTopicError(
+        code === 'write-not-confirmed'
+          ? 'Firestore accepted the write but did not keep it, so nothing was saved. The ' +
+            'app_config rule is probably missing from the published ruleset.'
+          : offline
+            ? `Firestore could not be reached from ${who}${uid}, so nothing was saved. ` +
+              'Check the connection and try again.'
+            : `Firestore refused the write from ${who}${uid}. That address has to be ` +
+              `${designatedAdminEmail}, or an admins/${user?.uid ?? '<uid>'} document has to ` +
+              `exist, or the app_config rule has not been published (${code}).`
+      );
     } finally {
       setTopicSaving(false);
-    }
-  };
-
-  // Multiplayer access switch (app_config/multiplayer). Separate document, so
-  // closing topic drills never touches a room that is already in progress.
-  const [liveLock, setLiveLock] = useState<FeatureLock | null>(null);
-  const [liveSaving, setLiveSaving] = useState<boolean>(false);
-  const [liveError, setLiveError] = useState<string | null>(null);
-  const liveUnlocked = liveLock ? liveLock.unlocked : null;
-
-  useEffect(() => watchFeatureLock('multiplayer', setLiveLock), []);
-
-  const toggleLiveAccess = async (next: boolean) => {
-    setLiveSaving(true);
-    setLiveError(null);
-    try {
-      await setFeatureUnlocked('multiplayer', next);
-    } catch (err) {
-      setLiveError(describeFeatureWriteError(err));
-    } finally {
-      setLiveSaving(false);
     }
   };
 
@@ -835,13 +833,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
             <Layers className="w-4 h-4" />
             <span>Feature Access</span>
             <span
-              title={`By topics: ${
-                topicUnlocked === null ? 'checking' : topicUnlocked ? 'open' : 'locked'
-              } · Multiplayer: ${
-                liveUnlocked === null ? 'checking' : liveUnlocked ? 'open' : 'locked'
-              }`}
               className={`px-1.5 py-0.2 rounded-full text-[10px] font-black ${
-                topicUnlocked && liveUnlocked
+                topicUnlocked
                   ? adminSection === 'features'
                     ? 'bg-emerald-500 text-slate-950'
                     : 'bg-emerald-500/20 text-emerald-300'
@@ -850,13 +843,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
                     : 'bg-slate-800 text-slate-400'
               }`}
             >
-              {topicUnlocked === null || liveUnlocked === null
-                ? '…'
-                : topicUnlocked && liveUnlocked
-                ? 'Open'
-                : topicUnlocked === false && liveUnlocked === false
-                ? 'Locked'
-                : '1 locked'}
+              {topicUnlocked === null ? '…' : topicUnlocked ? 'Open' : 'Locked'}
             </span>
           </button>
 
@@ -2405,12 +2392,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
           readSource={topicLock?.source ?? null}
           readError={topicLock?.error ?? null}
           onToggle={(next) => void toggleTopicAccess(next)}
-          multiplayerUnlocked={liveUnlocked}
-          multiplayerSaving={liveSaving}
-          multiplayerError={liveError}
-          multiplayerReadSource={liveLock?.source ?? null}
-          multiplayerReadError={liveLock?.error ?? null}
-          onToggleMultiplayer={(next) => void toggleLiveAccess(next)}
+          awakeningEpoch={awakeningEpoch}
+          resettingAwaken={resettingAwaken}
+          awakenMessage={awakenMessage}
+          onResetAwakenAll={() => void handleResetAwakenAll()}
         />
       )}
     </div>

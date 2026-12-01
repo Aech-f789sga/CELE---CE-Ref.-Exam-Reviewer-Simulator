@@ -212,6 +212,8 @@ export function getStarterSkillIds(roleId: RoleId, speciesId: SpeciesId): string
   return Array.from(new Set(starter)).slice(0, 4);
 }
 
+export const CURRENT_AWAKENING_VERSION = 2;
+
 /**
  * Rarity probability weights for the Holy Awakening Orb blessing:
  * Common 80, Rare 50, Epic 10, Legendary 1, Mythical 0.1, God Tier 0.01.
@@ -225,7 +227,35 @@ export const BLESSING_RARITY_WEIGHTS: Record<SkillRarity, number> = {
   'God Tier': 0.01,
 };
 
+/**
+ * Role & Species alignment multipliers applied inside each rarity pool during the Holy Orb Blessing.
+ * Skills matching the player's Species or Primary Role appear significantly more often.
+ */
+export const BLESSING_ALIGNMENT_WEIGHTS = {
+  speciesExclusive: 6.0,
+  roleAligned: 4.5,
+  universal: 2.0,
+  offRole: 1.0,
+} as const;
+
+export function getSkillBlessingAffinityWeight(
+  skill: SkillDefinition,
+  roleId: RoleId,
+  speciesId: SpeciesId
+): number {
+  if (skill.speciesOnly) {
+    if (skill.speciesOnly !== speciesId) return 0;
+    return skill.roleId === roleId
+      ? BLESSING_ALIGNMENT_WEIGHTS.speciesExclusive + 2.0
+      : BLESSING_ALIGNMENT_WEIGHTS.speciesExclusive;
+  }
+  if (skill.roleId === roleId) return BLESSING_ALIGNMENT_WEIGHTS.roleAligned;
+  if (skill.roleId === 'universal') return BLESSING_ALIGNMENT_WEIGHTS.universal;
+  return BLESSING_ALIGNMENT_WEIGHTS.offRole;
+}
+
 export function rollHolyBlessingSkills(
+  roleId: RoleId,
   speciesId: SpeciesId,
   count = 6,
   rng: () => number = Math.random
@@ -251,23 +281,41 @@ export function rollHolyBlessingSkills(
     const activeRarities = SKILL_RARITIES.filter((r) => buckets[r].length > 0);
     if (activeRarities.length === 0) break;
 
-    const totalWeight = activeRarities.reduce(
+    const totalRarityWeight = activeRarities.reduce(
       (sum, r) => sum + BLESSING_RARITY_WEIGHTS[r],
       0
     );
-    let cursor = Math.max(0, Math.min(0.999999999, rng())) * totalWeight;
+    let rarityCursor = Math.max(0, Math.min(0.999999999, rng())) * totalRarityWeight;
     let pickedRarity = activeRarities[activeRarities.length - 1];
     for (const r of activeRarities) {
-      cursor -= BLESSING_RARITY_WEIGHTS[r];
-      if (cursor <= 0) {
+      rarityCursor -= BLESSING_RARITY_WEIGHTS[r];
+      if (rarityCursor <= 0) {
         pickedRarity = r;
         break;
       }
     }
 
     const pool = buckets[pickedRarity];
-    const idx = Math.min(pool.length - 1, Math.floor(Math.max(0, rng()) * pool.length));
-    const [picked] = pool.splice(idx, 1);
+    const totalAffinityWeight = pool.reduce(
+      (sum, s) => sum + getSkillBlessingAffinityWeight(s, roleId, speciesId),
+      0
+    );
+
+    let pickedIdx = pool.length - 1;
+    if (totalAffinityWeight > 0) {
+      let skillCursor = Math.max(0, Math.min(0.999999999, rng())) * totalAffinityWeight;
+      for (let j = 0; j < pool.length; j++) {
+        skillCursor -= getSkillBlessingAffinityWeight(pool[j], roleId, speciesId);
+        if (skillCursor <= 0) {
+          pickedIdx = j;
+          break;
+        }
+      }
+    } else {
+      pickedIdx = Math.min(pool.length - 1, Math.floor(Math.max(0, rng()) * pool.length));
+    }
+
+    const [picked] = pool.splice(pickedIdx, 1);
     if (picked) chosen.push(picked);
   }
 
@@ -292,6 +340,7 @@ export function createDefaultAdventurerProfile(
     roleId,
     hasSelectedBuild: false,
     hasReceivedBlessing: false,
+    awakeningVersion: CURRENT_AWAKENING_VERSION,
     combatPowerPenalty: 0,
     // Players start with 3 free Skill Points; first 6 skills come from the Holy Orb Blessing
     skillPoints: 3,
