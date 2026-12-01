@@ -2,6 +2,25 @@
   "note": "Release notes shown in the update prompt and the What's new panel. Newest first. Edit this file only — src/data/changelog.ts imports it and re-fetches it from the network so a stale tab can name the build it is about to receive.",
   "releases": [
     {
+      "version": "1.12.0",
+      "date": "2026-12-01",
+      "title": "Probability & Statistics joins the by-topic drills",
+      "changes": [
+        {
+          "kind": "content",
+          "text": "A ninth by-topic subject: Probability & Statistics, 111 items under the booklet's own two headings — Statistics (11) and Probability (100). Counting, conditional probability, Bayes, the binomial and the normal curve all live in the second one, as they do on the page."
+        },
+        {
+          "kind": "new",
+          "text": "Two items carry a printed table — a grouped-frequency distribution and a probability function — and both are reproduced as panels cut from the page, so the numbers are the booklet's rather than a retyping of them."
+        },
+        {
+          "kind": "content",
+          "text": "No answer key yet, so the subject opens with the same treatment Physics gets: you can sit it, your answers and ratings are kept, but nothing is marked until the key is encoded."
+        }
+      ]
+    },
+    {
       "version": "1.11.0",
       "date": "2026-12-01",
       "title": "Hydraulics joins, and two banks get their answer keys",

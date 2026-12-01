@@ -94,6 +94,7 @@ export default defineConfig({
           '**/*.{js,css,html,svg,png,webp,woff2}',
           'images/strength/*.jpg',
           'images/hydraulics/*.jpg',
+          'images/probastat/*.jpg',
         ],
         maximumFileSizeToCacheInBytes: 15 * 1024 * 1024,
       },

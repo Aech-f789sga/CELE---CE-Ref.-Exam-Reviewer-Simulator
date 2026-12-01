@@ -39,6 +39,9 @@
  *                   the printed key (items 1–178) is encoded in
  *                   `topicBanksHydraulics.ts`. Filed under HPGE, which is the
  *                   booklet's own footer grouping.
+ *   Prob & Stats .. same series, "[PROBABILITY | STATISTICS]" practice set, 111
+ *                   items across the booklet's two printed sections. **No answer
+ *                   key yet**, so it carries the `keyPending` treatment.
  *
  * ## Adaptive draws
  *
@@ -106,6 +109,7 @@ import {
   HYD_CHANNEL,
   HYD_MOMENTUM,
 } from './topicBanksHydraulics';
+import { PS_STATISTICS, PS_PROBABILITY } from './topicBanksProbStat';
 
 export type TopicSubject =
   | 'BasicMath'
@@ -114,7 +118,8 @@ export type TopicSubject =
   | 'FluidMech'
   | 'Physics'
   | 'Strength'
-  | 'Hydraulics';
+  | 'Hydraulics'
+  | 'ProbStat';
 
 export interface TopicSubjectMeta {
   id: TopicSubject;
@@ -145,6 +150,11 @@ export const TOPIC_SUBJECTS: TopicSubjectMeta[] = [
     id: 'Hydraulics',
     name: 'Hydraulics',
     blurb: 'Flow rate · Bernoulli · Orifice · Pipe flow · Open channel · Momentum',
+  },
+  {
+    id: 'ProbStat',
+    name: 'Probability & Statistics',
+    blurb: 'Descriptive statistics · Counting · Probability rules · Distributions',
   },
 ];
 
@@ -211,6 +221,8 @@ export const TOPICS: TopicDef[] = [
   { id: 'hyd-reservoirs', subject: 'Hydraulics', name: 'Three-Reservoir Problem', boardArea: 'HPGE' },
   { id: 'hyd-open-channel', subject: 'Hydraulics', name: 'Open Channel', boardArea: 'HPGE' },
   { id: 'hyd-momentum', subject: 'Hydraulics', name: 'Momentum', boardArea: 'HPGE' },
+  { id: 'ps-statistics', subject: 'ProbStat', name: 'Statistics', boardArea: 'MSTC', keyPending: true },
+  { id: 'ps-probability', subject: 'ProbStat', name: 'Probability', boardArea: 'MSTC', keyPending: true },
 ];
 
 const TOPIC_DEF_BY_ID = new Map(TOPICS.map((t) => [t.id, t]));
@@ -289,6 +301,8 @@ export const TOPIC_QUESTIONS: TopicQuestion[] = [
   ...HYD_RESERVOIRS,
   ...HYD_CHANNEL,
   ...HYD_MOMENTUM,
+  ...PS_STATISTICS,
+  ...PS_PROBABILITY,
 ];
 
 /** How many items each topic currently holds. */
