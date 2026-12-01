@@ -1,0 +1,819 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  Eye,
+  Flame,
+  LogOut,
+  Shield,
+  ShieldAlert,
+  Sparkles,
+  Swords,
+  Volume2,
+  VolumeX,
+  Zap,
+} from 'lucide-react';
+import { EngineeringFigure } from '../EngineeringFigure';
+import { MathView } from '../MathView';
+import {
+  getEffectiveSkillMagnitude,
+  getSkillById,
+  RARITY_COLORS,
+} from '../../data/arenaCatalog';
+import {
+  classifyQuestionDifficulty,
+  opposingTeam,
+  playArenaSfx,
+  teamLabel,
+} from '../../data/arenaCombat';
+import type {
+  AppraisalSnapshot,
+  ArenaBattleState,
+  ArenaTeam,
+  ArenaTeamState,
+} from '../../data/arenaTypes';
+import { resolveRoomQuestions } from '../../data/livePaper';
+import type { LiveRoom } from '../../data/liveRoom';
+import {
+  advanceArenaRoundTx,
+  castArenaSkill,
+  submitArenaAnswer,
+} from '../../services/arenaRooms';
+import { AppraisalModal } from './AppraisalCard';
+
+const ARENA_BACKDROP = '/src/assets/images/arena_battle_backdrop_1796095446726.jpg';
+const GLITCH_CHARS = '§∆ΩΨΣЖФΞ◊░▒▓█';
+
+function scrambleText(input: string, tick: number): string {
+  return input
+    .split('')
+    .map((ch, idx) => {
+      if (ch === ' ' || ch === '\n') return ch;
+      if ((idx + tick) % 3 === 0) return ch;
+      return GLITCH_CHARS[(idx * 7 + tick) % GLITCH_CHARS.length];
+    })
+    .join('');
+}
+
+interface FloatingBanner {
+  id: string;
+  team: ArenaTeam;
+  text: string;
+  tone: 'damage' | 'counter' | 'heal' | 'deflect' | 'bounce';
+}
+
+interface ArenaBattleStageProps {
+  room: LiveRoom;
+  arenaState: ArenaBattleState;
+  uid: string;
+  onExit: () => void;
+}
+
+export const ArenaBattleStage: React.FC<ArenaBattleStageProps> = ({
+  room,
+  arenaState,
+  uid,
+  onExit,
+}) => {
+  const [now, setNow] = useState(() => Date.now());
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [inspected, setInspected] = useState<AppraisalSnapshot | null>(null);
+  const [personalHint, setPersonalHint] = useState<{
+    round: number;
+    hintText: string;
+    eliminatedOptions: string[];
+  } | null>(null);
+  const [revealedAnswer, setRevealedAnswer] = useState<{
+    round: number;
+    label: string;
+  } | null>(null);
+  const [castNotice, setCastNotice] = useState<string | null>(null);
+  const [floats, setFloats] = useState<FloatingBanner[]>([]);
+  const [submitting, setSubmitting] = useState(false);
+
+  const prevRedHp = useRef(arenaState.red.hp);
+  const prevBlueHp = useRef(arenaState.blue.hp);
+  const prevLogId = useRef<string | null>(arenaState.logs[0]?.id ?? null);
+  const advancingRef = useRef<number | null>(null);
+  const botActedRounds = useRef<Set<string>>(new Set());
+
+  const questions = useMemo(() => resolveRoomQuestions(room), [room]);
+  const totalQuestions = questions?.length ?? 0;
+  const currentQuestion = questions?.[arenaState.roundIndex];
+  const me = arenaState.players[uid];
+  const myTeamKey: ArenaTeam = me?.team ?? 'red';
+  const enemyTeamKey: ArenaTeam = opposingTeam(myTeamKey);
+  const myTeam = arenaState[myTeamKey];
+  const enemyTeam = arenaState[enemyTeamKey];
+  const isHost = room.hostId === uid;
+
+  // High-frequency tick for glitch animation & accelerated enemy clock
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 250);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  // Detect HP deltas & log events for floating combat numbers + audio SFX
+  useEffect(() => {
+    const redDelta = arenaState.red.hp - prevRedHp.current;
+    const blueDelta = arenaState.blue.hp - prevBlueHp.current;
+    prevRedHp.current = arenaState.red.hp;
+    prevBlueHp.current = arenaState.blue.hp;
+
+    const latestLog = arenaState.logs[0];
+    if (latestLog && latestLog.id !== prevLogId.current) {
+      prevLogId.current = latestLog.id;
+      if (latestLog.kind === 'counter') playArenaSfx('counter', soundEnabled);
+      else if (latestLog.kind === 'strike') playArenaSfx('strike', soundEnabled);
+      else if (latestLog.kind === 'miss') playArenaSfx('miss', soundEnabled);
+      else if (latestLog.kind === 'deflect') playArenaSfx('deflect', soundEnabled);
+      else if (latestLog.kind === 'skill') playArenaSfx('skill', soundEnabled);
+    }
+
+    const spawned: FloatingBanner[] = [];
+    if (redDelta < 0) {
+      spawned.push({
+        id: `fl_r_${Date.now()}`,
+        team: 'red',
+        text: `${redDelta} HP`,
+        tone: latestLog?.kind === 'counter' ? 'counter' : 'damage',
+      });
+    } else if (redDelta > 0) {
+      spawned.push({
+        id: `fl_rh_${Date.now()}`,
+        team: 'red',
+        text: `+${redDelta} HP`,
+        tone: 'heal',
+      });
+    }
+    if (blueDelta < 0) {
+      spawned.push({
+        id: `fl_b_${Date.now()}`,
+        team: 'blue',
+        text: `${blueDelta} HP`,
+        tone: latestLog?.kind === 'counter' ? 'counter' : 'damage',
+      });
+    } else if (blueDelta > 0) {
+      spawned.push({
+        id: `fl_bh_${Date.now()}`,
+        team: 'blue',
+        text: `+${blueDelta} HP`,
+        tone: 'heal',
+      });
+    }
+
+    if (spawned.length > 0) {
+      setFloats((prev) => [...prev.slice(-4), ...spawned]);
+      window.setTimeout(() => {
+        setFloats((prev) =>
+          prev.filter((item) => !spawned.some((s) => s.id === item.id))
+        );
+      }, 1500);
+    }
+  }, [arenaState.red.hp, arenaState.blue.hp, arenaState.logs, soundEnabled]);
+
+  // Clear local personal hint / reveal on round advance
+  useEffect(() => {
+    setCastNotice(null);
+    if (personalHint && personalHint.round !== arenaState.roundIndex) {
+      setPersonalHint(null);
+    }
+    if (revealedAnswer && revealedAnswer.round !== arenaState.roundIndex) {
+      setRevealedAnswer(null);
+    }
+  }, [arenaState.roundIndex, personalHint, revealedAnswer]);
+
+  // Compute round timer with Clock Haste speed-up effect
+  const elapsedRawMs = Math.max(0, now - arenaState.roundStartedAt);
+  const isClockHasted = myTeam.clockHasteUntil > now;
+  const hasteFactor = isClockHasted ? myTeam.clockHasteFactor : 1.0;
+  // Approximate accelerated display drain
+  const effectiveElapsedSec = (elapsedRawMs / 1000) * hasteFactor;
+  const roundRemainingSec = Math.max(
+    0,
+    Math.ceil(arenaState.roundDurationSec - effectiveElapsedSec)
+  );
+
+  // Host advances round after a round is claimed (1.8s hit beat) OR when round clock expires
+  useEffect(() => {
+    if (!isHost || arenaState.status !== 'live' || !questions) return;
+    if (advancingRef.current === arenaState.roundIndex) return;
+
+    if (arenaState.roundClaimedBy) {
+      advancingRef.current = arenaState.roundIndex;
+      const timer = window.setTimeout(() => {
+        void advanceArenaRoundTx(room.code, questions.length).finally(() => {
+          advancingRef.current = null;
+        });
+      }, 1800);
+      return () => window.clearTimeout(timer);
+    }
+
+    if (roundRemainingSec <= 0) {
+      advancingRef.current = arenaState.roundIndex;
+      void advanceArenaRoundTx(room.code, questions.length).finally(() => {
+        advancingRef.current = null;
+      });
+    }
+  }, [
+    isHost,
+    arenaState.status,
+    arenaState.roundClaimedBy,
+    arenaState.roundIndex,
+    roundRemainingSec,
+    questions,
+    room.code,
+  ]);
+
+  // Host AI Guild Bot Director: bots think, cast tactical skills, and answer!
+  useEffect(() => {
+    if (!isHost || arenaState.status !== 'live' || !currentQuestion) return;
+    if (arenaState.roundClaimedBy) return;
+
+    const bots = Object.values(arenaState.players).filter((p) => p.isBot);
+    if (bots.length === 0) return;
+
+    const timers: number[] = [];
+    for (const bot of bots) {
+      const botKey = `${arenaState.roundIndex}:${bot.uid}`;
+      if (botActedRounds.current.has(botKey)) continue;
+
+      const teamState = arenaState[bot.team];
+      if (teamState.lockedOutRound === arenaState.roundIndex) continue;
+
+      const diff = bot.botDifficulty ?? 'Veteran';
+      const baseDelay =
+        diff === 'Grandmaster' ? 4200 : diff === 'Veteran' ? 6800 : 10200;
+      const jitter = (bot.uid.charCodeAt(bot.uid.length - 1) % 5) * 650;
+      const glitchPenalty = teamState.glitchedUntil > Date.now() ? 3200 : 0;
+      const skillDelay = Math.max(1800, baseDelay * 0.42 + jitter * 0.5);
+
+      // Bot occasionally casts a skill early in the round
+      const skillTimer = window.setTimeout(() => {
+        if (Math.random() < 0.55) {
+          const usable = bot.appraisal.equippedSkills.find((s) => {
+            const def = getSkillById(s.id);
+            const cd = bot.cooldowns[s.id] ?? 0;
+            return def && bot.mp >= def.manaCost && cd <= arenaState.roundIndex;
+          });
+          if (usable) {
+            void castArenaSkill(room.code, bot.uid, usable.id, currentQuestion).catch(
+              () => undefined
+            );
+          }
+        }
+      }, skillDelay);
+      timers.push(skillTimer);
+
+      // Bot attempts answer
+      const answerDelay = baseDelay + jitter + glitchPenalty;
+      const answerTimer = window.setTimeout(() => {
+        if (botActedRounds.current.has(botKey)) return;
+        botActedRounds.current.add(botKey);
+
+        const accuracy =
+          diff === 'Grandmaster' ? 0.86 : diff === 'Veteran' ? 0.72 : 0.54;
+        const pickCorrect = Math.random() < accuracy;
+        const wrongChoices = currentQuestion.options
+          .map((o) => o.label)
+          .filter((l) => l !== currentQuestion.correctAnswer);
+        const chosen = pickCorrect
+          ? currentQuestion.correctAnswer
+          : wrongChoices[Math.floor(Math.random() * wrongChoices.length)] ?? 'A';
+
+        void submitArenaAnswer(room.code, bot.uid, chosen, currentQuestion).catch(
+          () => undefined
+        );
+      }, answerDelay);
+      timers.push(answerTimer);
+    }
+
+    return () => {
+      for (const t of timers) window.clearTimeout(t);
+    };
+  }, [
+    isHost,
+    arenaState.status,
+    arenaState.roundIndex,
+    arenaState.roundClaimedBy,
+    arenaState.players,
+    arenaState.red.lockedOutRound,
+    arenaState.blue.lockedOutRound,
+    currentQuestion,
+    room.code,
+  ]);
+
+  if (!questions || !currentQuestion) {
+    return (
+      <div className="mx-auto max-w-xl rounded-2xl border border-amber-500/40 bg-slate-900/90 p-6 text-center">
+        <AlertTriangle className="mx-auto h-7 w-7 text-amber-400" />
+        <h3 className="mt-2 font-guild text-lg font-bold text-white">
+          Unable to load match paper
+        </h3>
+        <button
+          type="button"
+          onClick={onExit}
+          className="mt-4 rounded-xl bg-amber-500 px-4 py-2 text-xs font-bold text-slate-950 cursor-pointer"
+        >
+          Back to Rooms
+        </button>
+      </div>
+    );
+  }
+
+  const diffInfo = classifyQuestionDifficulty(currentQuestion);
+  const isGlitched = myTeam.glitchedUntil > now;
+  const glitchSeconds = Math.max(
+    0,
+    Math.ceil((myTeam.glitchedUntil - now) / 1000)
+  );
+  const isSilenced = myTeam.silencedUntil > now;
+  const isTeamLockedOut = myTeam.lockedOutRound === arenaState.roundIndex;
+  const roundResolved = arenaState.roundClaimedBy !== null;
+
+  // Combine personal eliminated options + team ally hint eliminated options
+  const activeHintText =
+    (myTeam.allyHintRound === arenaState.roundIndex ? myTeam.allyHintText : null) ??
+    (personalHint?.round === arenaState.roundIndex ? personalHint.hintText : null);
+
+  const eliminatedSet = new Set<string>([
+    ...(myTeam.allyHintRound === arenaState.roundIndex
+      ? myTeam.allyEliminatedOptions
+      : []),
+    ...(personalHint?.round === arenaState.roundIndex
+      ? personalHint.eliminatedOptions
+      : []),
+  ]);
+
+  const oracleLabel =
+    revealedAnswer?.round === arenaState.roundIndex ? revealedAnswer.label : null;
+
+  const handleAnswer = async (label: string) => {
+    if (!me || isTeamLockedOut || roundResolved || submitting) return;
+    setSubmitting(true);
+    try {
+      await submitArenaAnswer(room.code, uid, label, currentQuestion);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleCastSkill = async (skillId: string) => {
+    if (!me || roundResolved) return;
+    setCastNotice(null);
+    const res = await castArenaSkill(room.code, uid, skillId, currentQuestion);
+    if (res.error) {
+      setCastNotice(res.error);
+      return;
+    }
+    if (res.personalHint) {
+      setPersonalHint({
+        round: arenaState.roundIndex,
+        ...res.personalHint,
+      });
+    }
+    if (res.revealedAnswer) {
+      setRevealedAnswer({
+        round: arenaState.roundIndex,
+        label: res.revealedAnswer,
+      });
+    }
+  };
+
+  const renderTeamHud = (teamKey: ArenaTeam, teamState: ArenaTeamState) => {
+    const isRed = teamKey === 'red';
+    const members = Object.values(arenaState.players).filter((p) => p.team === teamKey);
+    const hpPct = Math.max(0, Math.min(100, Math.round((teamState.hp / Math.max(1, teamState.maxHp)) * 100)));
+    const teamFloats = floats.filter((f) => f.team === teamKey);
+
+    return (
+      <div
+        className={`relative rounded-2xl border p-4 ${
+          isRed
+            ? 'border-rose-500/40 bg-slate-900/90'
+            : 'border-sky-500/40 bg-slate-900/90'
+        }`}
+      >
+        {/* Floating damage/heal popups */}
+        {teamFloats.map((fl) => (
+          <span
+            key={fl.id}
+            className={`animate-arena-float pointer-events-none absolute right-4 top-2 z-20 font-tech-mono text-base font-extrabold tabular-nums ${
+              fl.tone === 'heal'
+                ? 'text-emerald-300'
+                : fl.tone === 'counter'
+                ? 'text-amber-300'
+                : 'text-rose-300'
+            }`}
+          >
+            {fl.text}
+          </span>
+        ))}
+
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            {isRed ? (
+              <Swords className="h-4 w-4 text-rose-400" />
+            ) : (
+              <Shield className="h-4 w-4 text-sky-400" />
+            )}
+            <span
+              className={`font-guild text-sm font-bold ${
+                isRed ? 'text-rose-200' : 'text-sky-200'
+              }`}
+            >
+              {teamLabel(teamKey)}
+              {teamKey === myTeamKey ? ' (Your Team)' : ''}
+            </span>
+          </div>
+          <span className="font-tech-mono text-xs font-bold tabular-nums text-white">
+            HP: {teamState.hp}/{teamState.maxHp}
+            {teamState.barrierHp > 0 ? ` (+${teamState.barrierHp} Shield)` : ''}
+          </span>
+        </div>
+
+        {/* HP Bar */}
+        <div className="mt-2 h-3 w-full overflow-hidden rounded-md bg-slate-800">
+          <div
+            className={`h-full transition-all duration-300 ${
+              isRed ? 'bg-rose-500' : 'bg-sky-500'
+            }`}
+            style={{ width: `${hpPct}%` }}
+          />
+        </div>
+
+        {/* Active Status Indicators (explicit text labels, never color-only) */}
+        <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-slate-300">
+          {teamState.lockedOutRound === arenaState.roundIndex && (
+            <span className="font-semibold text-rose-300">Locked Out This Round</span>
+          )}
+          {teamState.counterMultiplier > 1.01 && (
+            <span className="font-semibold text-amber-300">
+              Counter-Attack Ready ({teamState.counterMultiplier}x)
+            </span>
+          )}
+          {teamState.deflectPct > 0 && (
+            <span className="text-emerald-300">Deflect {teamState.deflectPct}%</span>
+          )}
+          {teamState.bouncePct > 0 && (
+            <span className="text-violet-300">Mirror Bounce {teamState.bouncePct}%</span>
+          )}
+          {teamState.glitchedUntil > now && (
+            <span className="text-fuchsia-300">Question Glitched</span>
+          )}
+          {teamState.clockHasteUntil > now && (
+            <span className="text-amber-300">
+              Clock Hasted ({teamState.clockHasteFactor.toFixed(1)}x)
+            </span>
+          )}
+          {teamState.silencedUntil > now && (
+            <span className="text-rose-300">Silenced</span>
+          )}
+        </div>
+
+        {/* Clickable Appraisal Roster */}
+        <div className="mt-2.5 flex flex-wrap gap-1.5">
+          {members.map((m) => (
+            <button
+              key={m.uid}
+              type="button"
+              onClick={() => setInspected(m.appraisal)}
+              className="flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950/75 px-2.5 py-1 text-[11px] text-slate-200 hover:border-amber-500/50 cursor-pointer"
+            >
+              <span className="font-guild font-bold text-amber-300">
+                {m.appraisal.rankTier}
+              </span>
+              <span className="max-w-[110px] truncate">{m.name}</span>
+              <Eye className="h-3 w-3 text-slate-400" />
+            </button>
+          ))}
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <div className="mx-auto max-w-6xl space-y-4">
+      {/* Top Arena Bar */}
+      <div className="relative overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/95 px-5 py-3">
+        <img
+          src={ARENA_BACKDROP}
+          alt="Guild Arena Colosseum"
+          referrerPolicy="no-referrer"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-20"
+          onError={(e) => {
+            (e.currentTarget as HTMLImageElement).style.display = 'none';
+          }}
+        />
+        <div className="relative flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3 text-xs text-slate-300">
+            <span className="font-guild text-sm font-bold text-white">
+              Guild Arena · Round {arenaState.roundIndex + 1}/{totalQuestions}
+            </span>
+            <span>·</span>
+            <span className="font-tech-mono tabular-nums text-amber-300">
+              {diffInfo.tier} ({diffInfo.baseDamage} Base DMG)
+            </span>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <span
+              className={`font-tech-mono text-sm font-bold tabular-nums ${
+                isClockHasted
+                  ? 'text-rose-300'
+                  : roundRemainingSec <= 8
+                  ? 'text-amber-300'
+                  : 'text-slate-100'
+              }`}
+            >
+              {roundRemainingSec}s {isClockHasted ? '(HASTED)' : ''}
+            </span>
+
+            <button
+              type="button"
+              onClick={() => setSoundEnabled((s) => !s)}
+              className="rounded-lg border border-slate-700 bg-slate-950/80 p-1.5 text-slate-300 hover:text-white cursor-pointer"
+              title={soundEnabled ? 'Mute battle sound effects' : 'Enable sound effects'}
+            >
+              {soundEnabled ? (
+                <Volume2 className="h-4 w-4" />
+              ) : (
+                <VolumeX className="h-4 w-4" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={onExit}
+              className="flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-950/80 px-2.5 py-1.5 text-xs font-semibold text-slate-300 hover:text-white cursor-pointer"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              Leave
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Dual Team Health HUD */}
+      <div className="grid gap-4 md:grid-cols-2">
+        {renderTeamHud('red', arenaState.red)}
+        {renderTeamHud('blue', arenaState.blue)}
+      </div>
+
+      {/* Center Stage: Shared Question + Combat Chronicle */}
+      <div className="grid gap-4 lg:grid-cols-3">
+        {/* Shared Question Card (2 cols) */}
+        <div className="relative rounded-2xl border border-slate-800 bg-slate-900/90 p-5 lg:col-span-2">
+          {/* Glitch Veil Overlay */}
+          {isGlitched && !roundResolved && (
+            <div className="mb-4 rounded-xl border border-fuchsia-500/60 bg-fuchsia-950/40 px-4 py-3 text-xs text-fuchsia-200">
+              <p className="font-bold">
+                Prompt Glitched by Enemy Sabotage — Clearing in {glitchSeconds}s
+              </p>
+              <p className="mt-0.5 text-fuchsia-300/80">
+                Cleanse skills immediately dispel prompt corruption.
+              </p>
+            </div>
+          )}
+
+          {/* Round Claim Banner */}
+          {arenaState.roundSummaryText && (
+            <div className="mb-4 rounded-xl border border-amber-500/50 bg-amber-500/15 px-4 py-2.5 text-xs font-semibold text-amber-200">
+              {arenaState.roundSummaryText}
+            </div>
+          )}
+
+          {/* Counter-Attack / Lockout Notices */}
+          {!roundResolved && isTeamLockedOut && (
+            <div className="mb-4 rounded-xl border border-rose-500/50 bg-rose-500/15 px-4 py-2.5 text-xs font-semibold text-rose-200">
+              Your team missed this question and is locked out! Enemy Counter-Attack is armed.
+            </div>
+          )}
+          {!roundResolved && !isTeamLockedOut && myTeam.counterMultiplier > 1.01 && (
+            <div className="mb-4 rounded-xl border border-amber-500/60 bg-amber-500/15 px-4 py-2.5 text-xs font-bold text-amber-200">
+              Enemy Missed — Answer correctly now for a {myTeam.counterMultiplier}x Counter-Attack!
+            </div>
+          )}
+
+          {/* Active Hint / Oracle Banner */}
+          {activeHintText && !roundResolved && (
+            <div className="mb-4 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-2.5 text-xs text-emerald-200">
+              <span className="font-semibold">Scholar Hint: </span>
+              {activeHintText}
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
+            <span>
+              {currentQuestion.subject} · {currentQuestion.category}
+            </span>
+            <span className="font-tech-mono tabular-nums">
+              Item #{arenaState.roundIndex + 1}
+            </span>
+          </div>
+
+          <div className="mt-3 text-[15px] leading-relaxed text-slate-100">
+            {isGlitched ? (
+              <p className="font-tech-mono text-sm tracking-wider text-fuchsia-300/90 select-none">
+                {scrambleText(currentQuestion.text, Math.floor(now / 250))}
+              </p>
+            ) : (
+              <MathView text={currentQuestion.text} />
+            )}
+          </div>
+
+          {!isGlitched && currentQuestion.figureSvg && (
+            <div className="mt-4">
+              <EngineeringFigure
+                figureSvg={currentQuestion.figureSvg}
+                figureCaption={currentQuestion.figureCaption}
+              />
+            </div>
+          )}
+
+          {/* Combat Answer Options */}
+          <div className="mt-5 grid gap-2.5 sm:grid-cols-2">
+            {currentQuestion.options.map((opt) => {
+              const eliminated = eliminatedSet.has(opt.label);
+              const isOracle = oracleLabel === opt.label;
+              const disabled =
+                isTeamLockedOut || roundResolved || submitting || eliminated || isGlitched;
+              return (
+                <button
+                  key={opt.label}
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => void handleAnswer(opt.label)}
+                  className={`flex items-start gap-3 rounded-xl border p-3.5 text-left transition-colors cursor-pointer ${
+                    isOracle
+                      ? 'border-yellow-400 bg-yellow-500/15 text-yellow-100'
+                      : eliminated
+                      ? 'border-slate-800/60 bg-slate-950/30 text-slate-600 line-through opacity-50'
+                      : 'border-slate-800 bg-slate-950/70 text-slate-200 hover:border-amber-500/60 hover:bg-slate-950'
+                  } disabled:cursor-not-allowed`}
+                >
+                  <span
+                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border font-tech-mono text-xs font-bold ${
+                      isOracle
+                        ? 'border-yellow-400 bg-yellow-400 text-slate-950'
+                        : 'border-slate-700 bg-slate-900 text-amber-300'
+                    }`}
+                  >
+                    {opt.label}
+                  </span>
+                  <div className="min-w-0 flex-1 text-sm leading-snug">
+                    {isGlitched ? (
+                      <span className="font-tech-mono text-xs text-fuchsia-300/80">
+                        {scrambleText(opt.text, Math.floor(now / 250))}
+                      </span>
+                    ) : (
+                      <MathView text={opt.text} />
+                    )}
+                    {isOracle && (
+                      <p className="mt-1 text-[11px] font-semibold text-yellow-300">
+                        Oracle True Sight Answer
+                      </p>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Turn-by-Turn Battle Chronicle (1 col) */}
+        <div className="flex flex-col rounded-2xl border border-slate-800 bg-slate-900/90 p-4">
+          <h3 className="flex items-center gap-1.5 border-b border-slate-800 pb-2.5 font-guild text-sm font-bold text-white">
+            <Flame className="h-4 w-4 text-amber-400" />
+            Battle Chronicle
+          </h3>
+          <div className="mt-2.5 flex-1 space-y-2 overflow-y-auto max-h-[340px] pr-1">
+            {arenaState.logs.length === 0 ? (
+              <p className="py-8 text-center text-xs text-slate-500">
+                First correct answer deals automatic strike damage.
+              </p>
+            ) : (
+              arenaState.logs.map((entry) => (
+                <div
+                  key={entry.id}
+                  className="rounded-lg border border-slate-800/80 bg-slate-950/60 px-3 py-2 text-xs"
+                >
+                  <p className="font-tech-mono text-[10px] text-slate-500">
+                    Round {entry.round} ·{' '}
+                    <span
+                      className={
+                        entry.team === 'red'
+                          ? 'text-rose-400'
+                          : entry.team === 'blue'
+                          ? 'text-sky-400'
+                          : 'text-amber-300'
+                      }
+                    >
+                      {entry.team === 'neutral' ? 'Arbiter' : teamLabel(entry.team)}
+                    </span>
+                  </p>
+                  <p className="mt-0.5 leading-snug text-slate-200">{entry.text}</p>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Bottom 4-Skill Active Battle Bar (Mana + Cooldowns + Off-Role 50% indicator) */}
+      {me && (
+        <div className="rounded-2xl border border-slate-800 bg-slate-900/95 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <span className="flex items-center gap-1.5 text-xs font-semibold text-sky-300">
+                <Zap className="h-4 w-4" />
+                Mana Pool:
+              </span>
+              <div className="h-2.5 w-40 overflow-hidden rounded-md bg-slate-800">
+                <div
+                  className="h-full bg-sky-500 transition-all"
+                  style={{
+                    width: `${Math.min(100, Math.round((me.mp / Math.max(1, me.maxMp)) * 100))}%`,
+                  }}
+                />
+              </div>
+              <span className="font-tech-mono text-xs font-bold tabular-nums text-sky-200">
+                {me.mp}/{me.maxMp} MP
+              </span>
+            </div>
+
+            {castNotice && (
+              <span className="text-xs font-medium text-rose-300">{castNotice}</span>
+            )}
+          </div>
+
+          <div className="mt-3 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+            {me.appraisal.equippedSkills.map((slot) => {
+              const def = getSkillById(slot.id);
+              if (!def) return null;
+              const eff = getEffectiveSkillMagnitude(
+                def,
+                me.appraisal.roleId,
+                slot.level
+              );
+              const readyAt = me.cooldowns[slot.id] ?? 0;
+              const onCd = Math.max(0, readyAt - arenaState.roundIndex);
+              const manaCost =
+                me.appraisal.roleId === 'support' &&
+                (def.effectType === 'HINT_ALLIES' || def.effectType === 'TEAM_HEAL')
+                  ? Math.max(4, Math.round(def.manaCost * 0.85))
+                  : def.manaCost;
+              const canCast =
+                !roundResolved &&
+                onCd === 0 &&
+                me.mp >= manaCost &&
+                (!isSilenced || def.effectType === 'CLEANSE_TEAM');
+              const c = RARITY_COLORS[def.rarity];
+
+              return (
+                <button
+                  key={slot.id}
+                  type="button"
+                  disabled={!canCast}
+                  onClick={() => void handleCastSkill(slot.id)}
+                  className={`flex flex-col justify-between rounded-xl border p-3 text-left transition-colors cursor-pointer ${
+                    canCast
+                      ? `${c.border} ${c.bg} hover:border-amber-400`
+                      : 'border-slate-800 bg-slate-950/50 opacity-50'
+                  } disabled:cursor-not-allowed`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="truncate text-xs font-bold text-white">
+                      {def.name}
+                    </span>
+                    <span className="font-tech-mono text-[11px] tabular-nums text-sky-300 shrink-0">
+                      {manaCost} MP
+                    </span>
+                  </div>
+                  <p className="mt-1 line-clamp-2 text-[11px] text-slate-300">
+                    {def.description}
+                  </p>
+                  <div className="mt-2 flex items-center justify-between text-[10.5px] font-tech-mono tabular-nums">
+                    <span className={c.text}>
+                      {def.rarity}
+                      {eff.isOffRole && (
+                        <span className="ml-1 inline-flex items-center gap-0.5 text-rose-300">
+                          <ShieldAlert className="h-2.5 w-2.5" />
+                          50% Off-Role
+                        </span>
+                      )}
+                    </span>
+                    <span className={onCd > 0 ? 'text-amber-300' : 'text-emerald-300'}>
+                      {onCd > 0 ? `CD ${onCd}r` : 'Ready'}
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      <AppraisalModal snapshot={inspected} onClose={() => setInspected(null)} />
+    </div>
+  );
+};

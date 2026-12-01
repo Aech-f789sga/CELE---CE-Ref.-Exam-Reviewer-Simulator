@@ -94,6 +94,48 @@
         "createdAt": { "type": "string", "description": "Creation timestamp." }
       },
       "required": ["id", "userId", "featureId", "featureName", "durationSeconds", "createdAt"]
+    },
+    "RpgProfile": {
+      "title": "RpgProfile",
+      "description": "Guild Arena RPG character profile, rank, species, role, skill points, and skill tree unlocks.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Player UID." },
+        "displayName": { "type": "string", "description": "Player name." },
+        "speciesId": { "type": "string", "description": "Chosen fantasy species ID." },
+        "roleId": { "type": "string", "description": "Chosen primary fantasy role ID." },
+        "skillPoints": { "type": "number", "description": "Available Skill Points earned (+1 per win)." },
+        "wins": { "type": "number", "description": "Total Guild Arena wins." },
+        "losses": { "type": "number", "description": "Total Guild Arena losses." },
+        "matchesPlayed": { "type": "number", "description": "Total matches played." },
+        "winStreak": { "type": "number", "description": "Current win streak." },
+        "totalCorrectAnswers": { "type": "number", "description": "Lifetime correct combat strikes." },
+        "totalSolveMs": { "type": "number", "description": "Cumulative solve latency in ms." },
+        "avgSolveMs": { "type": "number", "description": "Average solve speed in ms." },
+        "rankTier": { "type": "string", "enum": ["F", "E", "D", "C", "B", "A", "S", "SS", "SSS"], "description": "Guild Rank tier." },
+        "unlockedSkills": { "type": "object", "description": "Map of unlocked skill IDs to rank levels." },
+        "equippedSkillIds": { "type": "array", "description": "Up to 4 active skill IDs equipped for battle." },
+        "updatedAt": { "type": "string", "description": "ISO timestamp of last profile update." }
+      },
+      "required": ["uid", "displayName", "speciesId", "roleId", "skillPoints", "wins", "losses", "rankTier", "unlockedSkills", "equippedSkillIds", "updatedAt"]
+    },
+    "ArenaBattleState": {
+      "title": "ArenaBattleState",
+      "description": "Real-time shared combat state for a 2-team Guild Arena room.",
+      "type": "object",
+      "properties": {
+        "status": { "type": "string", "enum": ["lobby", "appraisal", "live", "finished"], "description": "Battle lifecycle state." },
+        "teamSizeCap": { "type": "number", "description": "Players per team cap." },
+        "allowBots": { "type": "boolean", "description": "Whether AI guild bots are enabled." },
+        "roundIndex": { "type": "number", "description": "Current zero-based question round." },
+        "winnerTeam": { "type": "string", "description": "Winning team key or null." },
+        "red": { "type": "object", "description": "Crimson Vanguard team combat state." },
+        "blue": { "type": "object", "description": "Azure Citadel team combat state." },
+        "players": { "type": "object", "description": "Map of active players and bots with Appraisal snapshots." },
+        "logs": { "type": "array", "description": "Recent combat log events." },
+        "updatedAt": { "type": "number", "description": "Epoch ms of last update." }
+      },
+      "required": ["status", "teamSizeCap", "allowBots", "roundIndex", "red", "blue", "players", "logs", "updatedAt"]
     }
   },
   "firestore": {
@@ -120,6 +162,14 @@
     "/featureInteractions/{interactionId}": {
       "schema": { "$ref": "entities/FeatureInteraction" },
       "description": "Feature interaction history and durations. Users log interactions, admin can read all for analytics."
+    },
+    "/rpgProfiles/{userId}": {
+      "schema": { "$ref": "entities/RpgProfile" },
+      "description": "Guild Arena RPG character progression, rank, species, role, and skill tree unlocks."
+    },
+    "/liveRooms/{roomCode}/arenaState/{stateId}": {
+      "schema": { "$ref": "entities/ArenaBattleState" },
+      "description": "Real-time Guild Arena 2-team battle state synchronized across room participants."
     }
   }
 }

@@ -23,6 +23,7 @@ import {
   Plus,
   RefreshCw,
   Sparkles,
+  Swords,
   Users,
   Zap,
 } from 'lucide-react';
@@ -33,6 +34,9 @@ import {
   listPublicRooms,
   RoomError,
 } from '../services/liveRooms';
+import { initArenaState, joinOrSyncArenaPlayer } from '../services/arenaRooms';
+import { getRoleById, getSpeciesById } from '../data/arenaCatalog';
+import type { AdventurerProfile } from '../data/arenaTypes';
 import {
   isValidRoomCode,
   roomTitle,
@@ -49,6 +53,8 @@ import type { ExamMonth, ReferenceSource, SubjectArea } from '../types/exam';
 interface Props {
   onJoined: (code: string, room: LiveRoom) => void;
   onExit: () => void;
+  adventurerProfile?: AdventurerProfile | null;
+  onOpenSanctum?: () => void;
 }
 
 const SUBJECTS: SubjectArea[] = ['MSTC', 'HPGE', 'PSAD'];
@@ -76,11 +82,11 @@ function defaultConfig(): RoomConfig {
   };
 }
 
-export function LiveHub({ onJoined, onExit }: Props) {
+export function LiveHub({ onJoined, onExit, adventurerProfile, onOpenSanctum }: Props) {
   const { user, profile, loading: authLoading } = useAuth();
   const [tab, setTab] = useState<'create' | 'join'>('create');
 
-  const [mode, setMode] = useState<RoomMode>('coop');
+  const [mode, setMode] = useState<RoomMode>('arena');
   const [visibility, setVisibility] = useState<RoomVisibility>('private');
   const [config, setConfig] = useState<RoomConfig>(defaultConfig);
 
@@ -150,6 +156,9 @@ export function LiveHub({ onJoined, onExit }: Props) {
         host: { uid, name, photoURL: profile?.photoURL },
       });
       const room = await joinRoom(created, { uid, name, photoURL: profile?.photoURL });
+      if (mode === 'arena' && adventurerProfile) {
+        await initArenaState(created, adventurerProfile);
+      }
       onJoined(created, room);
     } catch (e) {
       setError(e instanceof RoomError ? e.message : 'Could not create the room.');
@@ -169,6 +178,9 @@ export function LiveHub({ onJoined, onExit }: Props) {
     setError(null);
     try {
       const room = await joinRoom(normalised, { uid, name, photoURL: profile?.photoURL });
+      if (room.mode === 'arena' && adventurerProfile) {
+        await joinOrSyncArenaPlayer(normalised, adventurerProfile, room.hostId === uid);
+      }
       onJoined(normalised, room);
     } catch (e) {
       setError(e instanceof RoomError ? e.message : 'Could not join that room.');
@@ -235,6 +247,37 @@ export function LiveHub({ onJoined, onExit }: Props) {
         </div>
       </div>
 
+      {adventurerProfile && onOpenSanctum && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-500/35 bg-slate-900/85 px-5 py-3.5">
+          <div className="flex items-center gap-3">
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-amber-500/50 bg-slate-950 font-guild text-base font-extrabold text-amber-300">
+              {adventurerProfile.rankTier}
+            </span>
+            <div>
+              <p className="text-sm font-bold text-white">
+                {adventurerProfile.displayName} ·{' '}
+                {getSpeciesById(adventurerProfile.speciesId).name}{' '}
+                {getRoleById(adventurerProfile.roleId).name}
+              </p>
+              <p className="font-tech-mono text-[11px] tabular-nums text-slate-400">
+                {adventurerProfile.wins}W-{adventurerProfile.losses}L · Skill Points:{' '}
+                <span className="text-emerald-300">{adventurerProfile.skillPoints} SP</span> ·{' '}
+                {Object.keys(adventurerProfile.unlockedSkills).length} Skills Unlocked
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={onOpenSanctum}
+            className="flex items-center gap-1.5 rounded-xl bg-amber-500 px-4 py-2 text-xs font-bold text-slate-950 hover:bg-amber-400 cursor-pointer"
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            Guild Sanctum & Skill Tree
+          </button>
+        </div>
+      )}
+
       {error && (
         <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3.5 py-2.5 text-[12px] text-rose-200">
           {error}
@@ -246,7 +289,14 @@ export function LiveHub({ onJoined, onExit }: Props) {
           {/* Mode */}
           <section>
             <h3 className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">Mode</h3>
-            <div className="mt-2 grid gap-2 sm:grid-cols-2">
+            <div className="mt-2 grid gap-2 sm:grid-cols-3">
+              <ModeCard
+                active={mode === 'arena'}
+                onClick={() => setMode('arena')}
+                icon={<Swords className="h-4 w-4" />}
+                title="Guild Arena (2-Team RPG)"
+                blurb="1v1+ fantasy teams, shared Q&A strikes, counter-attacks, Isekai Appraisal, roles, species & 648 skills."
+              />
               <ModeCard
                 active={mode === 'coop'}
                 onClick={() => setMode('coop')}
@@ -471,7 +521,7 @@ export function LiveHub({ onJoined, onExit }: Props) {
               {drawCount > 0 ? (
                 <>
                   <strong className="text-white">{drawCount}</strong> items ·{' '}
-                  {mode === 'coop' ? 'Co-op' : 'Versus'} ·{' '}
+                  {mode === 'coop' ? 'Co-op' : mode === 'arena' ? 'Guild Arena' : 'Versus'} ·{' '}
                   {visibility === 'private' ? 'code only' : 'public'}
                 </>
               ) : (

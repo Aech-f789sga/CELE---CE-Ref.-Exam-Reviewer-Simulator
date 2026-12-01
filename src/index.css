@@ -63,6 +63,35 @@ body {
   font-family: var(--app-font-family);
 }
 
+.font-guild {
+  font-family: "Cinzel", Georgia, serif;
+}
+
+@keyframes arena-float-up {
+  0% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.92);
+  }
+  20% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-28px) scale(1.04);
+  }
+}
+
+.animate-arena-float {
+  animation: arena-float-up 1.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-arena-float {
+    animation: none;
+  }
+}
+
 .bg-blueprint-grid {
   background-image:
     linear-gradient(to right, var(--app-grid-line) 1px, transparent 1px),

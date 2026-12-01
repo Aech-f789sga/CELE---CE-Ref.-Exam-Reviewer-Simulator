@@ -13,12 +13,15 @@ import type {
   LiveReaction,
   LiveRoom,
 } from '../data/liveRoom';
+import type { ArenaBattleState } from '../data/arenaTypes';
+import { subscribeArenaState } from '../services/arenaRooms';
 
 export function useLiveRoom(code: string | null | undefined, _uid?: string) {
   const [room, setRoom] = useState<LiveRoom | null>(null);
   const [players, setPlayers] = useState<LivePlayer[]>([]);
   const [answers, setAnswers] = useState<AnswerVotes>({});
   const [reactions, setReactions] = useState<LiveReaction[]>([]);
+  const [arenaState, setArenaState] = useState<ArenaBattleState | null>(null);
   const [loading, setLoading] = useState<boolean>(Boolean(code));
   const [gone, setGone] = useState<boolean>(false);
 
@@ -28,6 +31,7 @@ export function useLiveRoom(code: string | null | undefined, _uid?: string) {
       setPlayers([]);
       setAnswers({});
       setReactions([]);
+      setArenaState(null);
       setLoading(false);
       setGone(false);
       return;
@@ -95,13 +99,16 @@ export function useLiveRoom(code: string | null | undefined, _uid?: string) {
       () => undefined
     );
 
+    const unsubArena = subscribeArenaState(roomCode, setArenaState);
+
     return () => {
       unsubRoom();
       unsubPlayers();
       unsubAnswers();
       unsubReactions();
+      unsubArena();
     };
   }, [code]);
 
-  return { room, players, answers, reactions, loading, gone };
+  return { room, players, answers, reactions, arenaState, loading, gone };
 }

@@ -104,17 +104,17 @@ export function makeRoomCode(rng: () => number = Math.random): string {
    THE ROOM
    ========================================================================== */
 
-export type RoomMode = 'versus' | 'coop';
+export type RoomMode = 'versus' | 'coop' | 'arena';
 export type RoomVisibility = 'public' | 'private';
 
 /**
  * Where a room is in its life.
  *
- * `lobby` is the only phase in which players may come and go freely; `live` is
- * the paper; `finished` is the results screen, kept open long enough for the
- * reactions to play out.
+ * `lobby` is the only phase in which players may come and go freely; `appraisal`
+ * is the pre-match Isekai status reveal for Guild Arena; `live` is the paper/duel;
+ * `finished` is the results screen.
  */
-export type RoomPhase = 'lobby' | 'live' | 'finished';
+export type RoomPhase = 'lobby' | 'appraisal' | 'live' | 'finished';
 
 /** What the host chose to sit: a topic drill, or a board sitting. */
 export interface RoomConfig {
@@ -353,7 +353,8 @@ export function secondsRemaining(room: Pick<LiveRoom, 'endsAt'>, now = Date.now(
 /** What the room is called in a list: a drill names topics, a paper names a sitting. */
 export function roomTitle(room: Pick<LiveRoom, 'config' | 'mode'>): string {
   const c = room.config;
-  const mode = room.mode === 'coop' ? 'Co-op' : 'Versus';
+  const mode =
+    room.mode === 'coop' ? 'Co-op' : room.mode === 'arena' ? 'Guild Arena' : 'Versus';
   if (c.kind === 'drill') {
     if (c.surprise) return `${mode} · Surprise drill`;
     return `${mode} · ${c.topicIds.length} topic${c.topicIds.length === 1 ? '' : 's'}`;
