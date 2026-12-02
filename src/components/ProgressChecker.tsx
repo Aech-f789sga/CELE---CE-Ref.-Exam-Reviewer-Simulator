@@ -70,8 +70,10 @@ import {
   computeDailyTrend,
 } from '../data/progressDashboard';
 import {
+  BoardExamBanner,
   DailyTrendChartCard,
   DualToneBar,
+  RingAnalyticsRow,
   type ProgressPalette,
 } from './progress/ProgressCharts';
 
@@ -889,6 +891,24 @@ export function ProgressChecker() {
       ? Math.ceil(overall.remaining / examDays)
       : null;
 
+  const totalPlannedTopics = curriculum.topics.filter((t) => Boolean(store.topicDeadlines[t.id])).length;
+
+  let onTrackCount = 0;
+  let behindCount = 0;
+  let noDeadlineCount = 0;
+  for (const t of scopedTopics) {
+    const st = statsMap[t.id];
+    if (!st || !st.deadline) {
+      noDeadlineCount += 1;
+    } else if (st.isOverdue || (st.paceDelta !== null && st.paceDelta < 0)) {
+      behindCount += 1;
+    } else {
+      onTrackCount += 1;
+    }
+  }
+  const flaggedInScope =
+    scopeStats.difficulties.easy + scopeStats.difficulties.medium + scopeStats.difficulties.hard;
+
   const openDef = openSetId ? curriculum.sets.find((d) => d.id === openSetId) ?? null : null;
 
   const { dragging, startDrag } = useReorder((dragged, over) => {
@@ -959,11 +979,12 @@ export function ProgressChecker() {
     : palette.accent;
 
   const visibleAreas = area === 'all' ? areaSummaries : areaSummaries.filter((s) => s.area.id === area);
+  const notesAreaId: ReviewAreaId = area === 'all' ? 'MSTC' : area;
 
   return (
-    <div className="w-full max-w-[1600px] mx-auto pb-16 space-y-5">
-      {/* Minimal Header + Color-Coded Area Filter */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+    <div className="w-full max-w-[1600px] mx-auto pb-16 space-y-4">
+      {/* Header + Total probs per day badge + Color-Coded Area Filter */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div>
           <h1 className="font-arnie text-3xl font-bold" style={{ color: palette.text }}>
             Progress Checker
@@ -974,166 +995,185 @@ export function ProgressChecker() {
           </p>
         </div>
 
-        <div
-          className="inline-flex items-center gap-1 rounded-xl border p-1 self-start sm:self-auto"
-          style={{ borderColor: palette.border, backgroundColor: palette.card }}
-          role="group"
-          aria-label="Subject area filter"
-        >
-          {(['all', ...REVIEW_AREAS.map((a) => a.id)] as const).map((id) => {
-            const active = area === id;
-            const accent = id === 'all' ? null : AREA_ACCENTS[id];
-            return (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setArea(id)}
-                className="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap"
-                style={{
-                  backgroundColor: active
-                    ? accent
-                      ? accent.bg
-                      : palette.accent
-                    : 'transparent',
-                  color: active
-                    ? accent
-                      ? accent.ink
-                      : palette.accentText
-                    : palette.muted,
-                }}
-              >
-                {id === 'all' ? 'All areas' : id}
-              </button>
-            );
-          })}
+        <div className="flex flex-wrap items-center gap-3">
+          {/* Restored Total probs per day badge */}
+          <div
+            className="inline-flex items-center gap-2.5 rounded-full border px-3.5 py-1.5"
+            style={{
+              borderColor: `${palette.accent}66`,
+              backgroundColor: palette.subtle,
+            }}
+          >
+            <CalendarDays className="w-4 h-4 shrink-0" style={{ color: palette.accent }} aria-hidden />
+            <span className="text-xs sm:text-sm font-bold" style={{ color: palette.muted }}>
+              Total probs per day
+            </span>
+            <span
+              className="font-tech-mono tabular-nums text-xl font-bold leading-none"
+              style={{ color: palette.accent }}
+            >
+              {overall.dueToday}
+            </span>
+            <span className="text-xs sm:text-sm" style={{ color: palette.muted }}>
+              {totalPlannedTopics} topic{totalPlannedTopics === 1 ? '' : 's'}
+            </span>
+          </div>
+
+          <div
+            className="inline-flex items-center gap-1 rounded-xl border p-1"
+            style={{ borderColor: palette.border, backgroundColor: palette.card }}
+            role="group"
+            aria-label="Subject area filter"
+          >
+            {(['all', ...REVIEW_AREAS.map((a) => a.id)] as const).map((id) => {
+              const active = area === id;
+              const accent = id === 'all' ? null : AREA_ACCENTS[id];
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setArea(id)}
+                  className="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap"
+                  style={{
+                    backgroundColor: active
+                      ? accent
+                        ? accent.bg
+                        : palette.accent
+                      : 'transparent',
+                    color: active
+                      ? accent
+                        ? accent.ink
+                        : palette.accentText
+                      : palette.muted,
+                  }}
+                >
+                  {id === 'all' ? 'All areas' : id}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 
-      {/* Minimal Summary + Daily Trend Analytics */}
-      <div className="grid grid-cols-1 lg:grid-cols-[320px_1fr] gap-4">
+      {/* Restored Board Exam Banner */}
+      <BoardExamBanner
+        examDate={store.examDate}
+        examDays={examDays}
+        remainingItems={overall.remaining}
+        clearingPace={examClearingPace}
+        palette={palette}
+        onChange={(date) => setStore(setExamDate(store, date))}
+      />
+
+      {/* Restored 4-Card KPI Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div
           data-themed-card="true"
-          className="rounded-2xl border p-4 flex flex-col justify-between gap-4"
+          className="rounded-2xl border p-4"
           style={{ backgroundColor: palette.card, borderColor: palette.border }}
         >
-          <div className="space-y-3">
-            <div className="flex items-baseline justify-between gap-2">
-              <span className="text-xs font-bold uppercase tracking-wider" style={{ color: palette.muted }}>
-                {area === 'all' ? 'Overall Progress' : `${area} Progress`}
-              </span>
-              <span className="font-tech-mono tabular-nums text-xl font-bold" style={{ color: palette.text }}>
-                {scopeStats.percent}%
-              </span>
-            </div>
-
-            <DualToneBar
-              percent={scopeStats.percent}
-              color={scopeBarColor}
-              trackColor={
-                scopeAccent
-                  ? palette.isDark
-                    ? scopeAccent.softBgDark
-                    : scopeAccent.softBg
-                  : palette.subtle
-              }
-              height={9}
-            />
-
-            <div className="grid grid-cols-3 gap-2 pt-1 text-xs">
-              <div>
-                <p style={{ color: palette.muted }}>Solved</p>
-                <p className="font-tech-mono tabular-nums text-sm font-bold" style={{ color: palette.text }}>
-                  {scopeStats.answered}/{scopeStats.totalItems}
-                </p>
-              </div>
-              <div>
-                <p style={{ color: palette.muted }}>Supposed</p>
-                <p
-                  className="font-tech-mono tabular-nums text-sm font-bold"
-                  style={{ color: scopeStats.topicsOverdue > 0 ? '#f43f5e' : palette.text }}
-                >
-                  {scopeStats.dueToday}/day
-                </p>
-              </div>
-              <div>
-                <p style={{ color: palette.muted }}>Flags</p>
-                <p className="font-tech-mono tabular-nums text-sm font-bold" style={{ color: palette.text }}>
-                  {scopeStats.difficulties.easy}E·{scopeStats.difficulties.medium}M·{scopeStats.difficulties.hard}H
-                </p>
-              </div>
-            </div>
-
-            {area === 'all' && (
-              <div className="space-y-1.5 pt-2 border-t" style={{ borderColor: palette.border }}>
-                {areaSummaries.map(({ area: a, stats }) => {
-                  const accent = AREA_ACCENTS[a.id];
-                  const bar = palette.isDark ? accent.barDark : accent.barLight;
-                  return (
-                    <button
-                      key={a.id}
-                      type="button"
-                      onClick={() => setArea(a.id)}
-                      className="w-full flex items-center gap-2.5 text-xs py-1 rounded-lg hover:opacity-85 cursor-pointer"
-                    >
-                      <span
-                        className="w-12 text-center font-bold py-0.5 rounded shrink-0"
-                        style={{ backgroundColor: accent.bg, color: accent.ink }}
-                      >
-                        {a.short}
-                      </span>
-                      <div className="flex-1 min-w-0">
-                        <DualToneBar
-                          percent={stats.percent}
-                          color={bar}
-                          trackColor={palette.isDark ? accent.softBgDark : accent.softBg}
-                          height={6}
-                        />
-                      </div>
-                      <span
-                        className="font-tech-mono tabular-nums w-14 text-right shrink-0"
-                        style={{ color: palette.muted }}
-                      >
-                        {stats.answered}/{stats.totalItems}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
-          <div className="pt-3 border-t space-y-2" style={{ borderColor: palette.border }}>
-            <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="inline-flex items-center gap-1.5 font-semibold" style={{ color: palette.muted }}>
-                <CalendarDays className="w-4 h-4" aria-hidden />
-                <span>Board Exam</span>
-              </span>
-              <span className="font-tech-mono tabular-nums font-bold" style={{ color: palette.text }}>
-                {examDays === null
-                  ? 'Not set'
-                  : examDays > 0
-                  ? `${examDays}d${examClearingPace !== null ? ` · ${examClearingPace}/day` : ''}`
-                  : examDays === 0
-                  ? 'Today'
-                  : `${Math.abs(examDays)}d ago`}
-              </span>
-            </div>
-            <input
-              type="date"
-              value={store.examDate ?? ''}
-              onChange={(e) => setStore(setExamDate(store, e.target.value || null))}
-              className="w-full px-2.5 py-1.5 rounded-lg border font-mono text-xs"
-              style={{
-                borderColor: palette.border,
-                backgroundColor: palette.subtle,
-                color: palette.text,
-              }}
-              aria-label="Board exam date"
-            />
-          </div>
+          <p className="text-[0.68rem] font-bold uppercase tracking-wider" style={{ color: palette.muted }}>
+            Answered
+          </p>
+          <p className="font-tech-mono tabular-nums text-2xl font-bold mt-1" style={{ color: palette.text }}>
+            {scopeStats.answered}
+          </p>
+          <p className="text-xs mt-0.5" style={{ color: palette.muted }}>
+            of {scopeStats.totalItems} items
+          </p>
         </div>
 
-        <DailyTrendChartCard trend={dailyTrend} area={area} palette={palette} />
+        <div
+          data-themed-card="true"
+          className="rounded-2xl border p-4"
+          style={{ backgroundColor: palette.card, borderColor: palette.border }}
+        >
+          <p className="text-[0.68rem] font-bold uppercase tracking-wider" style={{ color: palette.muted }}>
+            Remaining
+          </p>
+          <p className="font-tech-mono tabular-nums text-2xl font-bold mt-1" style={{ color: palette.text }}>
+            {scopeStats.remaining}
+          </p>
+          <p className="text-xs mt-0.5" style={{ color: palette.muted }}>
+            items left
+          </p>
+        </div>
+
+        <div
+          data-themed-card="true"
+          className="rounded-2xl border p-4"
+          style={{ backgroundColor: palette.card, borderColor: palette.border }}
+        >
+          <p className="text-[0.68rem] font-bold uppercase tracking-wider" style={{ color: palette.muted }}>
+            Due Today
+          </p>
+          <p className="font-tech-mono tabular-nums text-2xl font-bold mt-1" style={{ color: palette.text }}>
+            {scopeStats.dueToday}
+          </p>
+          <p className="text-xs mt-0.5" style={{ color: palette.muted }}>
+            to stay on plan
+          </p>
+        </div>
+
+        <div
+          data-themed-card="true"
+          className="rounded-2xl border p-4"
+          style={{ backgroundColor: palette.card, borderColor: palette.border }}
+        >
+          <p className="text-[0.68rem] font-bold uppercase tracking-wider" style={{ color: palette.muted }}>
+            Flagged
+          </p>
+          <p className="font-tech-mono tabular-nums text-2xl font-bold mt-1" style={{ color: palette.text }}>
+            {flaggedInScope}
+          </p>
+          <p className="text-xs font-tech-mono tabular-nums mt-0.5" style={{ color: palette.muted }}>
+            {scopeStats.difficulties.easy}E · {scopeStats.difficulties.medium}M · {scopeStats.difficulties.hard}H
+          </p>
+        </div>
+      </div>
+
+      {/* Restored 3-Ring Overview Row */}
+      <RingAnalyticsRow
+        areaLabel={area === 'all' ? 'Overall progress' : 'Area progress'}
+        answered={scopeStats.answered}
+        remaining={scopeStats.remaining}
+        percent={scopeStats.percent}
+        topicsComplete={scopeStats.topicsComplete}
+        topicsTotal={scopeStats.topicsTotal}
+        difficulties={scopeStats.difficulties}
+        onTrackCount={onTrackCount}
+        behindCount={behindCount}
+        noDeadlineCount={noDeadlineCount}
+        accentColor={scopeBarColor}
+        palette={palette}
+      />
+
+      {/* Daily Solved vs Supposed Trend Chart */}
+      <DailyTrendChartCard trend={dailyTrend} area={area} palette={palette} />
+
+      {/* Restored Notes Banner */}
+      <div
+        data-themed-card="true"
+        className="rounded-2xl border px-4 py-3 flex items-center justify-between gap-3"
+        style={{ backgroundColor: palette.card, borderColor: palette.border }}
+      >
+        <div className="min-w-0">
+          <p className="text-sm font-bold" style={{ color: palette.text }}>
+            {area === 'all' ? 'Notes' : `${area} Notes`}
+          </p>
+          <p className="text-xs truncate" style={{ color: palette.muted }}>
+            {notePreview(store.areaNotes?.[notesAreaId] ?? '') ||
+              'Weak topics, review-centre schedule, anything worth remembering about this area.'}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setNotesTarget({ kind: 'area', id: notesAreaId })}
+          className="px-3 py-1.5 rounded-lg border text-xs sm:text-sm font-bold cursor-pointer shrink-0"
+          style={{ borderColor: palette.border, color: palette.accent }}
+        >
+          Open notes
+        </button>
       </div>
 
       {/* Topics & Probsets Checklist */}
