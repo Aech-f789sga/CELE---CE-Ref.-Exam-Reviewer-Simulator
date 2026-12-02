@@ -11,13 +11,27 @@
     <meta name="twitter:card" content="summary_large_image" />
 
     <!-- PWA & Mobile Web App Meta Tags -->
-    <meta name="theme-color" content="#0f172a" />
+    <meta name="theme-color" content="#f8f5ee" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="CE Board" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <script>
+      // Paint the saved page colour before the app mounts. Without this the
+      // first frame uses the Vellum defaults and flashes for anyone who picked
+      // another theme.
+      try {
+        var bg = localStorage.getItem('ce_board_theme_bg');
+        var migrated = localStorage.getItem('ce_board_theme_migrated_vellum');
+        if (bg && migrated) {
+          document.documentElement.style.setProperty('--app-bg-page', bg);
+          document.documentElement.style.backgroundColor = bg;
+        }
+      } catch (e) {}
+    </script>
+
     <link rel="alternate icon" type="image/png" href="/pwa-192x192.png" />
 
     <!-- Third-Party CDNs & Typography -->

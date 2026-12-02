@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useTheme } from '../context/ThemeContext';
+import { DEFAULT_THEME_ID, useTheme } from '../context/ThemeContext';
 import {
   THEME_LIST,
   FONT_OPTIONS,
@@ -247,7 +247,7 @@ export const ThemeModal: React.FC<ThemeModalProps> = ({ isOpen, onClose }) => {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 {THEME_LIST.map((item) => {
                   const isSelected = themeId === item.id;
-                  const isOriginal = item.id === 'engineering_dark';
+                  const isOriginal = item.id === DEFAULT_THEME_ID;
                   return (
                     <button
                       key={item.id}
@@ -291,7 +291,7 @@ export const ThemeModal: React.FC<ThemeModalProps> = ({ isOpen, onClose }) => {
                                 color: item.accent,
                               }}
                             >
-                              ORIGINAL
+                              DEFAULT
                             </span>
                           )}
                           {item.id === 'submerged_era' && (

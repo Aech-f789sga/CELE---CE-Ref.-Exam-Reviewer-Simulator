@@ -2,6 +2,25 @@
   "note": "Release notes shown in the update prompt and the What's new panel. Newest first. Edit this file only — src/data/changelog.ts imports it and re-fetches it from the network so a stale tab can name the build it is about to receive.",
   "releases": [
     {
+      "version": "1.19.0",
+      "date": "2026-12-02",
+      "title": "Vellum Drafting Sheet is now the default",
+      "changes": [
+        {
+          "kind": "changed",
+          "text": "Vellum Drafting Sheet is the theme a new install starts on, and where Reset to defaults returns. Everyone is moved onto it once on their next visit, whatever they had saved — the look of the product changed, not anyone's preference."
+        },
+        {
+          "kind": "new",
+          "text": "The move happens once. Pick a different theme afterwards and it sticks, because a separate flag records that the reset ran."
+        },
+        {
+          "kind": "fixed",
+          "text": "The first frame used to paint the old dark defaults before the theme loaded. The page now starts on Vellum's own colours, and returning users get their saved background painted before the app mounts, so no theme flashes."
+        }
+      ]
+    },
+    {
       "version": "1.18.0",
       "date": "2026-12-02",
       "title": "Board exam countdown and notes",

@@ -33,8 +33,37 @@ const STORAGE_KEY_THEME = 'ce_board_theme_id';
 const STORAGE_KEY_FONT = 'ce_board_font_id';
 const STORAGE_KEY_FONT_SIZE = 'ce_board_font_size_id';
 const STORAGE_KEY_FONT_SCALE = 'ce_board_font_scale';
+
+/**
+ * One-off move onto Vellum Drafting Sheet.
+ *
+ * Everyone lands on the new default once, whatever they had saved. The product's
+ * look changed; nobody's choice was wrong. The flag is the whole point: a user
+ * who then picks another theme must keep it, so this can never run twice. It is
+ * deliberately a separate key from the theme id, because clearing the id is what
+ * performs the reset.
+ */
+const THEME_MIGRATION_KEY = 'ce_board_theme_migrated_vellum';
+
+function migrateToVellumOnce(): void {
+  try {
+    if (localStorage.getItem(THEME_MIGRATION_KEY)) return;
+    localStorage.removeItem(STORAGE_KEY_THEME);
+    // The remembered page colour belongs to the theme being cleared; leaving it
+    // would paint the old background for one frame on the next load.
+    localStorage.removeItem('ce_board_theme_bg');
+    localStorage.setItem(THEME_MIGRATION_KEY, '1');
+  } catch {
+    // Private mode or a blocked quota: the default still applies for this
+    // session, and the migration retries on the next load.
+  }
+}
+
 const STORAGE_KEY_FIGURE_CONTRAST = 'ce_board_fig_contrast';
 const STORAGE_KEY_TEXT_OUTLINE = 'ce_board_text_outline';
+
+// Runs once per load, before the provider reads the saved id.
+migrateToVellumOnce();
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
@@ -42,7 +71,7 @@ const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
  * The theme a fresh install starts on, and where "reset to defaults" returns.
  * Defined once so the two cannot drift apart.
  */
-export const DEFAULT_THEME_ID: AppThemeId = 'engineering_dark';
+export const DEFAULT_THEME_ID: AppThemeId = 'warm_paper';
 
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [themeId, setThemeIdState] = useState<AppThemeId>(() => {
@@ -176,6 +205,13 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     root.style.setProperty('--app-accent-text', themeConfig.accentText);
     root.style.setProperty('--app-accent-badge', themeConfig.accentBadge);
     root.style.setProperty('--app-grid-line', themeConfig.gridStyle);
+
+    // Remembered for the inline bootstrap in index.html: it repaints the page
+    // colour before React mounts, so a returning user on a non-default theme
+    // does not see a flash of the default one.
+    try {
+      localStorage.setItem('ce_board_theme_bg', themeConfig.bgPage);
+    } catch {}
 
     // Apply font family and font size to body
     body.style.fontFamily = fontObj.familyCss;
