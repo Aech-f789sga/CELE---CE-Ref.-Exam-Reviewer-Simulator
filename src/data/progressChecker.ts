@@ -209,6 +209,12 @@ export interface ProgressStore {
    * and everyone else to the blank seed, so a fresh install stores nothing.
    */
   curriculum?: Curriculum;
+  /**
+   * One-time migration marker. Stored item counts used to start at twenty;
+   * they are reset to zero once, so a count the reviewee enters afterwards
+   * stays entered. Missing on older ledgers, present on every new one.
+   */
+  itemCountsZeroed?: boolean;
 }
 
 const STORAGE_PREFIX = 'ce_progress_checker_v1';
@@ -218,6 +224,7 @@ export const emptyStore = (): ProgressStore => ({
   sets: {},
   topicDeadlines: {},
   topicStartedAt: {},
+  itemCountsZeroed: true,
 });
 
 const storageKey = (ownerId?: string | null) => `${STORAGE_PREFIX}_${ownerId || 'guest'}`;
@@ -266,9 +273,23 @@ export function loadProgress(ownerId?: string | null): ProgressStore {
     const parsed = JSON.parse(raw) as Partial<ProgressStore>;
     if (!parsed || parsed.version !== 1) return emptyStore();
     const curriculum = readCurriculum(parsed.curriculum);
+
+    const savedSets = parsed.sets && typeof parsed.sets === 'object' ? parsed.sets : {};
+    /*
+     * Ledgers saved before the default changed carry itemCount: 20 on every
+     * set they touched, so the card still reads 0/20. Zero those counts once;
+     * a marker on the ledger means the next count the reviewee enters sticks.
+     * Only the count is touched — ticks, flags, notes and deadlines survive.
+     */
+    const sets = parsed.itemCountsZeroed
+      ? savedSets
+      : Object.fromEntries(
+          Object.entries(savedSets).map(([id, set]) => [id, { ...set, itemCount: 0 }])
+        );
+
     return {
       version: 1,
-      sets: parsed.sets && typeof parsed.sets === 'object' ? parsed.sets : {},
+      sets,
       topicDeadlines:
         parsed.topicDeadlines && typeof parsed.topicDeadlines === 'object'
           ? parsed.topicDeadlines
@@ -283,6 +304,7 @@ export function loadProgress(ownerId?: string | null): ProgressStore {
       areaNotes:
         parsed.areaNotes && typeof parsed.areaNotes === 'object' ? parsed.areaNotes : {},
       setNotes: parsed.setNotes && typeof parsed.setNotes === 'object' ? parsed.setNotes : {},
+      itemCountsZeroed: true,
       ...(curriculum ? { curriculum } : {}),
     };
   } catch {
