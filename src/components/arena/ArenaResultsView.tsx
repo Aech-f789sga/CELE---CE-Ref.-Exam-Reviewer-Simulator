@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Award, Home, Sparkles, Swords, Trophy } from 'lucide-react';
+import { useTheme } from '../../context/ThemeContext';
 import { playArenaSfx, teamLabel } from '../../data/arenaCombat';
 import { computeGuildRank } from '../../data/arenaRankings';
 import type {
@@ -25,6 +26,7 @@ export const ArenaResultsView: React.FC<ArenaResultsViewProps> = ({
   onOpenSanctum,
   onExit,
 }) => {
+  const { themeConfig } = useTheme();
   const [rewardInfo, setRewardInfo] = useState<{
     spEarned: number;
     rankPromoted: boolean;
@@ -68,54 +70,65 @@ export const ArenaResultsView: React.FC<ArenaResultsViewProps> = ({
   return (
     <div className="mx-auto max-w-4xl space-y-5">
       {/* Victory / Defeat Banner */}
-      <div className="rounded-2xl border border-amber-500/40 bg-slate-900/95 p-6 text-center">
+      <div
+        className="themed-card rounded-2xl border p-6 text-center"
+        style={{ backgroundColor: themeConfig.bgCard, borderColor: `${themeConfig.accent}66` }}
+      >
         <Trophy
-          className={`mx-auto h-10 w-10 ${
-            didWin ? 'text-amber-400' : 'text-slate-400'
-          }`}
+          className="mx-auto h-10 w-10"
+          style={{ color: didWin ? themeConfig.accent : themeConfig.textMuted }}
         />
-        <p className="mt-2 text-xs font-semibold text-amber-300">
+        <p className="mt-2 text-xs font-semibold" style={{ color: themeConfig.accent }}>
           {teamLabel(winnerTeam)} Victorious
         </p>
-        <h2 className="mt-1 font-guild text-3xl font-extrabold text-white">
+        <h2 className="mt-1 font-guild text-3xl font-extrabold" style={{ color: themeConfig.textPrimary }}>
           {didWin ? 'Victory! Spoils Claimed' : 'Match Complete'}
         </h2>
-        <p className="mt-1 font-tech-mono text-xs tabular-nums text-slate-400">
+        <p className="mt-1 font-tech-mono text-xs tabular-nums" style={{ color: themeConfig.textSecondary }}>
           Final Team HP · Crimson Vanguard {arenaState.red.hp}/{arenaState.red.maxHp} ·
           Azure Citadel {arenaState.blue.hp}/{arenaState.blue.maxHp}
         </p>
 
         {/* Skill Point & Rank Award */}
         <div className="mt-5 grid gap-3 sm:grid-cols-2">
-          <div className="rounded-xl border border-emerald-500/35 bg-emerald-950/30 p-3.5 text-left">
-            <p className="flex items-center gap-1.5 text-xs font-semibold text-emerald-300">
+          <div className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 p-3.5 text-left">
+            <p className="flex items-center gap-1.5 text-xs font-semibold text-emerald-400">
               <Sparkles className="h-4 w-4" />
               Skill Tree Progression
             </p>
-            <p className="mt-1 font-tech-mono text-lg font-bold tabular-nums text-white">
+            <p className="mt-1 font-tech-mono text-lg font-bold tabular-nums" style={{ color: themeConfig.textPrimary }}>
               {rewardInfo?.spEarned ? '+1 Skill Point Earned' : '+0 Skill Points (Loss)'}
             </p>
-            <p className="mt-0.5 text-xs text-slate-400">
+            <p className="mt-0.5 text-xs" style={{ color: themeConfig.textSecondary }}>
               Available Balance:{' '}
-              <span className="font-tech-mono font-bold text-emerald-300">
+              <span className="font-tech-mono font-bold text-emerald-400">
                 {profile.skillPoints} SP
               </span>
             </p>
           </div>
 
-          <div className="rounded-xl border border-amber-500/35 bg-amber-950/25 p-3.5 text-left">
-            <p className="flex items-center gap-1.5 text-xs font-semibold text-amber-300">
+          <div
+            className="rounded-xl border p-3.5 text-left"
+            style={{
+              borderColor: `${themeConfig.accent}55`,
+              backgroundColor: themeConfig.accentBadge,
+            }}
+          >
+            <p className="flex items-center gap-1.5 text-xs font-semibold" style={{ color: themeConfig.accent }}>
               <Award className="h-4 w-4" />
               Guild Rank Standing
             </p>
-            <p className="mt-1 font-guild text-lg font-bold text-white">
+            <p className="mt-1 font-guild text-lg font-bold" style={{ color: themeConfig.textPrimary }}>
               Rank {rankProgress.rank} · {rankProgress.title}
               {rewardInfo?.rankPromoted ? ' (Promoted!)' : ''}
             </p>
-            <div className="mt-1.5 h-2 w-full overflow-hidden rounded bg-slate-800">
+            <div
+              className="mt-1.5 h-2 w-full overflow-hidden rounded"
+              style={{ backgroundColor: themeConfig.bgCardSubtle }}
+            >
               <div
-                className="h-full bg-amber-400 transition-all"
-                style={{ width: `${rankProgress.progressPct}%` }}
+                className="h-full transition-all"
+                style={{ width: `${rankProgress.progressPct}%`, backgroundColor: themeConfig.accent }}
               />
             </div>
           </div>
@@ -123,9 +136,12 @@ export const ArenaResultsView: React.FC<ArenaResultsViewProps> = ({
       </div>
 
       {/* Combatant Standings */}
-      <div className="rounded-2xl border border-slate-800 bg-slate-900/90 p-5">
-        <h3 className="flex items-center gap-2 font-guild text-base font-bold text-white">
-          <Swords className="h-4 w-4 text-amber-400" />
+      <div
+        className="themed-card rounded-2xl border p-5"
+        style={{ backgroundColor: themeConfig.bgCard, borderColor: themeConfig.border }}
+      >
+        <h3 className="flex items-center gap-2 font-guild text-base font-bold" style={{ color: themeConfig.textPrimary }}>
+          <Swords className="h-4 w-4" style={{ color: themeConfig.accent }} />
           Combatant Damage & Skill Summary
         </h3>
 
@@ -133,27 +149,32 @@ export const ArenaResultsView: React.FC<ArenaResultsViewProps> = ({
           {playersSorted.map((p) => (
             <div
               key={p.uid}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/60 px-4 py-3 text-xs"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs"
+              style={{ backgroundColor: themeConfig.bgCardSubtle, borderColor: themeConfig.border }}
             >
               <div className="flex items-center gap-3">
-                <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-amber-500/40 font-guild text-sm font-bold text-amber-300">
+                <span
+                  className="flex h-8 w-8 items-center justify-center rounded-lg border font-guild text-sm font-bold"
+                  style={{ borderColor: `${themeConfig.accent}66`, color: themeConfig.accent }}
+                >
                   {p.appraisal.rankTier}
                 </span>
                 <div>
                   <button
                     type="button"
                     onClick={() => setInspected(p.appraisal)}
-                    className="font-bold text-white hover:text-amber-300 cursor-pointer"
+                    className="font-bold hover:underline cursor-pointer"
+                    style={{ color: themeConfig.textPrimary }}
                   >
                     {p.name}
                   </button>
-                  <p className="text-[11px] text-slate-400">
+                  <p className="text-[11px]" style={{ color: themeConfig.textMuted }}>
                     {teamLabel(p.team)} · {p.appraisal.roleId}
                   </p>
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-4 font-tech-mono tabular-nums text-slate-300">
+              <div className="flex flex-wrap items-center gap-4 font-tech-mono tabular-nums" style={{ color: themeConfig.textSecondary }}>
                 <span>{p.damageDealt} DMG</span>
                 <span>{p.healingDone} HEAL</span>
                 <span>{p.correctCount} Hits</span>
@@ -169,7 +190,12 @@ export const ArenaResultsView: React.FC<ArenaResultsViewProps> = ({
         <button
           type="button"
           onClick={onExit}
-          className="flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-4 py-2.5 text-xs font-semibold text-slate-200 hover:text-white cursor-pointer"
+          className="flex items-center gap-1.5 rounded-xl border px-4 py-2.5 text-xs font-semibold transition-opacity hover:opacity-85 cursor-pointer"
+          style={{
+            borderColor: themeConfig.border,
+            backgroundColor: themeConfig.bgCard,
+            color: themeConfig.textPrimary,
+          }}
         >
           <Home className="h-4 w-4" />
           Back to Multiplayer Hub
@@ -178,7 +204,8 @@ export const ArenaResultsView: React.FC<ArenaResultsViewProps> = ({
         <button
           type="button"
           onClick={onOpenSanctum}
-          className="flex items-center gap-1.5 rounded-xl bg-amber-500 px-5 py-2.5 text-xs font-bold text-slate-950 hover:bg-amber-400 cursor-pointer"
+          className="flex items-center gap-1.5 rounded-xl px-5 py-2.5 text-xs font-bold transition-opacity hover:opacity-90 cursor-pointer"
+          style={{ backgroundColor: themeConfig.accent, color: themeConfig.accentText }}
         >
           <Sparkles className="h-4 w-4" />
           Spend Skill Points ({profile.skillPoints} SP)

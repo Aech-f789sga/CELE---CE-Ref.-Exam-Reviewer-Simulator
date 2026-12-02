@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react';
 import { Loader2, LogOut, Lock } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
 import { useLiveRoom } from '../hooks/useLiveRoom';
 import { leaveRoom } from '../services/liveRooms';
 import { loadAdventurerProfile } from '../services/arenaProfile';
@@ -36,12 +37,25 @@ export function LiveSession({ onExit, locked = false }: Props) {
 }
 
 function BetaStrip() {
+  const { themeConfig } = useTheme();
   return (
-    <div className="mx-auto flex max-w-5xl items-start gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2">
-      <span className="mt-0.5 shrink-0 rounded border border-amber-500/50 bg-amber-500/20 px-1.5 py-px text-[9px] font-black uppercase tracking-wider text-amber-200">
+    <div
+      className="themed-card mx-auto flex max-w-5xl items-start gap-2 rounded-xl border px-3 py-2"
+      style={{
+        borderColor: `${themeConfig.accent}55`,
+        backgroundColor: themeConfig.accentBadge,
+      }}
+    >
+      <span
+        className="mt-0.5 shrink-0 rounded px-1.5 py-px text-[9px] font-black uppercase tracking-wider"
+        style={{
+          backgroundColor: themeConfig.accent,
+          color: themeConfig.accentText,
+        }}
+      >
         Beta
       </span>
-      <p className="text-[11px] leading-relaxed text-amber-100/85">
+      <p className="text-[11px] leading-relaxed" style={{ color: themeConfig.textPrimary }}>
         Multiplayer is in development. Rooms are peer-run — the host&apos;s browser keeps the clock
         and standings. Guild Arena battles award +1 Skill Point per win to upgrade your Skill Tree.
       </p>
@@ -51,6 +65,7 @@ function BetaStrip() {
 
 function LiveSessionBody({ onExit, locked = false }: Props) {
   const { user, profile } = useAuth();
+  const { themeConfig } = useTheme();
   const uid = user?.uid ?? profile?.uid;
   const displayName =
     profile?.displayName || user?.displayName || user?.email?.split('@')[0] || 'Reviewee';
@@ -105,17 +120,23 @@ function LiveSessionBody({ onExit, locked = false }: Props) {
         /* Only the hub is gated. Once a code is set the room owns the screen,
            so closing the feature mid-paper does not evict its players. */
         locked ? (
-          <div className="mx-auto max-w-md rounded-3xl border border-slate-800 bg-slate-900/80 p-8 text-center">
-            <Lock className="mx-auto h-8 w-8 text-slate-500" />
-            <h2 className="mt-3 font-arnie text-lg font-bold text-white">Multiplayer is locked</h2>
-            <p className="mt-1.5 text-[12.5px] leading-relaxed text-slate-400">
+          <div
+            className="themed-card mx-auto max-w-md rounded-3xl border p-8 text-center"
+            style={{ backgroundColor: themeConfig.bgCard, borderColor: themeConfig.border }}
+          >
+            <Lock className="mx-auto h-8 w-8" style={{ color: themeConfig.textMuted }} />
+            <h2 className="mt-3 font-arnie text-lg font-bold" style={{ color: themeConfig.textPrimary }}>
+              Multiplayer is locked
+            </h2>
+            <p className="mt-1.5 text-[12.5px] leading-relaxed" style={{ color: themeConfig.textSecondary }}>
               The administrator has paused live rooms. Nobody can create or join one until it is
               opened again. A room already in progress is unaffected.
             </p>
             <button
               type="button"
               onClick={onExit}
-              className="mt-5 rounded-xl bg-amber-500 px-4 py-2 text-[11px] font-bold text-slate-950 transition-colors hover:bg-amber-400 cursor-pointer"
+              className="mt-5 rounded-xl px-4 py-2 text-[11px] font-bold transition-opacity hover:opacity-90 cursor-pointer"
+              style={{ backgroundColor: themeConfig.accent, color: themeConfig.accentText }}
             >
               Back to Exam Portal
             </button>
@@ -129,21 +150,30 @@ function LiveSessionBody({ onExit, locked = false }: Props) {
           />
         )
       ) : live.loading ? (
-        <div className="flex min-h-[40vh] items-center justify-center gap-2 text-[12.5px] text-slate-400">
-          <Loader2 className="h-4 w-4 animate-spin" />
+        <div
+          className="flex min-h-[40vh] items-center justify-center gap-2 text-[12.5px]"
+          style={{ color: themeConfig.textSecondary }}
+        >
+          <Loader2 className="h-4 w-4 animate-spin" style={{ color: themeConfig.accent }} />
           Opening room {code}…
         </div>
       ) : live.gone || !live.room ? (
-        <div className="mx-auto max-w-md rounded-3xl border border-slate-800 bg-slate-900/80 p-8 text-center">
-          <LogOut className="mx-auto h-8 w-8 text-slate-600" />
-          <h2 className="mt-3 font-arnie text-lg font-bold text-white">This room is closed</h2>
-          <p className="mt-1.5 text-[12.5px] leading-relaxed text-slate-400">
+        <div
+          className="themed-card mx-auto max-w-md rounded-3xl border p-8 text-center"
+          style={{ backgroundColor: themeConfig.bgCard, borderColor: themeConfig.border }}
+        >
+          <LogOut className="mx-auto h-8 w-8" style={{ color: themeConfig.textMuted }} />
+          <h2 className="mt-3 font-arnie text-lg font-bold" style={{ color: themeConfig.textPrimary }}>
+            This room is closed
+          </h2>
+          <p className="mt-1.5 text-[12.5px] leading-relaxed" style={{ color: themeConfig.textSecondary }}>
             The host closed it, or it timed out after everyone left. Nothing else is affected.
           </p>
           <button
             type="button"
             onClick={() => setCode(null)}
-            className="mt-4 rounded-xl bg-amber-500 px-4 py-2 text-[12px] font-bold text-amber-950 hover:bg-amber-400 cursor-pointer"
+            className="mt-4 rounded-xl px-4 py-2 text-[12px] font-bold transition-opacity hover:opacity-90 cursor-pointer"
+            style={{ backgroundColor: themeConfig.accent, color: themeConfig.accentText }}
           >
             Back to rooms
           </button>

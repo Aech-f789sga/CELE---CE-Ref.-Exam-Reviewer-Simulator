@@ -4,6 +4,7 @@ import katex from 'katex';
 interface MathViewProps {
   text: string;
   className?: string;
+  style?: React.CSSProperties;
   block?: boolean;
   formula?: boolean;
 }
@@ -86,7 +87,14 @@ function renderInlineFormatting(text: string): React.ReactNode[] {
     }
     if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
       return (
-        <code key={idx} className="px-1 py-0.5 rounded bg-slate-800/70 text-[0.9em] font-mono">
+        <code
+          key={idx}
+          className="px-1 py-0.5 rounded border text-[0.9em] font-mono"
+          style={{
+            backgroundColor: 'var(--app-bg-card-subtle)',
+            borderColor: 'var(--app-border)',
+          }}
+        >
           {part.slice(1, -1)}
         </code>
       );
@@ -110,6 +118,7 @@ function renderKatexHtml(tex: string, displayMode: boolean): string {
 export const MathView: React.FC<MathViewProps> = ({
   text,
   className = '',
+  style,
   block = false,
   formula = false,
 }) => {
@@ -142,10 +151,14 @@ export const MathView: React.FC<MathViewProps> = ({
       }
       return <React.Fragment key={idx}>{renderInlineFormatting(seg.value)}</React.Fragment>;
     });
-  }, [text]);
+  }, [text, block, formula]);
 
   const Tag = block ? 'div' : 'span';
-  return <Tag className={className}>{content}</Tag>;
+  return (
+    <Tag className={className} style={style}>
+      {content}
+    </Tag>
+  );
 };
 
 export default MathView;

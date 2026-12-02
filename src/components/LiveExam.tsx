@@ -34,6 +34,7 @@ import {
 } from 'lucide-react';
 import { EngineeringFigure } from './EngineeringFigure';
 import { MathView } from './MathView';
+import { useTheme } from '../context/ThemeContext';
 import { castVote, finishRoom, markFinished } from '../services/liveRooms';
 import { summariseScore } from '../data/grading';
 import { resolveRoomQuestions } from '../data/livePaper';
@@ -68,6 +69,7 @@ function clock(total: number): string {
 }
 
 export function LiveExam({ room, players, answers, uid, onExit }: Props) {
+  const { themeConfig } = useTheme();
   const [index, setIndex] = useState(0);
   const [mine, setMine] = useState<Record<string, string>>({});
   const [submitted, setSubmitted] = useState(false);
@@ -192,17 +194,20 @@ export function LiveExam({ room, players, answers, uid, onExit }: Props) {
 
     return (
       <Shell onExit={onExit}>
-        <div className="rounded-3xl border border-slate-800 bg-slate-900/70 p-8 text-center">
+        <div
+          className="themed-card rounded-3xl border p-8 text-center"
+          style={{ backgroundColor: themeConfig.bgCard, borderColor: themeConfig.border }}
+        >
           <CheckCircle2 className="mx-auto h-9 w-9 text-emerald-400" />
-          <h3 className="mt-3 font-arnie text-lg font-bold text-white">
+          <h3 className="mt-3 font-arnie text-lg font-bold" style={{ color: themeConfig.textPrimary }}>
             {coop ? 'You are done — waiting for the room' : 'Paper submitted'}
           </h3>
-          <p className="mx-auto mt-1.5 max-w-sm text-[12.5px] leading-relaxed text-slate-400">
+          <p className="mx-auto mt-1.5 max-w-sm text-[12.5px] leading-relaxed" style={{ color: themeConfig.textSecondary }}>
             {coop
               ? 'Your answers are in. The result appears once everyone finishes or the room closes.'
               : 'Waiting for everyone else to finish before the comparison.'}
           </p>
-          <p className="mt-4 font-tech-mono text-[11.5px] text-slate-500">
+          <p className="mt-4 font-tech-mono text-[11.5px]" style={{ color: themeConfig.textMuted }}>
             {active.length > 0
               ? `${done} of ${active.length} finished`
               : 'Finalizing submission…'}
@@ -214,8 +219,17 @@ export function LiveExam({ room, players, answers, uid, onExit }: Props) {
                 className={`rounded-lg border px-2 py-1 text-[10.5px] ${
                   p.finishedAt
                     ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
-                    : 'border-slate-800 bg-slate-950/50 text-slate-500'
+                    : ''
                 }`}
+                style={
+                  p.finishedAt
+                    ? undefined
+                    : {
+                        borderColor: themeConfig.border,
+                        backgroundColor: themeConfig.bgCardSubtle,
+                        color: themeConfig.textMuted,
+                      }
+                }
               >
                 {p.name}
               </span>
@@ -225,7 +239,12 @@ export function LiveExam({ room, players, answers, uid, onExit }: Props) {
             <button
               type="button"
               onClick={handleForceFinish}
-              className="mt-5 inline-flex items-center gap-1.5 rounded-xl border border-amber-500/50 bg-amber-500/15 px-4 py-2 text-[11.5px] font-bold text-amber-200 transition-colors hover:bg-amber-500/25 cursor-pointer"
+              className="mt-5 inline-flex items-center gap-1.5 rounded-xl border px-4 py-2 text-[11.5px] font-bold transition-opacity hover:opacity-90 cursor-pointer"
+              style={{
+                borderColor: `${themeConfig.accent}77`,
+                backgroundColor: themeConfig.accentBadge,
+                color: themeConfig.accent,
+              }}
             >
               Close room &amp; show results now
             </button>
@@ -246,27 +265,44 @@ export function LiveExam({ room, players, answers, uid, onExit }: Props) {
   return (
     <Shell onExit={onExit}>
       {/* Status bar */}
-      <div className="sticky top-0 z-10 mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-slate-800 bg-slate-900/95 px-4 py-2.5 backdrop-blur">
-        <span className="flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 text-[11px] font-bold text-slate-200">
+      <div
+        className="themed-card sticky top-0 z-10 mb-4 flex flex-wrap items-center gap-3 rounded-2xl border px-4 py-2.5 backdrop-blur"
+        style={{ backgroundColor: themeConfig.bgCard, borderColor: themeConfig.border }}
+      >
+        <span
+          className="flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-bold"
+          style={{
+            backgroundColor: themeConfig.bgCardSubtle,
+            borderColor: themeConfig.border,
+            color: themeConfig.textPrimary,
+          }}
+        >
           {coop ? <Users className="h-3.5 w-3.5 text-cyan-400" /> : <Zap className="h-3.5 w-3.5 text-fuchsia-400" />}
           {coop ? 'Co-op' : 'Versus'}
         </span>
 
-        <span className="font-tech-mono text-[11.5px] text-slate-400">
+        <span className="font-tech-mono text-[11.5px]" style={{ color: themeConfig.textSecondary }}>
           {index + 1} / {total}
         </span>
 
-        <span className="text-[11px] text-slate-500">
+        <span className="text-[11px]" style={{ color: themeConfig.textMuted }}>
           {Object.keys(mine).length} answered
         </span>
 
         {room.config.durationSeconds > 0 && (
           <span
             className={`ml-auto flex items-center gap-1.5 rounded-lg border px-2.5 py-1 font-tech-mono text-[12px] font-bold ${
-              remaining <= 60
-                ? 'border-rose-500/50 bg-rose-500/15 text-rose-300'
-                : 'border-slate-700 bg-slate-950 text-slate-200'
+              remaining <= 60 ? 'border-rose-500/50 bg-rose-500/15 text-rose-300' : ''
             }`}
+            style={
+              remaining <= 60
+                ? undefined
+                : {
+                    backgroundColor: themeConfig.bgCardSubtle,
+                    borderColor: themeConfig.border,
+                    color: themeConfig.textPrimary,
+                  }
+            }
           >
             <Clock className="h-3.5 w-3.5" />
             {clock(remaining)}
@@ -276,7 +312,8 @@ export function LiveExam({ room, players, answers, uid, onExit }: Props) {
         <button
           type="button"
           onClick={() => submit('manual')}
-          className="flex items-center gap-1.5 rounded-lg bg-amber-500 px-3 py-1.5 text-[11.5px] font-bold text-amber-950 transition-colors hover:bg-amber-400 cursor-pointer"
+          className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[11.5px] font-bold transition-opacity hover:opacity-90 cursor-pointer"
+          style={{ backgroundColor: themeConfig.accent, color: themeConfig.accentText }}
         >
           <Send className="h-3.5 w-3.5" />
           Submit
@@ -285,13 +322,25 @@ export function LiveExam({ room, players, answers, uid, onExit }: Props) {
 
       <div className="grid gap-4 lg:grid-cols-[1fr_15rem]">
         {/* Question */}
-        <div className="rounded-3xl border border-slate-800 bg-slate-900/70 p-5">
+        <div
+          className="themed-card rounded-3xl border p-5"
+          style={{ backgroundColor: themeConfig.bgCard, borderColor: themeConfig.border }}
+        >
           <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-lg border border-slate-700 bg-slate-950 px-2 py-0.5 font-tech-mono text-[11px] font-bold text-white">
+            <span
+              className="rounded-lg border px-2 py-0.5 font-tech-mono text-[11px] font-bold"
+              style={{
+                backgroundColor: themeConfig.bgCardSubtle,
+                borderColor: themeConfig.border,
+                color: themeConfig.textPrimary,
+              }}
+            >
               Item {current.number}
             </span>
             {current.category && (
-              <span className="text-[10.5px] text-slate-500">{current.category}</span>
+              <span className="text-[10.5px]" style={{ color: themeConfig.textMuted }}>
+                {current.category}
+              </span>
             )}
             {opponentDone && (
               <span className="ml-auto flex items-center gap-1 rounded-lg border border-fuchsia-500/40 bg-fuchsia-500/10 px-2 py-0.5 text-[10px] font-bold text-fuchsia-300">
@@ -301,7 +350,11 @@ export function LiveExam({ room, players, answers, uid, onExit }: Props) {
             )}
           </div>
 
-          <MathView text={current.text} className="mt-3 text-[13px] leading-relaxed text-slate-100" />
+          <MathView
+            text={current.text}
+            className="mt-3 text-[13px] leading-relaxed"
+            style={{ color: themeConfig.textPrimary }}
+          />
 
           {current.figureSvg && (
             <EngineeringFigure
@@ -321,27 +374,38 @@ export function LiveExam({ room, players, answers, uid, onExit }: Props) {
                   <button
                     type="button"
                     onClick={() => answer(option.label)}
-                    className={`flex w-full items-start gap-2.5 rounded-xl border px-3 py-2.5 text-left transition-colors cursor-pointer ${
+                    className="flex w-full items-start gap-2.5 rounded-xl border px-3 py-2.5 text-left transition-colors cursor-pointer"
+                    style={
                       picked
-                        ? 'border-amber-500/70 bg-amber-500/15'
-                        : 'border-slate-800 bg-slate-950/50 hover:border-slate-700'
-                    }`}
+                        ? { borderColor: themeConfig.accent, backgroundColor: themeConfig.accentBadge }
+                        : { borderColor: themeConfig.border, backgroundColor: themeConfig.bgCardSubtle }
+                    }
                   >
                     <span
-                      className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg font-tech-mono text-[11px] font-black ${
-                        picked ? 'bg-amber-500 text-amber-950' : 'bg-slate-800 text-slate-300'
-                      }`}
+                      className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg font-tech-mono text-[11px] font-black"
+                      style={
+                        picked
+                          ? { backgroundColor: themeConfig.accent, color: themeConfig.accentText }
+                          : { backgroundColor: themeConfig.bgCard, color: themeConfig.textSecondary }
+                      }
                     >
                       {option.label}
                     </span>
-                    <MathView text={option.text} className="min-w-0 flex-1 text-[12.5px] text-slate-200" />
+                    <MathView
+                      text={option.text}
+                      className="min-w-0 flex-1 text-[12.5px]"
+                      style={{ color: themeConfig.textPrimary }}
+                    />
                     {coop && votes > 0 && (
                       <span
                         className={`shrink-0 rounded border px-1.5 text-[9.5px] font-bold ${
-                          leading
-                            ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300'
-                            : 'border-slate-700 text-slate-400'
+                          leading ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300' : ''
                         }`}
+                        style={
+                          leading
+                            ? undefined
+                            : { borderColor: themeConfig.border, color: themeConfig.textMuted }
+                        }
                       >
                         {votes}
                       </span>
@@ -353,14 +417,14 @@ export function LiveExam({ room, players, answers, uid, onExit }: Props) {
           </ul>
 
           {coop && tally && tally.total > 0 && (
-            <p className="mt-3 border-t border-slate-800 pt-2.5 text-[11px] text-slate-400">
+            <p className="mt-3 border-t pt-2.5 text-[11px]" style={{ borderColor: themeConfig.border, color: themeConfig.textSecondary }}>
               {tally.tie ? (
                 <>
                   Split {tally.total} ways with no majority — nobody has this item yet.
                 </>
               ) : (
                 <>
-                  <strong className="text-white">{tally.label}</strong> leads with {tally.count} of{' '}
+                  <strong style={{ color: themeConfig.textPrimary }}>{tally.label}</strong> leads with {tally.count} of{' '}
                   {tally.total} pick{tally.total === 1 ? '' : 's'}.
                 </>
               )}
@@ -372,7 +436,12 @@ export function LiveExam({ room, players, answers, uid, onExit }: Props) {
               type="button"
               onClick={() => setIndex((i) => Math.max(0, i - 1))}
               disabled={index === 0}
-              className="rounded-lg border border-slate-800 px-3 py-1.5 text-[11.5px] font-semibold text-slate-300 disabled:opacity-40 cursor-pointer"
+              className="rounded-lg border px-3 py-1.5 text-[11.5px] font-semibold disabled:opacity-40 cursor-pointer"
+              style={{
+                borderColor: themeConfig.border,
+                backgroundColor: themeConfig.bgCardSubtle,
+                color: themeConfig.textPrimary,
+              }}
             >
               Previous
             </button>
@@ -380,7 +449,12 @@ export function LiveExam({ room, players, answers, uid, onExit }: Props) {
               type="button"
               onClick={() => setIndex((i) => Math.min(total - 1, i + 1))}
               disabled={index === total - 1}
-              className="rounded-lg border border-slate-800 px-3 py-1.5 text-[11.5px] font-semibold text-slate-300 disabled:opacity-40 cursor-pointer"
+              className="rounded-lg border px-3 py-1.5 text-[11.5px] font-semibold disabled:opacity-40 cursor-pointer"
+              style={{
+                borderColor: themeConfig.border,
+                backgroundColor: themeConfig.bgCardSubtle,
+                color: themeConfig.textPrimary,
+              }}
             >
               Next
             </button>
@@ -388,8 +462,11 @@ export function LiveExam({ room, players, answers, uid, onExit }: Props) {
         </div>
 
         {/* Palette */}
-        <div className="rounded-3xl border border-slate-800 bg-slate-900/70 p-4">
-          <h4 className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">
+        <div
+          className="themed-card rounded-3xl border p-4"
+          style={{ backgroundColor: themeConfig.bgCard, borderColor: themeConfig.border }}
+        >
+          <h4 className="text-[10px] font-bold uppercase tracking-[0.16em]" style={{ color: themeConfig.textMuted }}>
             {coop ? 'Items' : 'Your items'}
           </h4>
           <div className="mt-2 grid grid-cols-5 gap-1">
@@ -404,12 +481,25 @@ export function LiveExam({ room, players, answers, uid, onExit }: Props) {
                   type="button"
                   onClick={() => setIndex(i)}
                   className={`relative flex h-8 items-center justify-center rounded-md border font-tech-mono text-[10.5px] font-bold transition-colors cursor-pointer ${
-                    i === index
-                      ? 'border-amber-400 bg-amber-500 text-amber-950'
-                      : mineDone
-                        ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
-                        : 'border-slate-800 bg-slate-950 text-slate-400 hover:border-slate-700'
+                    i !== index && mineDone
+                      ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                      : ''
                   }`}
+                  style={
+                    i === index
+                      ? {
+                          borderColor: themeConfig.accent,
+                          backgroundColor: themeConfig.accent,
+                          color: themeConfig.accentText,
+                        }
+                      : mineDone
+                      ? undefined
+                      : {
+                          borderColor: themeConfig.border,
+                          backgroundColor: themeConfig.bgCardSubtle,
+                          color: themeConfig.textSecondary,
+                        }
+                  }
                   title={
                     coop
                       ? `${currentTally?.total ?? 0} pick(s)${currentTally?.label ? ` — ${currentTally.label} leads` : ''}`
@@ -427,14 +517,17 @@ export function LiveExam({ room, players, answers, uid, onExit }: Props) {
             })}
           </div>
 
-          <ul className="mt-3 space-y-1 border-t border-slate-800 pt-2.5 text-[10px] text-slate-500">
+          <ul
+            className="mt-3 space-y-1 border-t pt-2.5 text-[10px]"
+            style={{ borderColor: themeConfig.border, color: themeConfig.textMuted }}
+          >
             <li className="flex items-center gap-1.5">
               <span className="h-2 w-2 rounded-sm bg-emerald-500/60" />
               answered by you
             </li>
             {coop ? (
               <li className="flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-sm bg-amber-500" />
+                <span className="h-2 w-2 rounded-sm" style={{ backgroundColor: themeConfig.accent }} />
                 current item
               </li>
             ) : (

@@ -16,6 +16,7 @@
  * only a fresh start.
  */
 import { Clock, AlertTriangle, PlayCircle, RotateCcw, BookmarkCheck } from 'lucide-react';
+import { useTheme } from '../context/ThemeContext';
 import {
   liveSessionLabel,
   liveSessionProgress,
@@ -55,6 +56,7 @@ function savedAtLabel(iso: string): string {
 }
 
 export function ResumeSessionModal({ session, canResume, onResume, onDiscard, onLater }: Props) {
+  const { themeConfig } = useTheme();
   const progress = liveSessionProgress(session);
   const answeredPct = progress.total ? Math.round((progress.answered / progress.total) * 100) : 0;
   const timed = session.timerMode === 'exam_timer';
@@ -65,26 +67,41 @@ export function ResumeSessionModal({ session, canResume, onResume, onDiscard, on
 
   return (
     <div
-      className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-sm"
+      className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-labelledby="resume-session-title"
     >
-      <div className="w-full max-w-lg rounded-2xl border border-slate-700 bg-slate-900 shadow-2xl overflow-hidden">
+      <div
+        className="themed-card w-full max-w-lg rounded-2xl border shadow-2xl overflow-hidden"
+        style={{
+          backgroundColor: themeConfig.bgCard,
+          borderColor: themeConfig.border,
+          color: themeConfig.textPrimary,
+        }}
+      >
         <div className="p-6 space-y-4">
           <div className="flex items-start justify-between gap-4">
             <div className="space-y-1.5 min-w-0">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/15 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.14em] text-amber-300">
+              <span
+                className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[10px] font-bold uppercase tracking-[0.14em]"
+                style={{
+                  borderColor: `${themeConfig.accent}66`,
+                  backgroundColor: themeConfig.accentBadge,
+                  color: themeConfig.accent,
+                }}
+              >
                 <BookmarkCheck className="w-3 h-3" />
                 Unfinished sitting
               </span>
               <h2
                 id="resume-session-title"
-                className="font-arnie text-lg font-bold leading-tight text-white"
+                className="font-arnie text-lg font-bold leading-tight"
+                style={{ color: themeConfig.textPrimary }}
               >
                 {liveSessionLabel(session)}
               </h2>
-              <p className="text-[11px] text-slate-400">
+              <p className="text-[11px]" style={{ color: themeConfig.textMuted }}>
                 Left at {savedAtLabel(session.savedAt)}
               </p>
             </div>
@@ -93,39 +110,65 @@ export function ResumeSessionModal({ session, canResume, onResume, onDiscard, on
           {canResume ? (
             <>
               <div className="grid grid-cols-3 gap-2">
-                <div className="rounded-xl border border-slate-800 bg-slate-950/60 px-3 py-2">
-                  <div className="text-[9px] font-bold uppercase tracking-[0.12em] text-slate-500">
+                <div
+                  className="rounded-xl border px-3 py-2"
+                  style={{
+                    borderColor: themeConfig.border,
+                    backgroundColor: themeConfig.bgCardSubtle,
+                  }}
+                >
+                  <div
+                    className="text-[9px] font-bold uppercase tracking-[0.12em]"
+                    style={{ color: themeConfig.textMuted }}
+                  >
                     Question
                   </div>
-                  <div className="font-tech-mono text-sm font-bold text-white">
+                  <div className="font-tech-mono text-sm font-bold" style={{ color: themeConfig.textPrimary }}>
                     {progress.question}
-                    <span className="text-slate-500"> / {progress.total}</span>
+                    <span style={{ color: themeConfig.textMuted }}> / {progress.total}</span>
                   </div>
                 </div>
-                <div className="rounded-xl border border-slate-800 bg-slate-950/60 px-3 py-2">
-                  <div className="text-[9px] font-bold uppercase tracking-[0.12em] text-slate-500">
+                <div
+                  className="rounded-xl border px-3 py-2"
+                  style={{
+                    borderColor: themeConfig.border,
+                    backgroundColor: themeConfig.bgCardSubtle,
+                  }}
+                >
+                  <div
+                    className="text-[9px] font-bold uppercase tracking-[0.12em]"
+                    style={{ color: themeConfig.textMuted }}
+                  >
                     Answered
                   </div>
                   <div className="font-tech-mono text-sm font-bold text-emerald-400">
                     {progress.answered}
-                    <span className="text-slate-500"> ({answeredPct}%)</span>
+                    <span style={{ color: themeConfig.textMuted }}> ({answeredPct}%)</span>
                   </div>
                 </div>
-                <div className="rounded-xl border border-slate-800 bg-slate-950/60 px-3 py-2">
-                  <div className="text-[9px] font-bold uppercase tracking-[0.12em] text-slate-500">
+                <div
+                  className="rounded-xl border px-3 py-2"
+                  style={{
+                    borderColor: themeConfig.border,
+                    backgroundColor: themeConfig.bgCardSubtle,
+                  }}
+                >
+                  <div
+                    className="text-[9px] font-bold uppercase tracking-[0.12em]"
+                    style={{ color: themeConfig.textMuted }}
+                  >
                     {timed ? 'Time left' : 'Time on task'}
                   </div>
                   <div
-                    className={`font-tech-mono text-sm font-bold ${
-                      timed ? 'text-amber-300' : 'text-cyan-300'
-                    }`}
+                    className="font-tech-mono text-sm font-bold"
+                    style={{ color: timed ? themeConfig.accent : '#38bdf8' }}
                   >
                     {formatSpan(timed ? remaining : elapsed)}
                   </div>
                 </div>
               </div>
 
-              <p className="text-[11px] leading-relaxed text-slate-400">
+              <p className="text-[11px] leading-relaxed" style={{ color: themeConfig.textSecondary }}>
                 {expired ? (
                   <>
                     <Clock className="mr-1 inline h-3 w-3 text-rose-400" />
@@ -146,7 +189,7 @@ export function ResumeSessionModal({ session, canResume, onResume, onDiscard, on
               </p>
             </>
           ) : (
-            <p className="flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2.5 text-[11px] leading-relaxed text-amber-200/90">
+            <p className="flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2.5 text-[11px] leading-relaxed text-amber-300">
               <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
               <span>
                 This paper has changed since you started it, so it can no longer be resumed — doing
@@ -156,12 +199,22 @@ export function ResumeSessionModal({ session, canResume, onResume, onDiscard, on
           )}
         </div>
 
-        <div className="flex flex-col gap-2 border-t border-slate-800 bg-slate-950/40 p-4">
+        <div
+          className="flex flex-col gap-2 border-t p-4"
+          style={{
+            borderColor: themeConfig.border,
+            backgroundColor: themeConfig.bgCardSubtle,
+          }}
+        >
           {canResume && (
             <button
               type="button"
               onClick={onResume}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-amber-500 px-4 py-2.5 text-xs font-bold tracking-wide text-slate-950 shadow-md transition-colors hover:bg-amber-400"
+              className="flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold tracking-wide shadow-md transition-opacity hover:opacity-90 cursor-pointer"
+              style={{
+                backgroundColor: themeConfig.accent,
+                color: themeConfig.accentText,
+              }}
             >
               <PlayCircle className="h-4 w-4" />
               <span>{expired ? 'Reopen and hand in' : 'Resume where I left off'}</span>
@@ -170,7 +223,12 @@ export function ResumeSessionModal({ session, canResume, onResume, onDiscard, on
           <button
             type="button"
             onClick={onDiscard}
-            className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-700 px-4 py-2.5 text-xs font-bold tracking-wide text-slate-300 transition-colors hover:border-rose-500/50 hover:text-white"
+            className="flex w-full items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-bold tracking-wide transition-opacity hover:opacity-85 cursor-pointer"
+            style={{
+              borderColor: themeConfig.border,
+              backgroundColor: themeConfig.bgCard,
+              color: themeConfig.textPrimary,
+            }}
           >
             <RotateCcw className="h-4 w-4" />
             <span>Start a new one</span>
@@ -178,7 +236,8 @@ export function ResumeSessionModal({ session, canResume, onResume, onDiscard, on
           <button
             type="button"
             onClick={onLater}
-            className="self-center px-3 py-1 text-[11px] text-slate-500 transition-colors hover:text-slate-300"
+            className="self-center px-3 py-1 text-[11px] transition-opacity hover:opacity-85 cursor-pointer"
+            style={{ color: themeConfig.textMuted }}
           >
             Not now — keep it for later
           </button>

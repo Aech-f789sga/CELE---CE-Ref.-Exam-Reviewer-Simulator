@@ -43,7 +43,7 @@ export const FX_PRESETS: FxPreset[] = [
 const FX_KEY = 'ce_board_v2_fx_v1';
 
 export function isFluentTheme(id: AppThemeId | string): boolean {
-  return id === 'fluent_dark' || id === 'fluent_light';
+  return id === 'v2' || id === 'v2_dark';
 }
 
 export function applyV2Fx(fx: V2Fx): void {

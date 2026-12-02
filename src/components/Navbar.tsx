@@ -143,7 +143,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <GraduationCap className="w-6 h-6" />
               </div>
               <div className="flex items-center space-x-2">
-                <span className="font-arnie text-[15px] font-bold tracking-tight text-white transition-colors whitespace-nowrap">
+                <span
+                  className="font-arnie text-[15px] font-bold tracking-tight transition-colors whitespace-nowrap"
+                  style={{ color: themeConfig.textPrimary }}
+                >
                   CE BOARD EXAM
                 </span>
               </div>
@@ -151,7 +154,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           </div>
 
           {/* Center Navigation Tabs (Only when NOT actively taking exam) */}
-          <div data-tour="portal-nav" className="hidden min-[1360px]:flex items-center justify-center space-x-1 min-w-0 px-2 shrink-0">
+          <div data-tour="portal-nav" className="hidden min-[1360px]:flex items-center justify-center gap-0.5 min-[1580px]:gap-1 min-w-0 px-1.5 min-[1580px]:px-2 shrink-0">
             {!isExamRunning && (
               <>
                 <button
@@ -159,7 +162,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   data-active={currentTab === 'setup'}
                   onClick={() => setCurrentTab('setup')}
                   title="Exam Portal"
-                  className={`flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all whitespace-nowrap cursor-pointer ${
+                  className={`flex items-center space-x-1 min-[1580px]:space-x-1.5 px-2 min-[1580px]:px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all whitespace-nowrap cursor-pointer ${
                     currentTab === 'setup' ? 'shadow-md font-semibold' : 'hover:opacity-80'
                   }`}
                   style={{
@@ -167,7 +170,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     color: currentTab === 'setup' ? themeConfig.accentText : themeConfig.textSecondary,
                   }}
                 >
-                  <BookOpen className="w-4 h-4" />
+                  <BookOpen className="w-3.5 h-3.5 min-[1580px]:w-4 min-[1580px]:h-4 shrink-0" />
                   <span>Exam Portal</span>
                 </button>
 
@@ -184,7 +187,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       ? 'Multiplayer — locked by the administrator'
                       : 'Multiplayer — sit a paper with other people'
                   }
-                  className={`flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all whitespace-nowrap ${
+                  className={`flex items-center space-x-1 min-[1580px]:space-x-1.5 px-2 min-[1580px]:px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all whitespace-nowrap ${
                     multiplayerLocked
                       ? 'opacity-60 cursor-not-allowed'
                       : 'cursor-pointer hover:opacity-80'
@@ -194,7 +197,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     color: currentTab === 'live' ? themeConfig.accentText : themeConfig.textSecondary,
                   }}
                 >
-                  <Users className="w-4 h-4" />
+                  <Users className="w-3.5 h-3.5 min-[1580px]:w-4 min-[1580px]:h-4 shrink-0" />
                   <span>Multiplayer</span>
                   {/*
                     Beta, and said so in the masthead rather than buried in a
@@ -202,11 +205,25 @@ export const Navbar: React.FC<NavbarProps> = ({
                     validate a score, so people should know what they are using
                     before they invite someone into a room.
                   */}
-                  <span className="hidden sm:inline rounded border border-amber-500/50 bg-amber-500/15 px-1 py-px text-[8px] font-black uppercase tracking-wider text-amber-300">
+                  <span
+                    className="hidden sm:inline rounded border px-1 py-px text-[8px] font-black uppercase tracking-wider"
+                    style={{
+                      borderColor: `${themeConfig.accent}66`,
+                      backgroundColor: `${themeConfig.accent}1a`,
+                      color: themeConfig.accent,
+                    }}
+                  >
                     Beta
                   </span>
                   {multiplayerLocked && (
-                    <span className="inline-flex items-center gap-0.5 rounded border border-slate-600 bg-slate-800 px-1 py-px text-[8px] font-black uppercase tracking-wider text-slate-400">
+                    <span
+                      className="inline-flex items-center gap-0.5 rounded border px-1 py-px text-[8px] font-black uppercase tracking-wider"
+                      style={{
+                        borderColor: themeConfig.border,
+                        backgroundColor: themeConfig.bgCardSubtle,
+                        color: themeConfig.textMuted,
+                      }}
+                    >
                       <Lock className="w-2.5 h-2.5" />
                       Locked
                     </span>
@@ -218,7 +235,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   data-active={currentTab === 'leaderboard'}
                   onClick={() => setCurrentTab('leaderboard')}
                   title="Leaderboard"
-                  className={`flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all whitespace-nowrap cursor-pointer ${
+                  className={`flex items-center space-x-1 min-[1580px]:space-x-1.5 px-2 min-[1580px]:px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all whitespace-nowrap cursor-pointer ${
                     currentTab === 'leaderboard' ? 'shadow-md font-semibold' : 'hover:opacity-80'
                   }`}
                   style={{
@@ -226,7 +243,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     color: currentTab === 'leaderboard' ? themeConfig.accentText : themeConfig.textSecondary,
                   }}
                 >
-                  <Trophy className="w-4 h-4" />
+                  <Trophy className="w-3.5 h-3.5 min-[1580px]:w-4 min-[1580px]:h-4 shrink-0" />
                   <span>Leaderboard</span>
                 </button>
 
@@ -235,7 +252,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   data-active={currentTab === 'announcements'}
                   onClick={() => setCurrentTab('announcements')}
                   title="Announcements"
-                  className={`flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all whitespace-nowrap cursor-pointer ${
+                  className={`flex items-center space-x-1 min-[1580px]:space-x-1.5 px-2 min-[1580px]:px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all whitespace-nowrap cursor-pointer ${
                     currentTab === 'announcements' ? 'shadow-md font-semibold' : 'hover:opacity-80'
                   }`}
                   style={{
@@ -243,7 +260,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     color: currentTab === 'announcements' ? themeConfig.accentText : themeConfig.textSecondary,
                   }}
                 >
-                  <Megaphone className="w-4 h-4" />
+                  <Megaphone className="w-3.5 h-3.5 min-[1580px]:w-4 min-[1580px]:h-4 shrink-0" />
                   <span>Announcements</span>
                 </button>
 
@@ -252,7 +269,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   data-active={currentTab === 'performance'}
                   onClick={() => setCurrentTab('performance')}
                   title="Performance"
-                  className={`flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all whitespace-nowrap cursor-pointer ${
+                  className={`flex items-center space-x-1 min-[1580px]:space-x-1.5 px-2 min-[1580px]:px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all whitespace-nowrap cursor-pointer ${
                     currentTab === 'performance' ? 'shadow-md font-semibold' : 'hover:opacity-80'
                   }`}
                   style={{
@@ -260,7 +277,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     color: currentTab === 'performance' ? themeConfig.accentText : themeConfig.textSecondary,
                   }}
                 >
-                  <BarChart3 className="w-4 h-4" />
+                  <BarChart3 className="w-3.5 h-3.5 min-[1580px]:w-4 min-[1580px]:h-4 shrink-0" />
                   <span>Performance</span>
                 </button>
 
@@ -268,7 +285,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   data-tour="scratchpad-tab"
                   data-active={currentTab === 'scratchpad'}
                   onClick={() => setCurrentTab('scratchpad')}
-                  className={`flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all whitespace-nowrap cursor-pointer ${
+                  className={`flex items-center space-x-1 min-[1580px]:space-x-1.5 px-2 min-[1580px]:px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all whitespace-nowrap cursor-pointer ${
                     currentTab === 'scratchpad' ? 'shadow-md font-semibold' : 'hover:opacity-80'
                   }`}
                   style={{
@@ -277,7 +294,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   }}
                   title="View, edit, and export rough sheets, calculations, and standalone notebooks"
                 >
-                  <PenTool className="w-4 h-4" />
+                  <PenTool className="w-3.5 h-3.5 min-[1580px]:w-4 min-[1580px]:h-4 shrink-0" />
                   <span>Scratchpads</span>
                 </button>
 
@@ -285,7 +302,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   data-tour="flashcards-tab"
                   data-active={currentTab === 'flashcards'}
                   onClick={() => setCurrentTab('flashcards')}
-                  className={`flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all whitespace-nowrap cursor-pointer ${
+                  className={`flex items-center space-x-1 min-[1580px]:space-x-1.5 px-2 min-[1580px]:px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all whitespace-nowrap cursor-pointer ${
                     currentTab === 'flashcards' ? 'shadow-md font-semibold' : 'hover:opacity-80'
                   }`}
                   style={{
@@ -294,7 +311,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   }}
                   title="Formula Deck & Term Quiz — 971 formula cards and 1,059 terms"
                 >
-                  <Layers className="w-4 h-4" />
+                  <Layers className="w-3.5 h-3.5 min-[1580px]:w-4 min-[1580px]:h-4 shrink-0" />
                   <span>Cards</span>
                 </button>
 
@@ -303,13 +320,16 @@ export const Navbar: React.FC<NavbarProps> = ({
                   <button
                     data-active={currentTab === 'admin'}
                     onClick={() => setCurrentTab('admin')}
-                    className={`flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all whitespace-nowrap cursor-pointer ${
-                      currentTab === 'admin'
-                        ? 'bg-amber-400 text-slate-950 font-bold shadow-md'
-                        : 'text-amber-400 hover:bg-amber-500/10 border border-amber-500/30'
+                    className={`flex items-center space-x-1 min-[1580px]:space-x-1.5 px-2 min-[1580px]:px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-all whitespace-nowrap cursor-pointer ${
+                      currentTab === 'admin' ? 'font-bold shadow-md' : 'hover:opacity-85'
                     }`}
+                    style={{
+                      backgroundColor: currentTab === 'admin' ? themeConfig.accent : 'transparent',
+                      borderColor: currentTab === 'admin' ? themeConfig.accent : `${themeConfig.accent}55`,
+                      color: currentTab === 'admin' ? themeConfig.accentText : themeConfig.accent,
+                    }}
                   >
-                    <ShieldCheck className="w-4 h-4" />
+                    <ShieldCheck className="w-3.5 h-3.5 min-[1580px]:w-4 min-[1580px]:h-4 shrink-0" />
                     <span className="font-tech-mono font-bold">Admin</span>
                   </button>
                 )}
@@ -362,7 +382,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                   color: currentTab === 'admin' ? themeConfig.accentText : themeConfig.textPrimary,
                 }}
               >
-                <Inbox className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                <Inbox
+                  className="w-3.5 h-3.5 shrink-0"
+                  style={{ color: currentTab === 'admin' ? themeConfig.accentText : themeConfig.accent }}
+                />
                 <span className="hidden min-[1580px]:inline">Inbox</span>
               </button>
             ) : onOpenContactAdmin ? (
@@ -378,7 +401,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   color: themeConfig.textPrimary,
                 }}
               >
-                <MessageSquare className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                <MessageSquare className="w-3.5 h-3.5 shrink-0" style={{ color: themeConfig.accent }} />
                 <span className="hidden min-[1580px]:inline">Message Admin</span>
               </button>
             ) : null}
@@ -407,11 +430,14 @@ export const Navbar: React.FC<NavbarProps> = ({
                   className="w-3.5 h-3.5 shrink-0"
                   style={{ color: hasUnseenChanges ? '#a63a2b' : themeConfig.accent }}
                 />
-                <span className="hidden sm:inline">What&rsquo;s new</span>
+                <span className="hidden min-[1640px]:inline">What&rsquo;s new</span>
                 {hasUnseenChanges && (
                   <span
-                    className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-amber-400"
-                    style={{ boxShadow: '0 0 0 2px ' + themeConfig.bgCardSubtle }}
+                    className="absolute -top-1 -right-1 w-2 h-2 rounded-full"
+                    style={{
+                      backgroundColor: themeConfig.accent,
+                      boxShadow: '0 0 0 2px ' + themeConfig.bgCardSubtle,
+                    }}
                     aria-hidden="true"
                   />
                 )}
@@ -448,7 +474,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   className="flex items-center space-x-2 px-2.5 py-1 rounded-xl border text-xs transition-all hover:scale-102 cursor-pointer"
                   style={{
                     backgroundColor: themeConfig.bgCardSubtle,
-                    borderColor: isAdmin ? '#f59e0b' : themeConfig.border,
+                    borderColor: isAdmin ? themeConfig.accent : themeConfig.border,
                   }}
                 >
                   {activeUser.photoURL ? (
@@ -458,38 +484,63 @@ export const Navbar: React.FC<NavbarProps> = ({
                       className="w-5 h-5 rounded-full"
                     />
                   ) : (
-                    <div className="w-5 h-5 rounded-full bg-slate-800 text-slate-300 flex items-center justify-center font-bold text-[10px]">
+                    <div
+                      className="w-5 h-5 rounded-full border flex items-center justify-center font-bold text-[10px]"
+                      style={{
+                        backgroundColor: themeConfig.bgCard,
+                        borderColor: themeConfig.border,
+                        color: themeConfig.textSecondary,
+                      }}
+                    >
                       {activeUser.email ? activeUser.email[0].toUpperCase() : 'U'}
                     </div>
                   )}
                   <div className="hidden xl:flex flex-col text-left">
-                    <span className="text-[11px] font-medium text-white max-w-28 truncate">
+                    <span
+                      className="text-[11px] font-medium max-w-28 truncate"
+                      style={{ color: themeConfig.textPrimary }}
+                    >
                       {activeUser.displayName?.split(' ')[0] || activeUser.email?.split('@')[0]}
                     </span>
                     <span
                       className="text-[9px] font-mono leading-none"
-                      style={{ color: isAdmin ? '#f59e0b' : '#94a3b8' }}
+                      style={{ color: isAdmin ? themeConfig.accent : themeConfig.textMuted }}
                     >
                       {isAdmin ? 'ADMIN' : 'USER'}
                     </span>
                   </div>
                   {isAdmin ? (
-                    <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40">
+                    <span
+                      className="px-1.5 py-0.5 rounded text-[9px] font-bold border"
+                      style={{
+                        backgroundColor: themeConfig.accentBadge,
+                        borderColor: `${themeConfig.accent}66`,
+                        color: themeConfig.accent,
+                      }}
+                    >
                       ADMIN
                     </span>
                   ) : (
-                    <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-800 text-slate-300 border border-slate-700">
+                    <span
+                      className="px-1.5 py-0.5 rounded text-[9px] font-bold border"
+                      style={{
+                        backgroundColor: themeConfig.bgCard,
+                        borderColor: themeConfig.border,
+                        color: themeConfig.textSecondary,
+                      }}
+                    >
                       USER
                     </span>
                   )}
-                  <ChevronDown className="w-3 h-3 text-slate-400" />
+                  <ChevronDown className="w-3 h-3" style={{ color: themeConfig.textMuted }} />
                 </button>
 
                 <button
                   type="button"
                   onClick={signOut}
                   title="Sign Out"
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 border border-transparent hover:border-rose-500/20 transition-colors cursor-pointer"
+                  className="p-1.5 rounded-lg hover:text-rose-400 hover:bg-rose-500/10 border border-transparent hover:border-rose-500/20 transition-colors cursor-pointer"
+                  style={{ color: themeConfig.textMuted }}
                 >
                   <LogOut className="w-4 h-4" />
                 </button>
@@ -500,11 +551,17 @@ export const Navbar: React.FC<NavbarProps> = ({
                 type="button"
                 onClick={() => openAuthModal()}
                 disabled={authLoading}
-                className="flex items-center space-x-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 border border-amber-400 shadow-md transition-all hover:scale-105 cursor-pointer ml-1 whitespace-nowrap shrink-0"
+                className="flex items-center space-x-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border shadow-md transition-all hover:scale-105 hover:brightness-110 cursor-pointer ml-1 whitespace-nowrap shrink-0"
+                style={{
+                  backgroundColor: themeConfig.accent,
+                  borderColor: themeConfig.accent,
+                  color: themeConfig.accentText,
+                }}
                 title="Sign in with Password or Google"
               >
                 <KeyRound className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Sign In / Register</span>
+                <span className="hidden min-[1640px]:inline">Sign In / Register</span>
+                <span className="hidden sm:inline min-[1640px]:hidden">Sign In</span>
                 <span className="sm:hidden">Sign In</span>
               </button>
             )}
@@ -561,9 +618,14 @@ export const Navbar: React.FC<NavbarProps> = ({
                   setCurrentTab('admin');
                   setMobileNavOpen(false);
                 }}
-                className="col-span-2 sm:col-span-3 flex items-center justify-center space-x-2 px-4 py-2.5 rounded-xl border text-xs font-bold transition-all hover:scale-102 cursor-pointer bg-amber-500/15 border-amber-500/40 text-amber-300 hover:bg-amber-500/25 shadow-sm"
+                className="col-span-2 sm:col-span-3 flex items-center justify-center space-x-2 px-4 py-2.5 rounded-xl border text-xs font-bold transition-all hover:scale-102 cursor-pointer shadow-sm"
+                style={{
+                  backgroundColor: `${themeConfig.accent}18`,
+                  borderColor: `${themeConfig.accent}55`,
+                  color: themeConfig.accent,
+                }}
               >
-                <Inbox className="w-4 h-4 text-amber-400 shrink-0" />
+                <Inbox className="w-4 h-4 shrink-0" style={{ color: themeConfig.accent }} />
                 <span>Admin Inbox (User Messages &amp; Replies)</span>
               </button>
             ) : onOpenContactAdmin ? (
@@ -573,9 +635,14 @@ export const Navbar: React.FC<NavbarProps> = ({
                   onOpenContactAdmin();
                   setMobileNavOpen(false);
                 }}
-                className="col-span-2 sm:col-span-3 flex items-center justify-center space-x-2 px-4 py-2.5 rounded-xl border text-xs font-bold transition-all hover:scale-102 cursor-pointer bg-amber-500/15 border-amber-500/40 text-amber-300 hover:bg-amber-500/25 shadow-sm"
+                className="col-span-2 sm:col-span-3 flex items-center justify-center space-x-2 px-4 py-2.5 rounded-xl border text-xs font-bold transition-all hover:scale-102 cursor-pointer shadow-sm"
+                style={{
+                  backgroundColor: `${themeConfig.accent}18`,
+                  borderColor: `${themeConfig.accent}55`,
+                  color: themeConfig.accent,
+                }}
               >
-                <MessageSquare className="w-4 h-4 text-amber-400 shrink-0" />
+                <MessageSquare className="w-4 h-4 shrink-0" style={{ color: themeConfig.accent }} />
                 <span>Message Administrator / Send Request</span>
               </button>
             ) : null}
@@ -607,7 +674,13 @@ export const Navbar: React.FC<NavbarProps> = ({
                 />
                 <span>What&rsquo;s new in this update</span>
                 {hasUnseenChanges && (
-                  <span className="rounded-full bg-amber-400 px-1.5 py-0.5 text-[9px] font-black text-amber-950">
+                  <span
+                    className="rounded-full px-1.5 py-0.5 text-[9px] font-black"
+                    style={{
+                      backgroundColor: themeConfig.accent,
+                      color: themeConfig.accentText,
+                    }}
+                  >
                     NEW
                   </span>
                 )}

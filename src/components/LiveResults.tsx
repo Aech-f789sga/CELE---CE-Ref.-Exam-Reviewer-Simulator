@@ -23,6 +23,7 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import { Crown, Home, Sparkles, Trophy, Users, Zap } from 'lucide-react';
+import { useTheme } from '../context/ThemeContext';
 import { summariseScore } from '../data/grading';
 import { resolveRoomQuestions } from '../data/livePaper';
 import {
@@ -66,6 +67,7 @@ const BAND_COPY: Record<string, { title: string; line: string }> = {
 };
 
 export function LiveResults({ room, players, answers, reactions, uid, onExit }: Props) {
+  const { themeConfig } = useTheme();
   const [now, setNow] = useState(() => Date.now());
   const [celebrating, setCelebrating] = useState(room.mode === 'coop');
 
@@ -146,31 +148,50 @@ export function LiveResults({ room, players, answers, reactions, uid, onExit }: 
       <CelebrationReel band={band} active={celebrating} onDone={() => setCelebrating(false)} />
 
       {/* Headline */}
-      <div className="rounded-3xl border border-slate-800 bg-slate-900/70 p-6 text-center">
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-700 bg-slate-950 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">
+      <div
+        className="themed-card rounded-3xl border p-6 text-center"
+        style={{ backgroundColor: themeConfig.bgCard, borderColor: themeConfig.border }}
+      >
+        <span
+          className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.16em]"
+          style={{
+            backgroundColor: themeConfig.bgCardSubtle,
+            borderColor: themeConfig.border,
+            color: themeConfig.textSecondary,
+          }}
+        >
           {coop ? <Users className="h-3 w-3 text-cyan-400" /> : <Zap className="h-3 w-3 text-fuchsia-400" />}
           {roomTitle(room)}
         </span>
 
         {coop && teamSummary ? (
           <>
-            <p className="mt-3 font-tech-mono text-4xl font-black text-white">
+            <p className="mt-3 font-tech-mono text-4xl font-black" style={{ color: themeConfig.textPrimary }}>
               {teamSummary.percentage === null ? '—' : `${teamSummary.percentage}%`}
             </p>
-            <h2 className="mt-1 font-arnie text-xl font-bold text-white">{copy.title}</h2>
-            <p className="mt-1 text-[12.5px] text-slate-400">{copy.line}</p>
-            <p className="mt-2 font-tech-mono text-[11px] text-slate-500">
+            <h2 className="mt-1 font-arnie text-xl font-bold" style={{ color: themeConfig.textPrimary }}>
+              {copy.title}
+            </h2>
+            <p className="mt-1 text-[12.5px]" style={{ color: themeConfig.textSecondary }}>
+              {copy.line}
+            </p>
+            <p className="mt-2 font-tech-mono text-[11px]" style={{ color: themeConfig.textMuted }}>
               {teamSummary.correct} correct of {teamSummary.scorable} scorable
               {teamSummary.pending > 0 ? ` · ${teamSummary.pending} unkeyed` : ''}
             </p>
-            <p className="mt-3 text-[10.5px] text-slate-500">
+            <p className="mt-3 text-[10.5px]" style={{ color: themeConfig.textMuted }}>
               Celebration: {bandMoodLabels(band).join(' · ')}
               {!hasGifProvider() && ' · built-in pack (no GIF key configured)'}
             </p>
             <button
               type="button"
               onClick={() => setCelebrating(true)}
-              className="mt-3 inline-flex items-center gap-1.5 rounded-xl border border-amber-500/50 bg-amber-500/15 px-3 py-1.5 text-[11.5px] font-bold text-amber-200 hover:bg-amber-500/25 cursor-pointer"
+              className="mt-3 inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[11.5px] font-bold transition-opacity hover:opacity-90 cursor-pointer"
+              style={{
+                borderColor: `${themeConfig.accent}77`,
+                backgroundColor: themeConfig.accentBadge,
+                color: themeConfig.accent,
+              }}
             >
               <Sparkles className="h-3.5 w-3.5" />
               Again
@@ -178,10 +199,10 @@ export function LiveResults({ room, players, answers, reactions, uid, onExit }: 
           </>
         ) : (
           <>
-            <h2 className="mt-3 font-arnie text-xl font-bold text-white">
+            <h2 className="mt-3 font-arnie text-xl font-bold" style={{ color: themeConfig.textPrimary }}>
               {standings[0]?.name ?? 'Nobody'} wins
             </h2>
-            <p className="mt-1 text-[12.5px] text-slate-400">
+            <p className="mt-1 text-[12.5px]" style={{ color: themeConfig.textSecondary }}>
               {standings.length > 1 &&
               standings[0] &&
               standings[1] &&
@@ -201,9 +222,12 @@ export function LiveResults({ room, players, answers, reactions, uid, onExit }: 
           return (
             <div
               key={s.uid}
-              className={`relative rounded-2xl border p-4 ${
-                isMe ? 'border-amber-500/50 bg-amber-500/5' : 'border-slate-800 bg-slate-900/70'
-              }`}
+              className="themed-card relative rounded-2xl border p-4"
+              style={
+                isMe
+                  ? { borderColor: themeConfig.accent, backgroundColor: themeConfig.accentBadge }
+                  : { borderColor: themeConfig.border, backgroundColor: themeConfig.bgCard }
+              }
             >
               <ReactionBurst items={playerBursts} />
 
@@ -211,25 +235,32 @@ export function LiveResults({ room, players, answers, reactions, uid, onExit }: 
                 {s.photoURL ? (
                   <img src={s.photoURL} alt="" className="h-11 w-11 rounded-full object-cover" />
                 ) : (
-                  <span className="flex h-11 w-11 items-center justify-center rounded-full bg-slate-800 text-sm font-bold text-slate-300">
+                  <span
+                    className="flex h-11 w-11 items-center justify-center rounded-full border text-sm font-bold"
+                    style={{
+                      backgroundColor: themeConfig.bgCardSubtle,
+                      borderColor: themeConfig.border,
+                      color: themeConfig.textPrimary,
+                    }}
+                  >
                     {s.name.slice(0, 1).toUpperCase()}
                   </span>
                 )}
                 <div className="min-w-0 flex-1">
-                  <p className="flex items-center gap-1.5 truncate text-[13px] font-bold text-white">
+                  <p className="flex items-center gap-1.5 truncate text-[13px] font-bold" style={{ color: themeConfig.textPrimary }}>
                     {s.name}
-                    {isMe && <span className="text-[10px] font-normal text-slate-500">(you)</span>}
-                    {!coop && s.rank === 1 && <Crown className="h-3.5 w-3.5 text-amber-400" />}
+                    {isMe && <span className="text-[10px] font-normal" style={{ color: themeConfig.textMuted }}>(you)</span>}
+                    {!coop && s.rank === 1 && <Crown className="h-3.5 w-3.5" style={{ color: themeConfig.accent }} />}
                   </p>
-                  <p className="text-[10.5px] text-slate-500">
+                  <p className="text-[10.5px]" style={{ color: themeConfig.textMuted }}>
                     {s.answered} answered{s.isHost ? ' · host' : ''}
                   </p>
                 </div>
                 <div className="text-right">
-                  <p className="font-tech-mono text-lg font-black text-white">
+                  <p className="font-tech-mono text-lg font-black" style={{ color: themeConfig.textPrimary }}>
                     {s.percentage === null ? '—' : `${s.percentage}%`}
                   </p>
-                  <p className="font-tech-mono text-[10px] text-slate-500">
+                  <p className="font-tech-mono text-[10px]" style={{ color: themeConfig.textMuted }}>
                     {s.correct} correct
                   </p>
                 </div>
@@ -237,14 +268,17 @@ export function LiveResults({ room, players, answers, reactions, uid, onExit }: 
 
               {coop && s.contribution !== undefined && (
                 <div className="mt-2.5">
-                  <div className="flex items-center justify-between text-[10px] text-slate-500">
+                  <div className="flex items-center justify-between text-[10px]" style={{ color: themeConfig.textMuted }}>
                     <span>share of the team's correct items</span>
                     <span className="font-tech-mono">{s.contribution}%</span>
                   </div>
-                  <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-800">
+                  <div className="mt-1 h-1.5 overflow-hidden rounded-full" style={{ backgroundColor: themeConfig.bgCardSubtle }}>
                     <div
-                      className="h-full rounded-full bg-cyan-500/70"
-                      style={{ width: `${Math.min(100, s.contribution)}%` }}
+                      className="h-full rounded-full"
+                      style={{
+                        width: `${Math.min(100, s.contribution)}%`,
+                        backgroundColor: themeConfig.accent,
+                      }}
                     />
                   </div>
                 </div>
@@ -256,12 +290,15 @@ export function LiveResults({ room, players, answers, reactions, uid, onExit }: 
 
       {/* Co-op per-item breakdown — where the majority went wrong */}
       {coop && questions && (
-        <div className="rounded-3xl border border-slate-800 bg-slate-900/70 p-5">
-          <h3 className="flex items-center gap-2 font-arnie text-base font-bold text-white">
-            <Trophy className="h-4 w-4 text-amber-400" />
+        <div
+          className="themed-card rounded-3xl border p-5"
+          style={{ backgroundColor: themeConfig.bgCard, borderColor: themeConfig.border }}
+        >
+          <h3 className="flex items-center gap-2 font-arnie text-base font-bold" style={{ color: themeConfig.textPrimary }}>
+            <Trophy className="h-4 w-4" style={{ color: themeConfig.accent }} />
             How the team answered
           </h3>
-          <p className="mt-1 text-[11px] text-slate-400">
+          <p className="mt-1 text-[11px]" style={{ color: themeConfig.textSecondary }}>
             A dash means no majority — the picks split evenly, so the item was left unanswered.
           </p>
           <ul className="mt-3 grid grid-cols-2 gap-1 sm:grid-cols-3 lg:grid-cols-4">
@@ -277,8 +314,17 @@ export function LiveResults({ room, players, answers, reactions, uid, onExit }: 
                       ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200'
                       : t.label
                         ? 'border-rose-500/30 bg-rose-500/10 text-rose-200'
-                        : 'border-slate-800 bg-slate-950/50 text-slate-500'
+                        : ''
                   }`}
+                  style={
+                    right || t.label
+                      ? undefined
+                      : {
+                          borderColor: themeConfig.border,
+                          backgroundColor: themeConfig.bgCardSubtle,
+                          color: themeConfig.textMuted,
+                        }
+                  }
                   title={
                     t.tie
                       ? 'Split evenly — no answer'
@@ -298,11 +344,14 @@ export function LiveResults({ room, players, answers, reactions, uid, onExit }: 
       )}
 
       {/* Reactions */}
-      <div className="rounded-3xl border border-slate-800 bg-slate-900/70 p-5">
-        <h3 className="font-arnie text-base font-bold text-white">
+      <div
+        className="themed-card rounded-3xl border p-5"
+        style={{ backgroundColor: themeConfig.bgCard, borderColor: themeConfig.border }}
+      >
+        <h3 className="font-arnie text-base font-bold" style={{ color: themeConfig.textPrimary }}>
           {coop ? 'Send a reaction' : 'Send a reaction — it appears above your card'}
         </h3>
-        <p className="mt-1 text-[11px] text-slate-400">
+        <p className="mt-1 text-[11px]" style={{ color: themeConfig.textSecondary }}>
           {hasGifProvider()
             ? 'Cats and dogs first, then the usual suspects.'
             : 'No GIF key configured, so these are the built-in animated cards. Add VITE_GIPHY_API_KEY to use real GIFs.'}
@@ -313,13 +362,18 @@ export function LiveResults({ room, players, answers, reactions, uid, onExit }: 
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2 pb-6">
-        <p className="text-[10.5px] text-slate-500">
+        <p className="text-[10.5px]" style={{ color: themeConfig.textMuted }}>
           Room {room.code} · this room closes on its own after a while
         </p>
         <button
           type="button"
           onClick={onExit}
-          className="flex items-center gap-1.5 rounded-xl border border-slate-800 px-3 py-2 text-[11.5px] font-semibold text-slate-300 transition-colors hover:border-slate-700 hover:text-white cursor-pointer"
+          className="flex items-center gap-1.5 rounded-xl border px-3 py-2 text-[11.5px] font-semibold transition-opacity hover:opacity-90 cursor-pointer"
+          style={{
+            backgroundColor: themeConfig.bgCard,
+            borderColor: themeConfig.border,
+            color: themeConfig.textPrimary,
+          }}
         >
           <Home className="h-3.5 w-3.5" />
           Leave

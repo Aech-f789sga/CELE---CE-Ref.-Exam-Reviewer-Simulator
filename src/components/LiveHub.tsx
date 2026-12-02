@@ -28,6 +28,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
 import {
   createRoom,
   joinRoom,
@@ -84,6 +85,7 @@ function defaultConfig(): RoomConfig {
 
 export function LiveHub({ onJoined, onExit, adventurerProfile, onOpenSanctum }: Props) {
   const { user, profile, loading: authLoading } = useAuth();
+  const { themeConfig } = useTheme();
   const [tab, setTab] = useState<'create' | 'join'>('create');
 
   const [mode, setMode] = useState<RoomMode>('arena');
@@ -220,8 +222,8 @@ export function LiveHub({ onJoined, onExit, adventurerProfile, onOpenSanctum }: 
    */
   if (authLoading) {
     return (
-      <div className="flex min-h-[30vh] items-center justify-center gap-2 text-[12.5px] text-slate-400">
-        <Loader2 className="h-4 w-4 animate-spin" />
+      <div className="flex min-h-[30vh] items-center justify-center gap-2 text-[12.5px]" style={{ color: themeConfig.textSecondary }}>
+        <Loader2 className="h-4 w-4 animate-spin" style={{ color: themeConfig.accent }} />
         Checking your session…
       </div>
     );
@@ -229,10 +231,15 @@ export function LiveHub({ onJoined, onExit, adventurerProfile, onOpenSanctum }: 
 
   if (!uid) {
     return (
-      <div className="mx-auto max-w-md rounded-3xl border border-slate-800 bg-slate-900/80 p-8 text-center">
-        <Users className="mx-auto h-9 w-9 text-slate-600" />
-        <h2 className="mt-3 font-arnie text-lg font-bold text-white">Sign in to play</h2>
-        <p className="mt-1.5 text-[12.5px] leading-relaxed text-slate-400">
+      <div
+        className="themed-card mx-auto max-w-md rounded-3xl border p-8 text-center"
+        style={{ backgroundColor: themeConfig.bgCard, borderColor: themeConfig.border }}
+      >
+        <Users className="mx-auto h-9 w-9" style={{ color: themeConfig.textMuted }} />
+        <h2 className="mt-3 font-arnie text-lg font-bold" style={{ color: themeConfig.textPrimary }}>
+          Sign in to play
+        </h2>
+        <p className="mt-1.5 text-[12.5px] leading-relaxed" style={{ color: themeConfig.textSecondary }}>
           A room shows everyone's profile at the end, so players need an account. Sign in and come
           back to this tab.
         </p>
@@ -246,12 +253,20 @@ export function LiveHub({ onJoined, onExit, adventurerProfile, onOpenSanctum }: 
         <button
           type="button"
           onClick={onExit}
-          className="flex items-center gap-1.5 rounded-xl border border-slate-800 px-3 py-1.5 text-[11.5px] font-semibold text-slate-400 transition-colors hover:border-slate-700 hover:text-white cursor-pointer"
+          className="flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[11.5px] font-semibold transition-colors hover:opacity-90 cursor-pointer"
+          style={{
+            backgroundColor: themeConfig.bgCard,
+            borderColor: themeConfig.border,
+            color: themeConfig.textSecondary,
+          }}
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           Back
         </button>
-        <div className="flex items-center gap-1 rounded-xl border border-slate-800 bg-slate-900 p-1">
+        <div
+          className="flex items-center gap-1 rounded-xl border p-1"
+          style={{ backgroundColor: themeConfig.bgCard, borderColor: themeConfig.border }}
+        >
           {(['create', 'join'] as const).map((t) => (
             <button
               key={t}
@@ -260,9 +275,12 @@ export function LiveHub({ onJoined, onExit, adventurerProfile, onOpenSanctum }: 
                 setTab(t);
                 setError(null);
               }}
-              className={`rounded-lg px-3.5 py-1.5 text-[11.5px] font-bold capitalize transition-colors cursor-pointer ${
-                tab === t ? 'bg-amber-500 text-amber-950' : 'text-slate-400 hover:text-white'
-              }`}
+              className="rounded-lg px-3.5 py-1.5 text-[11.5px] font-bold capitalize transition-colors cursor-pointer"
+              style={
+                tab === t
+                  ? { backgroundColor: themeConfig.accent, color: themeConfig.accentText }
+                  : { color: themeConfig.textSecondary }
+              }
             >
               {t === 'create' ? 'Host a room' : 'Join a room'}
             </button>
@@ -271,27 +289,40 @@ export function LiveHub({ onJoined, onExit, adventurerProfile, onOpenSanctum }: 
       </div>
 
       {adventurerProfile && onOpenSanctum && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-500/35 bg-slate-900/85 px-5 py-3.5">
+        <div
+          className="themed-card flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-5 py-3.5"
+          style={{
+            backgroundColor: themeConfig.bgCard,
+            borderColor: `${themeConfig.accent}55`,
+          }}
+        >
           <div className="flex items-center gap-3">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-amber-500/50 bg-slate-950 font-guild text-base font-extrabold text-amber-300">
+            <span
+              className="flex h-10 w-10 items-center justify-center rounded-xl border font-guild text-base font-extrabold"
+              style={{
+                borderColor: `${themeConfig.accent}77`,
+                backgroundColor: themeConfig.accentBadge,
+                color: themeConfig.accent,
+              }}
+            >
               {adventurerProfile.rankTier}
             </span>
             <div>
-              <p className="text-sm font-bold text-white">
+              <p className="text-sm font-bold" style={{ color: themeConfig.textPrimary }}>
                 {adventurerProfile.displayName} ·{' '}
                 {needsSanctumAwakening
                   ? 'Unawakened Initiate'
                   : `${getSpeciesById(adventurerProfile.speciesId).name} ${getRoleById(adventurerProfile.roleId).name}`}
               </p>
-              <p className="font-tech-mono text-[11px] tabular-nums text-slate-400">
+              <p className="font-tech-mono text-[11px] tabular-nums" style={{ color: themeConfig.textSecondary }}>
                 {needsSanctumAwakening ? (
-                  <span className="text-amber-300">
+                  <span style={{ color: themeConfig.accent }}>
                     Select Role &amp; Species and touch the Holy Orb to awaken 6 starting skills
                   </span>
                 ) : (
                   <>
                     {adventurerProfile.wins}W-{adventurerProfile.losses}L · Skill Points:{' '}
-                    <span className="text-emerald-300">{adventurerProfile.skillPoints} SP</span> ·{' '}
+                    <span className="text-emerald-400 font-semibold">{adventurerProfile.skillPoints} SP</span> ·{' '}
                     {Object.keys(adventurerProfile.unlockedSkills).length} Skills Unlocked
                   </>
                 )}
@@ -302,7 +333,8 @@ export function LiveHub({ onJoined, onExit, adventurerProfile, onOpenSanctum }: 
           <button
             type="button"
             onClick={onOpenSanctum}
-            className="flex items-center gap-1.5 rounded-xl bg-amber-500 px-4 py-2 text-xs font-bold text-slate-950 hover:bg-amber-400 cursor-pointer"
+            className="flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition-opacity hover:opacity-90 cursor-pointer"
+            style={{ backgroundColor: themeConfig.accent, color: themeConfig.accentText }}
           >
             <Sparkles className="h-3.5 w-3.5" />
             {needsSanctumAwakening
@@ -319,10 +351,15 @@ export function LiveHub({ onJoined, onExit, adventurerProfile, onOpenSanctum }: 
       )}
 
       {tab === 'create' ? (
-        <div className="space-y-4 rounded-3xl border border-slate-800 bg-slate-900/70 p-5">
+        <div
+          className="themed-card space-y-4 rounded-3xl border p-5"
+          style={{ backgroundColor: themeConfig.bgCard, borderColor: themeConfig.border }}
+        >
           {/* Mode */}
           <section>
-            <h3 className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">Mode</h3>
+            <h3 className="text-[10px] font-bold uppercase tracking-[0.16em]" style={{ color: themeConfig.textMuted }}>
+              Mode
+            </h3>
             <div className="mt-2 grid gap-2 sm:grid-cols-3">
               <ModeCard
                 active={mode === 'arena'}
@@ -397,11 +434,20 @@ export function LiveHub({ onJoined, onExit, adventurerProfile, onOpenSanctum }: 
                   key={k}
                   type="button"
                   onClick={() => patch({ kind: k })}
-                  className={`rounded-lg border px-3 py-1.5 text-[11.5px] font-bold transition-colors cursor-pointer ${
+                  className="rounded-lg border px-3 py-1.5 text-[11.5px] font-bold transition-colors cursor-pointer"
+                  style={
                     config.kind === k
-                      ? 'border-amber-500/60 bg-amber-500/15 text-amber-200'
-                      : 'border-slate-800 bg-slate-900 text-slate-400 hover:text-white'
-                  }`}
+                      ? {
+                          borderColor: themeConfig.accent,
+                          backgroundColor: themeConfig.accentBadge,
+                          color: themeConfig.accent,
+                        }
+                      : {
+                          borderColor: themeConfig.border,
+                          backgroundColor: themeConfig.bgCardSubtle,
+                          color: themeConfig.textSecondary,
+                        }
+                  }
                 >
                   {k === 'drill' ? 'By topics drill' : 'Board sitting'}
                 </button>
@@ -425,14 +471,23 @@ export function LiveHub({ onJoined, onExit, adventurerProfile, onOpenSanctum }: 
                           type="button"
                           onClick={() => toggleTopic(t.id)}
                           aria-pressed={on}
-                          className={`flex items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-left text-[11.5px] transition-colors cursor-pointer ${
+                          className="flex items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-left text-[11.5px] transition-colors cursor-pointer"
+                          style={
                             on
-                              ? 'border-amber-500/60 bg-amber-500/15 text-amber-100'
-                              : 'border-slate-800 bg-slate-950/50 text-slate-300 hover:border-slate-700'
-                          }`}
+                              ? {
+                                  borderColor: themeConfig.accent,
+                                  backgroundColor: themeConfig.accentBadge,
+                                  color: themeConfig.accent,
+                                }
+                              : {
+                                  borderColor: themeConfig.border,
+                                  backgroundColor: themeConfig.bgCardSubtle,
+                                  color: themeConfig.textPrimary,
+                                }
+                          }
                         >
                           <span className="font-medium">{t.name}</span>
-                          <span className="font-tech-mono text-[10px] text-slate-500">
+                          <span className="font-tech-mono text-[10px]" style={{ color: themeConfig.textMuted }}>
                             {topicCount(t.id)}
                           </span>
                         </button>
@@ -441,7 +496,7 @@ export function LiveHub({ onJoined, onExit, adventurerProfile, onOpenSanctum }: 
                   </div>
                 )}
 
-                <label className="flex items-center gap-2 text-[11.5px] text-slate-400">
+                <label className="flex items-center gap-2 text-[11.5px]" style={{ color: themeConfig.textSecondary }}>
                   Items per topic
                   <input
                     type="number"
@@ -449,7 +504,12 @@ export function LiveHub({ onJoined, onExit, adventurerProfile, onOpenSanctum }: 
                     max={40}
                     value={config.perTopic}
                     onChange={(e) => patch({ perTopic: Math.max(1, Math.min(40, Number(e.target.value) || 1)) })}
-                    className="w-16 rounded-lg border border-slate-800 bg-slate-950/60 px-2 py-1 text-[11.5px] text-white focus:border-amber-500/50 focus:outline-none"
+                    className="w-16 rounded-lg border px-2 py-1 text-[11.5px] focus:outline-none"
+                    style={{
+                      backgroundColor: themeConfig.bgCardSubtle,
+                      borderColor: themeConfig.border,
+                      color: themeConfig.textPrimary,
+                    }}
                   />
                 </label>
               </div>
@@ -461,16 +521,25 @@ export function LiveHub({ onJoined, onExit, adventurerProfile, onOpenSanctum }: 
                       key={s}
                       type="button"
                       onClick={() => patch({ subject: s })}
-                      className={`rounded-lg border px-2.5 py-1.5 text-[11.5px] font-bold transition-colors cursor-pointer ${
+                      className="rounded-lg border px-2.5 py-1.5 text-[11.5px] font-bold transition-colors cursor-pointer"
+                      style={
                         config.subject === s
-                          ? 'border-amber-500/60 bg-amber-500/15 text-amber-200'
-                          : 'border-slate-800 bg-slate-900 text-slate-400 hover:text-white'
-                      }`}
+                          ? {
+                              borderColor: themeConfig.accent,
+                              backgroundColor: themeConfig.accentBadge,
+                              color: themeConfig.accent,
+                            }
+                          : {
+                              borderColor: themeConfig.border,
+                              backgroundColor: themeConfig.bgCardSubtle,
+                              color: themeConfig.textSecondary,
+                            }
+                      }
                     >
                       {s}
                     </button>
                   ))}
-                  <span className="mx-1 w-px bg-slate-800" />
+                  <span className="mx-1 w-px" style={{ backgroundColor: themeConfig.border }} />
                   {SOURCES.map((s) => (
                     <button
                       key={s}
@@ -479,8 +548,17 @@ export function LiveHub({ onJoined, onExit, adventurerProfile, onOpenSanctum }: 
                       className={`rounded-lg border px-2.5 py-1.5 text-[11.5px] font-semibold transition-colors cursor-pointer ${
                         config.source === s
                           ? 'border-cyan-500/60 bg-cyan-500/15 text-cyan-200'
-                          : 'border-slate-800 bg-slate-900 text-slate-400 hover:text-white'
+                          : ''
                       }`}
+                      style={
+                        config.source === s
+                          ? undefined
+                          : {
+                              borderColor: themeConfig.border,
+                              backgroundColor: themeConfig.bgCardSubtle,
+                              color: themeConfig.textSecondary,
+                            }
+                      }
                     >
                       {s}
                     </button>
@@ -497,7 +575,12 @@ export function LiveHub({ onJoined, onExit, adventurerProfile, onOpenSanctum }: 
                     <select
                       value={config.year}
                       onChange={(e) => patch({ year: Number(e.target.value) })}
-                      className="rounded-lg border border-slate-800 bg-slate-950/60 px-2 py-1.5 text-[11.5px] text-white focus:border-amber-500/50 focus:outline-none"
+                      className="rounded-lg border px-2 py-1.5 text-[11.5px] focus:outline-none"
+                      style={{
+                        backgroundColor: themeConfig.bgCardSubtle,
+                        borderColor: themeConfig.border,
+                        color: themeConfig.textPrimary,
+                      }}
                     >
                       {ALL_YEARS.map((y) => (
                         <option key={y} value={y}>
@@ -508,7 +591,12 @@ export function LiveHub({ onJoined, onExit, adventurerProfile, onOpenSanctum }: 
                     <select
                       value={config.month}
                       onChange={(e) => patch({ month: e.target.value as ExamMonth })}
-                      className="rounded-lg border border-slate-800 bg-slate-950/60 px-2 py-1.5 text-[11.5px] text-white focus:border-amber-500/50 focus:outline-none"
+                      className="rounded-lg border px-2 py-1.5 text-[11.5px] focus:outline-none"
+                      style={{
+                        backgroundColor: themeConfig.bgCardSubtle,
+                        borderColor: themeConfig.border,
+                        color: themeConfig.textPrimary,
+                      }}
                     >
                       {ALL_MONTHS.map((m) => (
                         <option key={m} value={m}>
@@ -517,7 +605,7 @@ export function LiveHub({ onJoined, onExit, adventurerProfile, onOpenSanctum }: 
                       ))}
                     </select>
                     {papers.length > 0 && (
-                      <span className="self-center text-[10.5px] text-slate-500">
+                      <span className="self-center text-[10.5px]" style={{ color: themeConfig.textMuted }}>
                         {papers.length} paper{papers.length === 1 ? '' : 's'} available for this area
                       </span>
                     )}
@@ -529,7 +617,7 @@ export function LiveHub({ onJoined, onExit, adventurerProfile, onOpenSanctum }: 
 
           {/* Clock */}
           <section>
-            <h3 className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">
+            <h3 className="text-[10px] font-bold uppercase tracking-[0.16em]" style={{ color: themeConfig.textMuted }}>
               Clock
             </h3>
             <div className="mt-2 flex flex-wrap gap-1.5">
@@ -538,11 +626,20 @@ export function LiveHub({ onJoined, onExit, adventurerProfile, onOpenSanctum }: 
                   key={d.seconds}
                   type="button"
                   onClick={() => patch({ durationSeconds: d.seconds })}
-                  className={`rounded-lg border px-2.5 py-1.5 text-[11.5px] font-semibold transition-colors cursor-pointer ${
+                  className="rounded-lg border px-2.5 py-1.5 text-[11.5px] font-semibold transition-colors cursor-pointer"
+                  style={
                     config.durationSeconds === d.seconds
-                      ? 'border-amber-500/60 bg-amber-500/15 text-amber-200'
-                      : 'border-slate-800 bg-slate-900 text-slate-400 hover:text-white'
-                  }`}
+                      ? {
+                          borderColor: themeConfig.accent,
+                          backgroundColor: themeConfig.accentBadge,
+                          color: themeConfig.accent,
+                        }
+                      : {
+                          borderColor: themeConfig.border,
+                          backgroundColor: themeConfig.bgCardSubtle,
+                          color: themeConfig.textSecondary,
+                        }
+                  }
                 >
                   {d.label}
                 </button>
@@ -550,11 +647,14 @@ export function LiveHub({ onJoined, onExit, adventurerProfile, onOpenSanctum }: 
             </div>
           </section>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-800 pt-4">
-            <p className="text-[11.5px] text-slate-400">
+          <div
+            className="flex flex-wrap items-center justify-between gap-3 border-t pt-4"
+            style={{ borderColor: themeConfig.border }}
+          >
+            <p className="text-[11.5px]" style={{ color: themeConfig.textSecondary }}>
               {drawCount > 0 ? (
                 <>
-                  <strong className="text-white">{drawCount}</strong> items ·{' '}
+                  <strong style={{ color: themeConfig.textPrimary }}>{drawCount}</strong> items ·{' '}
                   {mode === 'coop' ? 'Co-op' : mode === 'arena' ? 'Guild Arena' : 'Versus'} ·{' '}
                   {visibility === 'private' ? 'code only' : 'public'}
                 </>
@@ -566,7 +666,8 @@ export function LiveHub({ onJoined, onExit, adventurerProfile, onOpenSanctum }: 
               <button
                 type="button"
                 onClick={onOpenSanctum}
-                className="flex items-center gap-1.5 rounded-xl bg-amber-500 px-4 py-2 text-[12px] font-bold text-slate-950 transition-colors hover:bg-amber-400 cursor-pointer"
+                className="flex items-center gap-1.5 rounded-xl px-4 py-2 text-[12px] font-bold transition-opacity hover:opacity-90 cursor-pointer"
+                style={{ backgroundColor: themeConfig.accent, color: themeConfig.accentText }}
               >
                 <Sparkles className="h-3.5 w-3.5" />
                 Complete Sanctum Awakening First
@@ -576,7 +677,8 @@ export function LiveHub({ onJoined, onExit, adventurerProfile, onOpenSanctum }: 
                 type="button"
                 onClick={() => void handleCreate()}
                 disabled={!canCreate}
-                className="flex items-center gap-1.5 rounded-xl bg-amber-500 px-4 py-2 text-[12px] font-bold text-amber-950 transition-colors hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+                className="flex items-center gap-1.5 rounded-xl px-4 py-2 text-[12px] font-bold transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+                style={{ backgroundColor: themeConfig.accent, color: themeConfig.accentText }}
               >
                 {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
                 Open the room
@@ -586,9 +688,12 @@ export function LiveHub({ onJoined, onExit, adventurerProfile, onOpenSanctum }: 
         </div>
       ) : (
         <div className="space-y-4">
-          <div className="rounded-3xl border border-slate-800 bg-slate-900/70 p-5">
-            <h3 className="flex items-center gap-2 font-arnie text-base font-bold text-white">
-              <KeyRound className="h-4 w-4 text-amber-400" />
+          <div
+            className="themed-card rounded-3xl border p-5"
+            style={{ backgroundColor: themeConfig.bgCard, borderColor: themeConfig.border }}
+          >
+            <h3 className="flex items-center gap-2 font-arnie text-base font-bold" style={{ color: themeConfig.textPrimary }}>
+              <KeyRound className="h-4 w-4" style={{ color: themeConfig.accent }} />
               Join with a code
             </h3>
             <div className="mt-3 flex flex-wrap gap-2">
@@ -597,25 +702,34 @@ export function LiveHub({ onJoined, onExit, adventurerProfile, onOpenSanctum }: 
                 onChange={(e) => setCode(e.target.value.toUpperCase().slice(0, 4))}
                 placeholder="K7Q2"
                 maxLength={4}
-                className="w-32 rounded-xl border border-slate-800 bg-slate-950/60 px-3 py-2 text-center font-tech-mono text-lg font-bold tracking-[0.3em] text-white placeholder:text-slate-700 focus:border-amber-500/50 focus:outline-none"
+                className="w-32 rounded-xl border px-3 py-2 text-center font-tech-mono text-lg font-bold tracking-[0.3em] focus:outline-none"
+                style={{
+                  backgroundColor: themeConfig.bgCardSubtle,
+                  borderColor: themeConfig.border,
+                  color: themeConfig.textPrimary,
+                }}
               />
               <button
                 type="button"
                 onClick={() => void handleJoin(code)}
                 disabled={busy || code.length !== 4}
-                className="rounded-xl bg-amber-500 px-4 py-2 text-[12px] font-bold text-amber-950 transition-colors hover:bg-amber-400 disabled:opacity-50 cursor-pointer"
+                className="rounded-xl px-4 py-2 text-[12px] font-bold transition-opacity hover:opacity-90 disabled:opacity-50 cursor-pointer"
+                style={{ backgroundColor: themeConfig.accent, color: themeConfig.accentText }}
               >
                 {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Join'}
               </button>
             </div>
-            <p className="mt-2 text-[10.5px] text-slate-500">
+            <p className="mt-2 text-[10.5px]" style={{ color: themeConfig.textMuted }}>
               Codes never use 0, O, 1, I, L, 5 or 2, so a code read aloud cannot be mistyped.
             </p>
           </div>
 
-          <div className="rounded-3xl border border-slate-800 bg-slate-900/70 p-5">
+          <div
+            className="themed-card rounded-3xl border p-5"
+            style={{ backgroundColor: themeConfig.bgCard, borderColor: themeConfig.border }}
+          >
             <div className="flex items-center justify-between">
-              <h3 className="flex items-center gap-2 font-arnie text-base font-bold text-white">
+              <h3 className="flex items-center gap-2 font-arnie text-base font-bold" style={{ color: themeConfig.textPrimary }}>
                 <Globe className="h-4 w-4 text-cyan-400" />
                 Public rooms
               </h3>
@@ -623,7 +737,12 @@ export function LiveHub({ onJoined, onExit, adventurerProfile, onOpenSanctum }: 
                 type="button"
                 onClick={() => void loadPublic()}
                 disabled={loadingRooms}
-                className="flex items-center gap-1.5 rounded-lg border border-slate-800 px-2.5 py-1 text-[11px] font-semibold text-slate-400 hover:text-white cursor-pointer"
+                className="flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold cursor-pointer hover:opacity-85"
+                style={{
+                  backgroundColor: themeConfig.bgCardSubtle,
+                  borderColor: themeConfig.border,
+                  color: themeConfig.textSecondary,
+                }}
               >
                 <RefreshCw className={`h-3 w-3 ${loadingRooms ? 'animate-spin' : ''}`} />
                 Refresh
@@ -631,7 +750,14 @@ export function LiveHub({ onJoined, onExit, adventurerProfile, onOpenSanctum }: 
             </div>
 
             {publicRooms.length === 0 ? (
-              <p className="mt-3 rounded-xl border border-slate-800 bg-slate-950/40 px-3 py-6 text-center text-[11.5px] text-slate-500">
+              <p
+                className="mt-3 rounded-xl border px-3 py-6 text-center text-[11.5px]"
+                style={{
+                  backgroundColor: themeConfig.bgCardSubtle,
+                  borderColor: themeConfig.border,
+                  color: themeConfig.textMuted,
+                }}
+              >
                 {loadingRooms ? 'Looking…' : 'No public rooms waiting right now.'}
               </p>
             ) : (
@@ -639,18 +765,35 @@ export function LiveHub({ onJoined, onExit, adventurerProfile, onOpenSanctum }: 
                 {publicRooms.map((room) => (
                   <li
                     key={room.code}
-                    className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-800 bg-slate-950/40 px-3 py-2"
+                    className="flex flex-wrap items-center gap-2 rounded-xl border px-3 py-2"
+                    style={{ backgroundColor: themeConfig.bgCardSubtle, borderColor: themeConfig.border }}
                   >
-                    <span className="rounded-lg bg-slate-800 px-2 py-0.5 font-tech-mono text-[12px] font-bold tracking-widest text-white">
+                    <span
+                      className="rounded-lg border px-2 py-0.5 font-tech-mono text-[12px] font-bold tracking-widest"
+                      style={{
+                        backgroundColor: themeConfig.bgCard,
+                        borderColor: themeConfig.border,
+                        color: themeConfig.textPrimary,
+                      }}
+                    >
                       {room.code}
                     </span>
-                    <span className="text-[11.5px] text-slate-300">{roomTitle(room)}</span>
-                    <span className="text-[10.5px] text-slate-500">hosted by {room.hostName}</span>
+                    <span className="text-[11.5px]" style={{ color: themeConfig.textSecondary }}>
+                      {roomTitle(room)}
+                    </span>
+                    <span className="text-[10.5px]" style={{ color: themeConfig.textMuted }}>
+                      hosted by {room.hostName}
+                    </span>
                     <button
                       type="button"
                       onClick={() => void handleJoin(room.code)}
                       disabled={busy}
-                      className="ml-auto rounded-lg border border-amber-500/50 bg-amber-500/15 px-2.5 py-1 text-[11px] font-bold text-amber-200 hover:bg-amber-500/25 disabled:opacity-50 cursor-pointer"
+                      className="ml-auto rounded-lg border px-2.5 py-1 text-[11px] font-bold disabled:opacity-50 cursor-pointer"
+                      style={{
+                        borderColor: `${themeConfig.accent}77`,
+                        backgroundColor: themeConfig.accentBadge,
+                        color: themeConfig.accent,
+                      }}
                     >
                       Join
                     </button>
@@ -678,22 +821,29 @@ function ModeCard({
   title: string;
   blurb: string;
 }) {
+  const { themeConfig } = useTheme();
   return (
     <button
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={`rounded-xl border p-3 text-left transition-colors cursor-pointer ${
+      className="rounded-xl border p-3 text-left transition-colors cursor-pointer"
+      style={
         active
-          ? 'border-amber-500/60 bg-amber-500/10'
-          : 'border-slate-800 bg-slate-950/40 hover:border-slate-700'
-      }`}
+          ? { borderColor: themeConfig.accent, backgroundColor: themeConfig.accentBadge }
+          : { borderColor: themeConfig.border, backgroundColor: themeConfig.bgCardSubtle }
+      }
     >
-      <span className={`flex items-center gap-1.5 text-[12px] font-bold ${active ? 'text-amber-200' : 'text-slate-200'}`}>
+      <span
+        className="flex items-center gap-1.5 text-[12px] font-bold"
+        style={{ color: active ? themeConfig.accent : themeConfig.textPrimary }}
+      >
         {icon}
         {title}
       </span>
-      <span className="mt-1 block text-[11px] leading-relaxed text-slate-400">{blurb}</span>
+      <span className="mt-1 block text-[11px] leading-relaxed" style={{ color: themeConfig.textSecondary }}>
+        {blurb}
+      </span>
     </button>
   );
 }

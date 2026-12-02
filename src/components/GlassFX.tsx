@@ -21,8 +21,8 @@ import React, { useEffect } from 'react';
  * parallax rather than compounding one rotation.
  */
 
-/** Panels are the slate-filled, rounded wrappers — the same set section 17 targets. */
-const PANEL_SELECTOR = '[class*="bg-slate-900"],[class*="bg-slate-950"],.app-card-bg,.hero-aurora';
+/** Panels are the slate-filled or themed rounded wrappers — the same set section 17 targets. */
+const PANEL_SELECTOR = '[class*="bg-slate-900"],[class*="bg-slate-950"],.app-card-bg,.hero-aurora,.themed-card,[data-themed-card="true"]';
 
 /** Nesting deeper than this is a layout container, not a pane of glass. */
 const MAX_DEPTH = 3;

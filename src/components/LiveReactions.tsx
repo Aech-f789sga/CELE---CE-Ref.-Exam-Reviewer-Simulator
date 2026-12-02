@@ -18,6 +18,7 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import { X } from 'lucide-react';
+import { useTheme } from '../context/ThemeContext';
 import {
   BAND_MOODS,
   pickGif,
@@ -34,12 +35,17 @@ import '../styles/live.css';
    -------------------------------------------------------------------------- */
 
 function GifTile({ gif, className = '' }: { gif: GifResult; className?: string }) {
+  const { themeConfig } = useTheme();
   if (!gif.url) {
     // Built-in pack: an emoji card. Same footprint as a GIF so layout does not
     // jump when a provider comes back.
     return (
       <div
-        className={`flex items-center justify-center rounded-xl border border-slate-700 bg-slate-800/80 text-3xl ${className}`}
+        className={`flex items-center justify-center rounded-xl border text-3xl ${className}`}
+        style={{
+          borderColor: themeConfig.border,
+          backgroundColor: themeConfig.bgCardSubtle,
+        }}
         title={gif.title}
       >
         <span className="animate-pulse">{moodEmoji(gif.mood)}</span>
@@ -72,6 +78,7 @@ interface PickerProps {
 }
 
 export function ReactionPicker({ onSend, disabled, compact }: PickerProps) {
+  const { themeConfig } = useTheme();
   const [openMood, setOpenMood] = useState<ReactionMood | null>(null);
   const [gifs, setGifs] = useState<GifResult[]>([]);
   const [loading, setLoading] = useState(false);
@@ -104,11 +111,20 @@ export function ReactionPicker({ onSend, disabled, compact }: PickerProps) {
             onClick={() => setOpenMood((cur) => (cur === mood.id ? null : mood.id))}
             title={mood.label}
             aria-pressed={openMood === mood.id}
-            className={`flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-semibold transition-colors cursor-pointer disabled:opacity-40 ${
+            className="flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-semibold transition-colors cursor-pointer disabled:opacity-40"
+            style={
               openMood === mood.id
-                ? 'border-amber-500/60 bg-amber-500/15 text-amber-200'
-                : 'border-slate-800 bg-slate-900 text-slate-400 hover:text-slate-200'
-            }`}
+                ? {
+                    borderColor: themeConfig.accent,
+                    backgroundColor: themeConfig.accentBadge,
+                    color: themeConfig.accent,
+                  }
+                : {
+                    borderColor: themeConfig.border,
+                    backgroundColor: themeConfig.bgCardSubtle,
+                    color: themeConfig.textSecondary,
+                  }
+            }
           >
             <span className="text-sm leading-none">{mood.emoji}</span>
             {!compact && <span>{mood.label}</span>}
@@ -117,22 +133,32 @@ export function ReactionPicker({ onSend, disabled, compact }: PickerProps) {
       </div>
 
       {openMood && (
-        <div className="absolute bottom-full left-0 z-30 mb-2 w-64 rounded-xl border border-slate-700 bg-slate-900 p-2 shadow-2xl">
+        <div
+          className="absolute bottom-full left-0 z-30 mb-2 w-64 rounded-xl border p-2 shadow-2xl"
+          style={{
+            backgroundColor: themeConfig.bgCard,
+            borderColor: themeConfig.border,
+            color: themeConfig.textPrimary,
+          }}
+        >
           <div className="mb-1.5 flex items-center justify-between px-1">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+            <span className="text-[10px] font-bold uppercase tracking-wider" style={{ color: themeConfig.textMuted }}>
               {REACTION_MOODS.find((m) => m.id === openMood)?.label}
             </span>
             <button
               type="button"
               onClick={() => setOpenMood(null)}
               aria-label="Close"
-              className="text-slate-500 hover:text-white cursor-pointer"
+              className="hover:opacity-80 cursor-pointer"
+              style={{ color: themeConfig.textMuted }}
             >
               <X className="h-3.5 w-3.5" />
             </button>
           </div>
           {loading ? (
-            <p className="px-1 py-4 text-center text-[11px] text-slate-500">Finding a GIF…</p>
+            <p className="px-1 py-4 text-center text-[11px]" style={{ color: themeConfig.textMuted }}>
+              Finding a GIF…
+            </p>
           ) : (
             <div className="grid grid-cols-3 gap-1.5">
               {gifs.map((gif) => (
@@ -143,7 +169,8 @@ export function ReactionPicker({ onSend, disabled, compact }: PickerProps) {
                     onSend(gif, openMood);
                     setOpenMood(null);
                   }}
-                  className="overflow-hidden rounded-lg border border-transparent transition-colors hover:border-amber-500/60 cursor-pointer"
+                  className="overflow-hidden rounded-lg border border-transparent transition-colors hover:opacity-90 cursor-pointer"
+                  style={{ borderColor: themeConfig.border }}
                 >
                   <GifTile gif={gif} className="h-16 w-full" />
                 </button>

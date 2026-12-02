@@ -31,6 +31,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { ArrowUpCircle, X } from 'lucide-react';
+import { useTheme } from '../context/ThemeContext';
 import {
   CHANGE_KIND_LABEL,
   RELEASES,
@@ -57,6 +58,7 @@ interface Props {
 }
 
 export function UpdatePrompt({ onOpenChangelog }: Props) {
+  const { themeConfig } = useTheme();
   const [visible, setVisible] = useState(false);
   const [busy, setBusy] = useState(false);
   const [releases, setReleases] = useState<Release[]>(RELEASES);
@@ -124,19 +126,28 @@ export function UpdatePrompt({ onOpenChangelog }: Props) {
     <div
       role="status"
       aria-live="polite"
-      className="fixed left-1/2 bottom-4 z-[90] w-[min(94vw,32rem)] -translate-x-1/2 rounded-2xl border border-slate-700 bg-slate-900/98 p-3.5 text-slate-100 shadow-[0_14px_40px_rgba(2,6,23,0.6)] backdrop-blur-sm"
+      className="themed-card fixed left-1/2 bottom-4 z-[90] w-[min(94vw,32rem)] -translate-x-1/2 rounded-2xl border p-3.5 shadow-[0_14px_40px_rgba(2,6,23,0.45)] backdrop-blur-sm"
+      style={{
+        backgroundColor: themeConfig.bgCard,
+        borderColor: themeConfig.border,
+        color: themeConfig.textPrimary,
+      }}
     >
       <div className="flex items-start gap-2.5">
-        <ArrowUpCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+        <ArrowUpCircle className="mt-0.5 h-4 w-4 shrink-0" style={{ color: themeConfig.accent }} />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-baseline gap-x-2">
-            <span className="text-[13px] font-semibold text-white">Update ready</span>
+            <span className="text-[13px] font-semibold" style={{ color: themeConfig.textPrimary }}>
+              Update ready
+            </span>
             {latest && (
-              <span className="font-tech-mono text-[10.5px] text-slate-400">v{latest.version}</span>
+              <span className="font-tech-mono text-[10.5px]" style={{ color: themeConfig.textMuted }}>
+                v{latest.version}
+              </span>
             )}
           </div>
           {latest && (
-            <p className="mt-0.5 text-[12px] font-medium leading-snug text-amber-200/90">
+            <p className="mt-0.5 text-[12px] font-medium leading-snug" style={{ color: themeConfig.accent }}>
               {latest.title}
             </p>
           )}
@@ -148,7 +159,8 @@ export function UpdatePrompt({ onOpenChangelog }: Props) {
             setNeedRefresh(false);
           }}
           aria-label="Dismiss"
-          className="-mt-0.5 shrink-0 rounded p-1 text-slate-500 transition-colors hover:text-slate-300 cursor-pointer"
+          className="-mt-0.5 shrink-0 rounded p-1 transition-opacity hover:opacity-80 cursor-pointer"
+          style={{ color: themeConfig.textMuted }}
         >
           <X className="h-3.5 w-3.5" />
         </button>
@@ -157,7 +169,11 @@ export function UpdatePrompt({ onOpenChangelog }: Props) {
       {preview.length > 0 && (
         <ul className="mt-2 space-y-1 pl-[1.6rem]">
           {preview.map((change, i) => (
-            <li key={i} className="flex items-start gap-1.5 text-[11.5px] leading-relaxed text-slate-300">
+            <li
+              key={i}
+              className="flex items-start gap-1.5 text-[11.5px] leading-relaxed"
+              style={{ color: themeConfig.textSecondary }}
+            >
               <span
                 className={`mt-[0.42rem] h-1.5 w-1.5 shrink-0 rounded-full ${DOT[change.kind]}`}
                 aria-hidden="true"
@@ -181,7 +197,8 @@ export function UpdatePrompt({ onOpenChangelog }: Props) {
              * the notes would leave them with no way to take the build.
              */
             onClick={onOpenChangelog}
-            className="text-[11px] font-semibold text-amber-300 underline decoration-amber-500/40 underline-offset-2 transition-colors hover:text-amber-200 cursor-pointer"
+            className="text-[11px] font-semibold underline underline-offset-2 transition-opacity hover:opacity-80 cursor-pointer"
+            style={{ color: themeConfig.accent }}
           >
             {hidden > 0 ? `See all ${latest.changes.length} changes` : 'See all changes'}
           </button>
@@ -191,7 +208,12 @@ export function UpdatePrompt({ onOpenChangelog }: Props) {
             type="button"
             onClick={later}
             disabled={busy}
-            className="rounded-lg border border-slate-700 px-2.5 py-1.5 text-[11.5px] font-semibold text-slate-300 transition-colors hover:border-slate-600 hover:text-white disabled:opacity-60 cursor-pointer"
+            className="rounded-lg border px-2.5 py-1.5 text-[11.5px] font-semibold transition-opacity hover:opacity-85 disabled:opacity-60 cursor-pointer"
+            style={{
+              borderColor: themeConfig.border,
+              backgroundColor: themeConfig.bgCardSubtle,
+              color: themeConfig.textSecondary,
+            }}
           >
             Later
           </button>
@@ -199,7 +221,11 @@ export function UpdatePrompt({ onOpenChangelog }: Props) {
             type="button"
             onClick={apply}
             disabled={busy}
-            className="rounded-lg border border-amber-500/60 bg-amber-500 px-3 py-1.5 text-[11.5px] font-bold text-amber-950 transition-colors hover:bg-amber-400 disabled:opacity-70 cursor-pointer"
+            className="rounded-lg px-3 py-1.5 text-[11.5px] font-bold transition-opacity hover:opacity-90 disabled:opacity-70 cursor-pointer"
+            style={{
+              backgroundColor: themeConfig.accent,
+              color: themeConfig.accentText,
+            }}
           >
             {busy ? 'Updating…' : 'Update now'}
           </button>

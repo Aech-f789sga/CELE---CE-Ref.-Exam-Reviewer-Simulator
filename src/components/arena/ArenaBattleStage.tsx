@@ -39,6 +39,7 @@ import {
   castArenaSkill,
   submitArenaAnswer,
 } from '../../services/arenaRooms';
+import { useTheme } from '../../context/ThemeContext';
 import { AppraisalModal } from './AppraisalCard';
 
 const ARENA_BACKDROP = '/src/assets/images/arena_battle_backdrop_1796095446726.jpg';
@@ -75,6 +76,7 @@ export const ArenaBattleStage: React.FC<ArenaBattleStageProps> = ({
   uid,
   onExit,
 }) => {
+  const { themeConfig } = useTheme();
   const [now, setNow] = useState(() => Date.now());
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [inspected, setInspected] = useState<AppraisalSnapshot | null>(null);
@@ -305,15 +307,19 @@ export const ArenaBattleStage: React.FC<ArenaBattleStageProps> = ({
 
   if (!questions || !currentQuestion) {
     return (
-      <div className="mx-auto max-w-xl rounded-2xl border border-amber-500/40 bg-slate-900/90 p-6 text-center">
-        <AlertTriangle className="mx-auto h-7 w-7 text-amber-400" />
-        <h3 className="mt-2 font-guild text-lg font-bold text-white">
+      <div
+        className="themed-card mx-auto max-w-xl rounded-2xl border p-6 text-center"
+        style={{ backgroundColor: themeConfig.bgCard, borderColor: `${themeConfig.accent}66` }}
+      >
+        <AlertTriangle className="mx-auto h-7 w-7" style={{ color: themeConfig.accent }} />
+        <h3 className="mt-2 font-guild text-lg font-bold" style={{ color: themeConfig.textPrimary }}>
           Unable to load match paper
         </h3>
         <button
           type="button"
           onClick={onExit}
-          className="mt-4 rounded-xl bg-amber-500 px-4 py-2 text-xs font-bold text-slate-950 cursor-pointer"
+          className="mt-4 rounded-xl px-4 py-2 text-xs font-bold cursor-pointer"
+          style={{ backgroundColor: themeConfig.accent, color: themeConfig.accentText }}
         >
           Back to Rooms
         </button>
@@ -388,11 +394,11 @@ export const ArenaBattleStage: React.FC<ArenaBattleStageProps> = ({
 
     return (
       <div
-        className={`relative rounded-2xl border p-4 ${
-          isRed
-            ? 'border-rose-500/40 bg-slate-900/90'
-            : 'border-sky-500/40 bg-slate-900/90'
-        }`}
+        className="themed-card relative rounded-2xl border p-4"
+        style={{
+          backgroundColor: themeConfig.bgCard,
+          borderColor: isRed ? 'rgba(244, 63, 94, 0.45)' : 'rgba(14, 165, 233, 0.45)',
+        }}
       >
         {/* Floating damage/heal popups */}
         {teamFloats.map((fl) => (
@@ -400,10 +406,10 @@ export const ArenaBattleStage: React.FC<ArenaBattleStageProps> = ({
             key={fl.id}
             className={`animate-arena-float pointer-events-none absolute right-4 top-2 z-20 font-tech-mono text-base font-extrabold tabular-nums ${
               fl.tone === 'heal'
-                ? 'text-emerald-300'
+                ? 'text-emerald-400'
                 : fl.tone === 'counter'
-                ? 'text-amber-300'
-                : 'text-rose-300'
+                ? 'text-amber-400'
+                : 'text-rose-400'
             }`}
           >
             {fl.text}
@@ -419,21 +425,24 @@ export const ArenaBattleStage: React.FC<ArenaBattleStageProps> = ({
             )}
             <span
               className={`font-guild text-sm font-bold ${
-                isRed ? 'text-rose-200' : 'text-sky-200'
+                isRed ? 'text-rose-400' : 'text-sky-400'
               }`}
             >
               {teamLabel(teamKey)}
               {teamKey === myTeamKey ? ' (Your Team)' : ''}
             </span>
           </div>
-          <span className="font-tech-mono text-xs font-bold tabular-nums text-white">
+          <span className="font-tech-mono text-xs font-bold tabular-nums" style={{ color: themeConfig.textPrimary }}>
             HP: {teamState.hp}/{teamState.maxHp}
             {teamState.barrierHp > 0 ? ` (+${teamState.barrierHp} Shield)` : ''}
           </span>
         </div>
 
         {/* HP Bar */}
-        <div className="mt-2 h-3 w-full overflow-hidden rounded-md bg-slate-800">
+        <div
+          className="mt-2 h-3 w-full overflow-hidden rounded-md"
+          style={{ backgroundColor: themeConfig.bgCardSubtle }}
+        >
           <div
             className={`h-full transition-all duration-300 ${
               isRed ? 'bg-rose-500' : 'bg-sky-500'
@@ -443,31 +452,31 @@ export const ArenaBattleStage: React.FC<ArenaBattleStageProps> = ({
         </div>
 
         {/* Active Status Indicators (explicit text labels, never color-only) */}
-        <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-slate-300">
+        <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px]" style={{ color: themeConfig.textSecondary }}>
           {teamState.lockedOutRound === arenaState.roundIndex && (
-            <span className="font-semibold text-rose-300">Locked Out This Round</span>
+            <span className="font-semibold text-rose-400">Locked Out This Round</span>
           )}
           {teamState.counterMultiplier > 1.01 && (
-            <span className="font-semibold text-amber-300">
+            <span className="font-semibold text-amber-400">
               Counter-Attack Ready ({teamState.counterMultiplier}x)
             </span>
           )}
           {teamState.deflectPct > 0 && (
-            <span className="text-emerald-300">Deflect {teamState.deflectPct}%</span>
+            <span className="text-emerald-400">Deflect {teamState.deflectPct}%</span>
           )}
           {teamState.bouncePct > 0 && (
-            <span className="text-violet-300">Mirror Bounce {teamState.bouncePct}%</span>
+            <span className="text-violet-400">Mirror Bounce {teamState.bouncePct}%</span>
           )}
           {teamState.glitchedUntil > now && (
-            <span className="text-fuchsia-300">Question Glitched</span>
+            <span className="text-fuchsia-400">Question Glitched</span>
           )}
           {teamState.clockHasteUntil > now && (
-            <span className="text-amber-300">
+            <span className="text-amber-400">
               Clock Hasted ({teamState.clockHasteFactor.toFixed(1)}x)
             </span>
           )}
           {teamState.silencedUntil > now && (
-            <span className="text-rose-300">Silenced</span>
+            <span className="text-rose-400">Silenced</span>
           )}
         </div>
 
@@ -478,13 +487,18 @@ export const ArenaBattleStage: React.FC<ArenaBattleStageProps> = ({
               key={m.uid}
               type="button"
               onClick={() => setInspected(m.appraisal)}
-              className="flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950/75 px-2.5 py-1 text-[11px] text-slate-200 hover:border-amber-500/50 cursor-pointer"
+              className="flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] transition-opacity hover:opacity-85 cursor-pointer"
+              style={{
+                backgroundColor: themeConfig.bgCardSubtle,
+                borderColor: themeConfig.border,
+                color: themeConfig.textPrimary,
+              }}
             >
-              <span className="font-guild font-bold text-amber-300">
+              <span className="font-guild font-bold" style={{ color: themeConfig.accent }}>
                 {m.appraisal.rankTier}
               </span>
               <span className="max-w-[110px] truncate">{m.name}</span>
-              <Eye className="h-3 w-3 text-slate-400" />
+              <Eye className="h-3 w-3" style={{ color: themeConfig.textMuted }} />
             </button>
           ))}
         </div>
@@ -495,23 +509,28 @@ export const ArenaBattleStage: React.FC<ArenaBattleStageProps> = ({
   return (
     <div className="mx-auto max-w-6xl space-y-4">
       {/* Top Arena Bar */}
-      <div className="relative overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/95 px-5 py-3">
+      <div
+        className="themed-card relative overflow-hidden rounded-2xl border px-5 py-3"
+        style={{ backgroundColor: themeConfig.bgCard, borderColor: themeConfig.border }}
+      >
         <img
           src={ARENA_BACKDROP}
           alt="Guild Arena Colosseum"
           referrerPolicy="no-referrer"
-          className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-20"
+          className={`pointer-events-none absolute inset-0 h-full w-full object-cover ${
+            themeConfig.category === 'light' ? 'opacity-10' : 'opacity-20'
+          }`}
           onError={(e) => {
             (e.currentTarget as HTMLImageElement).style.display = 'none';
           }}
         />
         <div className="relative flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3 text-xs text-slate-300">
-            <span className="font-guild text-sm font-bold text-white">
+          <div className="flex items-center gap-3 text-xs" style={{ color: themeConfig.textSecondary }}>
+            <span className="font-guild text-sm font-bold" style={{ color: themeConfig.textPrimary }}>
               Guild Arena · Round {arenaState.roundIndex + 1}/{totalQuestions}
             </span>
             <span>·</span>
-            <span className="font-tech-mono tabular-nums text-amber-300">
+            <span className="font-tech-mono tabular-nums" style={{ color: themeConfig.accent }}>
               {diffInfo.tier} ({diffInfo.baseDamage} Base DMG)
             </span>
           </div>
@@ -520,11 +539,16 @@ export const ArenaBattleStage: React.FC<ArenaBattleStageProps> = ({
             <span
               className={`font-tech-mono text-sm font-bold tabular-nums ${
                 isClockHasted
-                  ? 'text-rose-300'
+                  ? 'text-rose-400'
                   : roundRemainingSec <= 8
-                  ? 'text-amber-300'
-                  : 'text-slate-100'
+                  ? 'text-amber-400'
+                  : ''
               }`}
+              style={
+                !isClockHasted && roundRemainingSec > 8
+                  ? { color: themeConfig.textPrimary }
+                  : undefined
+              }
             >
               {roundRemainingSec}s {isClockHasted ? '(HASTED)' : ''}
             </span>
@@ -532,7 +556,12 @@ export const ArenaBattleStage: React.FC<ArenaBattleStageProps> = ({
             <button
               type="button"
               onClick={() => setSoundEnabled((s) => !s)}
-              className="rounded-lg border border-slate-700 bg-slate-950/80 p-1.5 text-slate-300 hover:text-white cursor-pointer"
+              className="rounded-lg border p-1.5 transition-opacity hover:opacity-85 cursor-pointer"
+              style={{
+                backgroundColor: themeConfig.bgCardSubtle,
+                borderColor: themeConfig.border,
+                color: themeConfig.textSecondary,
+              }}
               title={soundEnabled ? 'Mute battle sound effects' : 'Enable sound effects'}
             >
               {soundEnabled ? (
@@ -545,7 +574,12 @@ export const ArenaBattleStage: React.FC<ArenaBattleStageProps> = ({
             <button
               type="button"
               onClick={onExit}
-              className="flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-950/80 px-2.5 py-1.5 text-xs font-semibold text-slate-300 hover:text-white cursor-pointer"
+              className="flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-opacity hover:opacity-85 cursor-pointer"
+              style={{
+                backgroundColor: themeConfig.bgCardSubtle,
+                borderColor: themeConfig.border,
+                color: themeConfig.textSecondary,
+              }}
             >
               <LogOut className="h-3.5 w-3.5" />
               Leave
@@ -563,7 +597,10 @@ export const ArenaBattleStage: React.FC<ArenaBattleStageProps> = ({
       {/* Center Stage: Shared Question + Combat Chronicle */}
       <div className="grid gap-4 lg:grid-cols-3">
         {/* Shared Question Card (2 cols) */}
-        <div className="relative rounded-2xl border border-slate-800 bg-slate-900/90 p-5 lg:col-span-2">
+        <div
+          className="themed-card relative rounded-2xl border p-5 lg:col-span-2"
+          style={{ backgroundColor: themeConfig.bgCard, borderColor: themeConfig.border }}
+        >
           {/* Glitch Veil Overlay */}
           {isGlitched && !roundResolved && (
             <div className="mb-4 rounded-xl border border-fuchsia-500/60 bg-fuchsia-950/40 px-4 py-3 text-xs text-fuchsia-200">
@@ -578,32 +615,46 @@ export const ArenaBattleStage: React.FC<ArenaBattleStageProps> = ({
 
           {/* Round Claim Banner */}
           {arenaState.roundSummaryText && (
-            <div className="mb-4 rounded-xl border border-amber-500/50 bg-amber-500/15 px-4 py-2.5 text-xs font-semibold text-amber-200">
+            <div
+              className="mb-4 rounded-xl border px-4 py-2.5 text-xs font-semibold"
+              style={{
+                borderColor: `${themeConfig.accent}66`,
+                backgroundColor: themeConfig.accentBadge,
+                color: themeConfig.accent,
+              }}
+            >
               {arenaState.roundSummaryText}
             </div>
           )}
 
           {/* Counter-Attack / Lockout Notices */}
           {!roundResolved && isTeamLockedOut && (
-            <div className="mb-4 rounded-xl border border-rose-500/50 bg-rose-500/15 px-4 py-2.5 text-xs font-semibold text-rose-200">
+            <div className="mb-4 rounded-xl border border-rose-500/50 bg-rose-500/15 px-4 py-2.5 text-xs font-semibold text-rose-300">
               Your team missed this question and is locked out! Enemy Counter-Attack is armed.
             </div>
           )}
           {!roundResolved && !isTeamLockedOut && myTeam.counterMultiplier > 1.01 && (
-            <div className="mb-4 rounded-xl border border-amber-500/60 bg-amber-500/15 px-4 py-2.5 text-xs font-bold text-amber-200">
+            <div
+              className="mb-4 rounded-xl border px-4 py-2.5 text-xs font-bold"
+              style={{
+                borderColor: `${themeConfig.accent}88`,
+                backgroundColor: themeConfig.accentBadge,
+                color: themeConfig.accent,
+              }}
+            >
               Enemy Missed — Answer correctly now for a {myTeam.counterMultiplier}x Counter-Attack!
             </div>
           )}
 
           {/* Active Hint / Oracle Banner */}
           {activeHintText && !roundResolved && (
-            <div className="mb-4 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-2.5 text-xs text-emerald-200">
+            <div className="mb-4 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-2.5 text-xs text-emerald-300">
               <span className="font-semibold">Scholar Hint: </span>
               {activeHintText}
             </div>
           )}
 
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs" style={{ color: themeConfig.textMuted }}>
             <span>
               {currentQuestion.subject} · {currentQuestion.category}
             </span>
@@ -612,13 +663,13 @@ export const ArenaBattleStage: React.FC<ArenaBattleStageProps> = ({
             </span>
           </div>
 
-          <div className="mt-3 text-[15px] leading-relaxed text-slate-100">
+          <div className="mt-3 text-[15px] leading-relaxed" style={{ color: themeConfig.textPrimary }}>
             {isGlitched ? (
-              <p className="font-tech-mono text-sm tracking-wider text-fuchsia-300/90 select-none">
+              <p className="font-tech-mono text-sm tracking-wider text-fuchsia-400 select-none">
                 {scrambleText(currentQuestion.text, Math.floor(now / 250))}
               </p>
             ) : (
-              <MathView text={currentQuestion.text} />
+              <MathView text={currentQuestion.text} style={{ color: themeConfig.textPrimary }} />
             )}
           </div>
 
@@ -646,31 +697,47 @@ export const ArenaBattleStage: React.FC<ArenaBattleStageProps> = ({
                   onClick={() => void handleAnswer(opt.label)}
                   className={`flex items-start gap-3 rounded-xl border p-3.5 text-left transition-colors cursor-pointer ${
                     isOracle
-                      ? 'border-yellow-400 bg-yellow-500/15 text-yellow-100'
+                      ? 'border-yellow-400 bg-yellow-500/15'
                       : eliminated
-                      ? 'border-slate-800/60 bg-slate-950/30 text-slate-600 line-through opacity-50'
-                      : 'border-slate-800 bg-slate-950/70 text-slate-200 hover:border-amber-500/60 hover:bg-slate-950'
+                      ? 'line-through opacity-45'
+                      : ''
                   } disabled:cursor-not-allowed`}
+                  style={
+                    isOracle
+                      ? { color: themeConfig.textPrimary }
+                      : {
+                          backgroundColor: themeConfig.bgCardSubtle,
+                          borderColor: themeConfig.border,
+                          color: themeConfig.textPrimary,
+                        }
+                  }
                 >
                   <span
                     className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border font-tech-mono text-xs font-bold ${
-                      isOracle
-                        ? 'border-yellow-400 bg-yellow-400 text-slate-950'
-                        : 'border-slate-700 bg-slate-900 text-amber-300'
+                      isOracle ? 'border-yellow-400 bg-yellow-400 text-slate-950' : ''
                     }`}
+                    style={
+                      isOracle
+                        ? undefined
+                        : {
+                            backgroundColor: themeConfig.bgCard,
+                            borderColor: themeConfig.border,
+                            color: themeConfig.accent,
+                          }
+                    }
                   >
                     {opt.label}
                   </span>
                   <div className="min-w-0 flex-1 text-sm leading-snug">
                     {isGlitched ? (
-                      <span className="font-tech-mono text-xs text-fuchsia-300/80">
+                      <span className="font-tech-mono text-xs text-fuchsia-400">
                         {scrambleText(opt.text, Math.floor(now / 250))}
                       </span>
                     ) : (
-                      <MathView text={opt.text} />
+                      <MathView text={opt.text} style={{ color: themeConfig.textPrimary }} />
                     )}
                     {isOracle && (
-                      <p className="mt-1 text-[11px] font-semibold text-yellow-300">
+                      <p className="mt-1 text-[11px] font-semibold text-yellow-400">
                         Oracle True Sight Answer
                       </p>
                     )}
@@ -682,23 +749,33 @@ export const ArenaBattleStage: React.FC<ArenaBattleStageProps> = ({
         </div>
 
         {/* Turn-by-Turn Battle Chronicle (1 col) */}
-        <div className="flex flex-col rounded-2xl border border-slate-800 bg-slate-900/90 p-4">
-          <h3 className="flex items-center gap-1.5 border-b border-slate-800 pb-2.5 font-guild text-sm font-bold text-white">
-            <Flame className="h-4 w-4 text-amber-400" />
+        <div
+          className="themed-card flex flex-col rounded-2xl border p-4"
+          style={{ backgroundColor: themeConfig.bgCard, borderColor: themeConfig.border }}
+        >
+          <h3
+            className="flex items-center gap-1.5 border-b pb-2.5 font-guild text-sm font-bold"
+            style={{ borderColor: themeConfig.border, color: themeConfig.textPrimary }}
+          >
+            <Flame className="h-4 w-4" style={{ color: themeConfig.accent }} />
             Battle Chronicle
           </h3>
           <div className="mt-2.5 flex-1 space-y-2 overflow-y-auto max-h-[340px] pr-1">
             {arenaState.logs.length === 0 ? (
-              <p className="py-8 text-center text-xs text-slate-500">
+              <p className="py-8 text-center text-xs" style={{ color: themeConfig.textMuted }}>
                 First correct answer deals automatic strike damage.
               </p>
             ) : (
               arenaState.logs.map((entry) => (
                 <div
                   key={entry.id}
-                  className="rounded-lg border border-slate-800/80 bg-slate-950/60 px-3 py-2 text-xs"
+                  className="rounded-lg border px-3 py-2 text-xs"
+                  style={{
+                    backgroundColor: themeConfig.bgCardSubtle,
+                    borderColor: themeConfig.border,
+                  }}
                 >
-                  <p className="font-tech-mono text-[10px] text-slate-500">
+                  <p className="font-tech-mono text-[10px]" style={{ color: themeConfig.textMuted }}>
                     Round {entry.round} ·{' '}
                     <span
                       className={
@@ -706,13 +783,16 @@ export const ArenaBattleStage: React.FC<ArenaBattleStageProps> = ({
                           ? 'text-rose-400'
                           : entry.team === 'blue'
                           ? 'text-sky-400'
-                          : 'text-amber-300'
+                          : ''
                       }
+                      style={entry.team === 'neutral' ? { color: themeConfig.accent } : undefined}
                     >
                       {entry.team === 'neutral' ? 'Arbiter' : teamLabel(entry.team)}
                     </span>
                   </p>
-                  <p className="mt-0.5 leading-snug text-slate-200">{entry.text}</p>
+                  <p className="mt-0.5 leading-snug" style={{ color: themeConfig.textPrimary }}>
+                    {entry.text}
+                  </p>
                 </div>
               ))
             )}
@@ -722,14 +802,20 @@ export const ArenaBattleStage: React.FC<ArenaBattleStageProps> = ({
 
       {/* Bottom 4-Skill Active Battle Bar (Mana + Cooldowns + Off-Role 50% indicator) */}
       {me && (
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/95 p-4">
+        <div
+          className="themed-card rounded-2xl border p-4"
+          style={{ backgroundColor: themeConfig.bgCard, borderColor: themeConfig.border }}
+        >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
-              <span className="flex items-center gap-1.5 text-xs font-semibold text-sky-300">
+              <span className="flex items-center gap-1.5 text-xs font-semibold text-sky-400">
                 <Zap className="h-4 w-4" />
                 Mana Pool:
               </span>
-              <div className="h-2.5 w-40 overflow-hidden rounded-md bg-slate-800">
+              <div
+                className="h-2.5 w-40 overflow-hidden rounded-md"
+                style={{ backgroundColor: themeConfig.bgCardSubtle }}
+              >
                 <div
                   className="h-full bg-sky-500 transition-all"
                   style={{
@@ -737,13 +823,13 @@ export const ArenaBattleStage: React.FC<ArenaBattleStageProps> = ({
                   }}
                 />
               </div>
-              <span className="font-tech-mono text-xs font-bold tabular-nums text-sky-200">
+              <span className="font-tech-mono text-xs font-bold tabular-nums text-sky-400">
                 {me.mp}/{me.maxMp} MP
               </span>
             </div>
 
             {castNotice && (
-              <span className="text-xs font-medium text-rose-300">{castNotice}</span>
+              <span className="text-xs font-medium text-rose-400">{castNotice}</span>
             )}
           </div>
 
@@ -777,33 +863,39 @@ export const ArenaBattleStage: React.FC<ArenaBattleStageProps> = ({
                   disabled={!canCast}
                   onClick={() => void handleCastSkill(slot.id)}
                   className={`flex flex-col justify-between rounded-xl border p-3 text-left transition-colors cursor-pointer ${
-                    canCast
-                      ? `${c.border} ${c.bg} hover:border-amber-400`
-                      : 'border-slate-800 bg-slate-950/50 opacity-50'
+                    canCast ? `${c.border} ${c.bg}` : 'opacity-50'
                   } disabled:cursor-not-allowed`}
+                  style={
+                    canCast
+                      ? undefined
+                      : {
+                          backgroundColor: themeConfig.bgCardSubtle,
+                          borderColor: themeConfig.border,
+                        }
+                  }
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <span className="truncate text-xs font-bold text-white">
+                    <span className="truncate text-xs font-bold" style={{ color: themeConfig.textPrimary }}>
                       {def.name}
                     </span>
-                    <span className="font-tech-mono text-[11px] tabular-nums text-sky-300 shrink-0">
+                    <span className="font-tech-mono text-[11px] tabular-nums text-sky-400 shrink-0">
                       {manaCost} MP
                     </span>
                   </div>
-                  <p className="mt-1 line-clamp-2 text-[11px] text-slate-300">
+                  <p className="mt-1 line-clamp-2 text-[11px]" style={{ color: themeConfig.textSecondary }}>
                     {formatSkillDescription(def, me.appraisal.roleId, slot.level)}
                   </p>
                   <div className="mt-2 flex items-center justify-between text-[10.5px] font-tech-mono tabular-nums">
                     <span className={c.text}>
                       {def.rarity} · Lv.{slot.level}
                       {eff.isOffRole && (
-                        <span className="ml-1 inline-flex items-center gap-0.5 text-rose-300">
+                        <span className="ml-1 inline-flex items-center gap-0.5 text-rose-400">
                           <ShieldAlert className="h-2.5 w-2.5" />
                           50% Off-Role
                         </span>
                       )}
                     </span>
-                    <span className={onCd > 0 ? 'text-amber-300' : 'text-emerald-300'}>
+                    <span className={onCd > 0 ? 'text-amber-400' : 'text-emerald-400'}>
                       {onCd > 0 ? `CD ${onCd}r` : 'Ready'}
                     </span>
                   </div>

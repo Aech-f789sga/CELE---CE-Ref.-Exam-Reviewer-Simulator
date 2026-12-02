@@ -11,6 +11,7 @@
  */
 import { useEffect, useRef } from 'react';
 import { X, Sparkles } from 'lucide-react';
+import { useTheme } from '../context/ThemeContext';
 import {
   CHANGE_KIND_LABEL,
   RELEASES,
@@ -35,6 +36,7 @@ const KIND_STYLE: Record<ChangeKind, { chip: string; dot: string }> = {
 };
 
 export function ChangelogModal({ onClose }: Props) {
+  const { themeConfig } = useTheme();
   const panelRef = useRef<HTMLDivElement | null>(null);
 
   // Escape closes, and the panel takes focus so the dialog is reachable without
@@ -54,7 +56,7 @@ export function ChangelogModal({ onClose }: Props) {
 
   return (
     <div
-      className="fixed inset-0 z-[130] flex items-start justify-center overflow-y-auto p-4 sm:p-6 bg-slate-950/85 backdrop-blur-sm"
+      className="fixed inset-0 z-[130] flex items-start justify-center overflow-y-auto p-4 sm:p-6 bg-black/75 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-labelledby="changelog-title"
@@ -65,18 +67,37 @@ export function ChangelogModal({ onClose }: Props) {
       <div
         ref={panelRef}
         tabIndex={-1}
-        className="w-full max-w-2xl my-auto rounded-2xl border border-slate-700 bg-slate-900 shadow-2xl overflow-hidden outline-none"
+        className="themed-card w-full max-w-2xl my-auto rounded-2xl border shadow-2xl overflow-hidden outline-none"
+        style={{
+          backgroundColor: themeConfig.bgCard,
+          borderColor: themeConfig.border,
+          color: themeConfig.textPrimary,
+        }}
       >
-        <div className="flex items-start justify-between gap-4 border-b border-slate-800 px-5 py-4 sm:px-6">
+        <div
+          className="flex items-start justify-between gap-4 border-b px-5 py-4 sm:px-6"
+          style={{ borderColor: themeConfig.border }}
+        >
           <div className="min-w-0">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-amber-300">
+            <span
+              className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.14em]"
+              style={{
+                borderColor: `${themeConfig.accent}66`,
+                backgroundColor: themeConfig.accentBadge,
+                color: themeConfig.accent,
+              }}
+            >
               <Sparkles className="w-3 h-3" />
               Release notes
             </span>
-            <h2 id="changelog-title" className="mt-2 font-arnie text-xl font-bold text-white">
+            <h2
+              id="changelog-title"
+              className="mt-2 font-arnie text-xl font-bold"
+              style={{ color: themeConfig.textPrimary }}
+            >
               What&rsquo;s new
             </h2>
-            <p className="mt-1 text-xs text-slate-400">
+            <p className="mt-1 text-xs" style={{ color: themeConfig.textMuted }}>
               Every change to the reviewer and the question bank, newest first.
             </p>
           </div>
@@ -84,7 +105,12 @@ export function ChangelogModal({ onClose }: Props) {
             type="button"
             onClick={onClose}
             aria-label="Close release notes"
-            className="shrink-0 rounded-lg border border-slate-700 p-1.5 text-slate-400 transition-colors hover:border-slate-600 hover:text-slate-200 cursor-pointer"
+            className="shrink-0 rounded-lg border p-1.5 transition-opacity hover:opacity-85 cursor-pointer"
+            style={{
+              backgroundColor: themeConfig.bgCardSubtle,
+              borderColor: themeConfig.border,
+              color: themeConfig.textSecondary,
+            }}
           >
             <X className="w-4 h-4" />
           </button>
@@ -96,30 +122,54 @@ export function ChangelogModal({ onClose }: Props) {
               <li key={release.version} className="relative pl-4">
                 {/* A spine down the left edge, so the list reads as a timeline
                     rather than as unrelated blocks. */}
-                <span className="absolute left-0 top-1.5 bottom-0 w-px bg-slate-800" aria-hidden="true" />
                 <span
-                  className={`absolute left-0 top-1.5 w-px h-8 ${
-                    index === 0 ? 'bg-amber-400' : 'bg-slate-700'
-                  }`}
+                  className="absolute left-0 top-1.5 bottom-0 w-px"
+                  style={{ backgroundColor: themeConfig.border }}
+                  aria-hidden="true"
+                />
+                <span
+                  className="absolute left-0 top-1.5 w-px h-8"
+                  style={{
+                    backgroundColor: index === 0 ? themeConfig.accent : themeConfig.border,
+                  }}
                   aria-hidden="true"
                 />
                 <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-                  <span className="font-tech-mono text-[11px] font-bold text-slate-300">
+                  <span
+                    className="font-tech-mono text-[11px] font-bold"
+                    style={{ color: themeConfig.textSecondary }}
+                  >
                     v{release.version}
                   </span>
-                  <span className="text-[11px] text-slate-500">{formatReleaseDate(release.date)}</span>
+                  <span className="text-[11px]" style={{ color: themeConfig.textMuted }}>
+                    {formatReleaseDate(release.date)}
+                  </span>
                   {index === 0 && (
-                    <span className="rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider text-amber-300">
+                    <span
+                      className="rounded border px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider"
+                      style={{
+                        borderColor: `${themeConfig.accent}66`,
+                        backgroundColor: themeConfig.accentBadge,
+                        color: themeConfig.accent,
+                      }}
+                    >
                       Latest
                     </span>
                   )}
                 </div>
-                <h3 className="mt-1 text-[13.5px] font-semibold leading-snug text-slate-100">
+                <h3
+                  className="mt-1 text-[13.5px] font-semibold leading-snug"
+                  style={{ color: themeConfig.textPrimary }}
+                >
                   {release.title}
                 </h3>
                 <ul className="mt-2 space-y-1.5">
                   {release.changes.map((change, i) => (
-                    <li key={i} className="flex items-start gap-2 text-[12px] leading-relaxed text-slate-300">
+                    <li
+                      key={i}
+                      className="flex items-start gap-2 text-[12px] leading-relaxed"
+                      style={{ color: themeConfig.textSecondary }}
+                    >
                       <span
                         className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${KIND_STYLE[change.kind].dot}`}
                         aria-hidden="true"
@@ -142,7 +192,14 @@ export function ChangelogModal({ onClose }: Props) {
           </ol>
         </div>
 
-        <div className="border-t border-slate-800 px-5 py-3 text-[10.5px] leading-relaxed text-slate-500 sm:px-6">
+        <div
+          className="border-t px-5 py-3 text-[10.5px] leading-relaxed sm:px-6"
+          style={{
+            borderColor: themeConfig.border,
+            backgroundColor: themeConfig.bgCardSubtle,
+            color: themeConfig.textMuted,
+          }}
+        >
           The log begins on 20 Nov 2026. Papers, solutions and sittings from before that
           date are unchanged.
         </div>

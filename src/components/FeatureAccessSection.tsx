@@ -60,33 +60,62 @@ export function FeatureAccessSection({
 
   return (
     <div
-      className="rounded-3xl border p-6 shadow-xl space-y-5 animate-in fade-in"
+      className="themed-card rounded-3xl border p-6 shadow-xl space-y-5 animate-in fade-in"
       style={{ backgroundColor: themeConfig.bgCard, borderColor: themeConfig.border }}
     >
-      <div className="flex items-center space-x-3 pb-4 border-b border-slate-800">
-        <div className="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-300 flex items-center justify-center">
+      <div
+        className="flex items-center space-x-3 pb-4 border-b"
+        style={{ borderColor: themeConfig.border }}
+      >
+        <div
+          className="w-10 h-10 rounded-xl flex items-center justify-center"
+          style={{
+            backgroundColor: themeConfig.accentBadge,
+            color: themeConfig.accent,
+          }}
+        >
           <Layers className="w-5 h-5" />
         </div>
         <div>
-          <h3 className="font-bold text-white text-lg">Feature Access</h3>
-          <p className="text-xs text-slate-400">Exam modes you can open or close for everyone else.</p>
+          <h3 className="font-bold text-lg" style={{ color: themeConfig.textPrimary }}>
+            Feature Access
+          </h3>
+          <p className="text-xs" style={{ color: themeConfig.textMuted }}>
+            Exam modes you can open or close for everyone else.
+          </p>
         </div>
       </div>
 
-      <div className="rounded-2xl border border-slate-800 bg-slate-950/50 p-4 flex flex-col sm:flex-row sm:items-center gap-4">
+      <div
+        className="rounded-2xl border p-4 flex flex-col sm:flex-row sm:items-center gap-4"
+        style={{
+          borderColor: themeConfig.border,
+          backgroundColor: themeConfig.bgCardSubtle,
+        }}
+      >
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-sm font-bold text-white">By topics exam</span>
+            <span className="text-sm font-bold" style={{ color: themeConfig.textPrimary }}>
+              By topics exam
+            </span>
             <span
               data-testid="topic-status"
               className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
-                unlocked ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-800 text-slate-400'
+                unlocked ? 'bg-emerald-500/20 text-emerald-400' : ''
               }`}
+              style={
+                unlocked
+                  ? undefined
+                  : {
+                      backgroundColor: themeConfig.bgCard,
+                      color: themeConfig.textMuted,
+                    }
+              }
             >
               {unlocked === null ? 'Checking…' : unlocked ? 'Open to everyone' : 'Admin only'}
             </span>
           </div>
-          <p className="text-xs text-slate-400 mt-1">
+          <p className="text-xs mt-1" style={{ color: themeConfig.textSecondary }}>
             Topic drills across Algebra, Trigonometry, Geometry, Calculus, Statics and Fluid
             Mechanics. While this is off, reviewees still see the entry but it shows as locked;
             unlocking takes effect on their screens straight away, with no reload.
@@ -101,8 +130,16 @@ export function FeatureAccessSection({
           disabled={busy}
           onClick={() => onToggle(unlocked !== true)}
           className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
-            unlocked ? 'bg-emerald-500 border-emerald-400' : 'bg-slate-800 border-slate-700'
+            unlocked ? 'bg-emerald-500 border-emerald-400' : ''
           }`}
+          style={
+            unlocked
+              ? undefined
+              : {
+                  backgroundColor: themeConfig.bgCard,
+                  borderColor: themeConfig.border,
+                }
+          }
         >
           <span
             className={`inline-block h-5 w-5 rounded-full bg-white shadow transition-transform ${
@@ -114,17 +151,31 @@ export function FeatureAccessSection({
 
       {/* Multiplayer. Same switch, separate document — closing topic drills
           must never close a room someone is already sitting in. */}
-      <div className="rounded-2xl border border-slate-800 bg-slate-950/50 p-4 flex flex-col sm:flex-row sm:items-center gap-4">
+      <div
+        className="rounded-2xl border p-4 flex flex-col sm:flex-row sm:items-center gap-4"
+        style={{
+          borderColor: themeConfig.border,
+          backgroundColor: themeConfig.bgCardSubtle,
+        }}
+      >
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-sm font-bold text-white">Multiplayer</span>
+            <span className="text-sm font-bold" style={{ color: themeConfig.textPrimary }}>
+              Multiplayer
+            </span>
             <span
               data-testid="multiplayer-status"
               className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
-                multiplayerUnlocked
-                  ? 'bg-emerald-500/20 text-emerald-300'
-                  : 'bg-slate-800 text-slate-400'
+                multiplayerUnlocked ? 'bg-emerald-500/20 text-emerald-400' : ''
               }`}
+              style={
+                multiplayerUnlocked
+                  ? undefined
+                  : {
+                      backgroundColor: themeConfig.bgCard,
+                      color: themeConfig.textMuted,
+                    }
+              }
             >
               {multiplayerUnlocked === null
                 ? 'Checking…'
@@ -133,7 +184,7 @@ export function FeatureAccessSection({
                 : 'Admin only'}
             </span>
           </div>
-          <p className="text-xs text-slate-400 mt-1">
+          <p className="text-xs mt-1" style={{ color: themeConfig.textSecondary }}>
             Create and join live rooms for co-op, versus and Guild Arena papers. While this is off,
             reviewees still see the tab but it is marked locked and cannot be opened; admins keep
             access. A room already in progress is not evicted — no new rooms or joins are accepted.
@@ -148,8 +199,16 @@ export function FeatureAccessSection({
           disabled={liveBusy}
           onClick={() => onToggleMultiplayer(multiplayerUnlocked !== true)}
           className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
-            multiplayerUnlocked ? 'bg-emerald-500 border-emerald-400' : 'bg-slate-800 border-slate-700'
+            multiplayerUnlocked ? 'bg-emerald-500 border-emerald-400' : ''
           }`}
+          style={
+            multiplayerUnlocked
+              ? undefined
+              : {
+                  backgroundColor: themeConfig.bgCard,
+                  borderColor: themeConfig.border,
+                }
+          }
         >
           <span
             className={`inline-block h-5 w-5 rounded-full bg-white shadow transition-transform ${
@@ -160,25 +219,38 @@ export function FeatureAccessSection({
       </div>
 
       {onResetAwakenAll && (
-        <div className="rounded-2xl border border-slate-800 bg-slate-950/50 p-4 flex flex-col sm:flex-row sm:items-center gap-4">
+        <div
+          className="rounded-2xl border p-4 flex flex-col sm:flex-row sm:items-center gap-4"
+          style={{
+            borderColor: themeConfig.border,
+            backgroundColor: themeConfig.bgCardSubtle,
+          }}
+        >
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-sm font-bold text-white">
+              <span className="text-sm font-bold" style={{ color: themeConfig.textPrimary }}>
                 Guild Arena Global Awakening Reset
               </span>
               {awakeningEpoch !== null && (
-                <span className="px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/30 text-[10px] font-tech-mono font-bold text-amber-200">
+                <span
+                  className="px-2 py-0.5 rounded-md border text-[10px] font-tech-mono font-bold"
+                  style={{
+                    backgroundColor: themeConfig.accentBadge,
+                    borderColor: `${themeConfig.accent}55`,
+                    color: themeConfig.accent,
+                  }}
+                >
                   Epoch v{awakeningEpoch}
                 </span>
               )}
             </div>
-            <p className="text-xs text-slate-400 mt-1">
+            <p className="text-xs mt-1" style={{ color: themeConfig.textSecondary }}>
               Resets Role, Species, and Holy Orb Blessing status for all adventurers so everyone
               re-awakens with updated Role &amp; Species skill probabilities while preserving wins
               and Skill Points.
             </p>
             {awakenMessage && (
-              <p className="mt-1.5 text-[11px] font-medium text-emerald-300">{awakenMessage}</p>
+              <p className="mt-1.5 text-[11px] font-medium text-emerald-400">{awakenMessage}</p>
             )}
           </div>
 
@@ -186,7 +258,12 @@ export function FeatureAccessSection({
             type="button"
             disabled={resettingAwaken}
             onClick={onResetAwakenAll}
-            className="inline-flex items-center gap-1.5 shrink-0 rounded-xl border border-amber-500/40 bg-amber-500/15 px-4 py-2 text-xs font-bold text-amber-200 hover:bg-amber-500/25 disabled:opacity-50 cursor-pointer"
+            className="inline-flex items-center gap-1.5 shrink-0 rounded-xl border px-4 py-2 text-xs font-bold transition-opacity hover:opacity-90 disabled:opacity-50 cursor-pointer"
+            style={{
+              borderColor: `${themeConfig.accent}66`,
+              backgroundColor: themeConfig.accentBadge,
+              color: themeConfig.accent,
+            }}
           >
             <RotateCcw className="h-3.5 w-3.5" />
             {resettingAwaken ? 'Resetting…' : 'Reset Awaken for All'}
@@ -195,20 +272,20 @@ export function FeatureAccessSection({
       )}
 
       {error && (
-        <div className="flex items-start gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-[11px] text-rose-200">
+        <div className="flex items-start gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-[11px] text-rose-300">
           <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
           <span>By topics: {error}</span>
         </div>
       )}
 
       {multiplayerError && (
-        <div className="flex items-start gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-[11px] text-rose-200">
+        <div className="flex items-start gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-[11px] text-rose-300">
           <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
           <span>Multiplayer: {multiplayerError}</span>
         </div>
       )}
 
-      <p className="text-[11px] text-slate-500">
+      <p className="text-[11px]" style={{ color: themeConfig.textMuted }}>
         Both switches apply to everyone else immediately — they are stored in Firestore, not in this
         browser. They gate visibility only: the topic items ship inside the app bundle, and room
         creation needs no server privilege.
@@ -218,7 +295,8 @@ export function FeatureAccessSection({
           need different fixes, so say which one this is. */}
       <div
         data-testid="topic-lock-source"
-        className={`text-[10px] font-tech-mono ${readError ? 'text-rose-300' : 'text-slate-500'}`}
+        className={`text-[10px] font-tech-mono ${readError ? 'text-rose-400' : ''}`}
+        style={readError ? undefined : { color: themeConfig.textMuted }}
       >
         read: {readSource ?? 'pending'}
         {readError ? ` (${readError})` : ''}
@@ -227,8 +305,9 @@ export function FeatureAccessSection({
       <div
         data-testid="multiplayer-lock-source"
         className={`text-[10px] font-tech-mono ${
-          multiplayerReadError ? 'text-rose-300' : 'text-slate-500'
+          multiplayerReadError ? 'text-rose-400' : ''
         }`}
+        style={multiplayerReadError ? undefined : { color: themeConfig.textMuted }}
       >
         multiplayer read: {multiplayerReadSource ?? 'pending'}
         {multiplayerReadError ? ` (${multiplayerReadError})` : ''}

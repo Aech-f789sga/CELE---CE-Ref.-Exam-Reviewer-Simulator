@@ -72,6 +72,7 @@ import { getDrillResults } from '../data/drillResults';
 import { loadDifficulty, tallyDifficulty, weightOf, type DifficultyMap } from '../data/itemDifficulty';
 import { watchTopicLock } from '../data/topicLock';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
 
 /**
  * Which body the modal shows. Pure so the three-way choice — and the way it
@@ -145,6 +146,8 @@ function DrillLedgerPanel({
   ownerId?: string;
   onResume: (drill: SavedDrill) => void;
 }) {
+  const { themeConfig } = useTheme();
+  const isLight = themeConfig.category === 'light';
   const [parked, setParked] = useState<SavedDrill[]>(() => getSavedDrills(ownerId));
   const [history, setHistory] = useState(() => getDrillResults());
   /**
@@ -176,10 +179,13 @@ function DrillLedgerPanel({
   return (
     <div className="space-y-3">
       <div>
-        <div className="text-[10px] font-bold uppercase tracking-[0.18em] text-amber-400">
+        <div
+          className="text-[10px] font-bold uppercase tracking-[0.18em]"
+          style={{ color: themeConfig.accent }}
+        >
           Your drills
         </div>
-        <p className="mt-0.5 text-[10px] leading-relaxed text-slate-500">
+        <p className="mt-0.5 text-[10px] leading-relaxed" style={{ color: themeConfig.textMuted }}>
           Pick up where you stopped, or look back at what you have already sat.
         </p>
       </div>
@@ -188,21 +194,34 @@ function DrillLedgerPanel({
         {/* ------------------------------------------------ unfinished */}
         <section className="min-w-0">
           <header className="mb-1.5 flex items-center gap-1.5">
-            <BookmarkCheck className="h-3 w-3 shrink-0 text-amber-400" />
-            <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-slate-400">
+            <BookmarkCheck className="h-3 w-3 shrink-0" style={{ color: themeConfig.accent }} />
+            <span
+              className="text-[10px] font-bold uppercase tracking-[0.1em]"
+              style={{ color: themeConfig.textSecondary }}
+            >
               Unfinished
             </span>
             {parked.length > 0 && (
-              <span className="ml-auto rounded bg-amber-500/20 px-1 font-tech-mono text-[9px] font-bold text-amber-300">
+              <span
+                className="ml-auto rounded px-1 font-tech-mono text-[9px] font-bold"
+                style={{
+                  backgroundColor: `${themeConfig.accent}22`,
+                  color: themeConfig.accent,
+                }}
+              >
                 {parked.length}
               </span>
             )}
           </header>
 
           {parked.length === 0 ? (
-            <p className="rounded-lg border border-dashed border-slate-800 px-2 py-3 text-center text-[10px] leading-relaxed text-slate-600">
-              Nothing parked. Choose <span className="text-slate-400">Continue Later</span> when
-              you leave a drill and it waits here.
+            <p
+              className="rounded-lg border border-dashed px-2 py-3 text-center text-[10px] leading-relaxed"
+              style={{ borderColor: themeConfig.border, color: themeConfig.textMuted }}
+            >
+              Nothing parked. Choose{' '}
+              <span style={{ color: themeConfig.textSecondary }}>Continue Later</span> when you
+              leave a drill and it waits here.
             </p>
           ) : (
             <ul className="space-y-1.5">
@@ -214,7 +233,11 @@ function DrillLedgerPanel({
                 return (
                   <li
                     key={drill.id}
-                    className="relative rounded-lg border border-amber-500/30 bg-amber-500/10 transition-colors hover:border-amber-500/60"
+                    className="relative rounded-lg border transition-colors hover:brightness-105"
+                    style={{
+                      borderColor: `${themeConfig.accent}55`,
+                      backgroundColor: `${themeConfig.accent}14`,
+                    }}
                   >
                     <button
                       type="button"
@@ -222,19 +245,31 @@ function DrillLedgerPanel({
                       title={`Resume ${savedDrillFullLabel(drill)} — saved ${exactLabel(drill.savedAt)}`}
                       className="block w-full px-2 py-1.5 pr-6 text-left cursor-pointer"
                     >
-                      <span className="block truncate text-[11px] font-semibold text-amber-100">
+                      <span
+                        className="block truncate text-[11px] font-semibold"
+                        style={{ color: themeConfig.textPrimary }}
+                      >
                         {savedDrillLabel(drill)}
                       </span>
-                      <span className="mt-0.5 flex items-center justify-between gap-1 font-tech-mono text-[9px] text-amber-300/80">
+                      <span
+                        className="mt-0.5 flex items-center justify-between gap-1 font-tech-mono text-[9px]"
+                        style={{ color: themeConfig.accent }}
+                      >
                         <span>
                           {answered}/{drill.totalQuestions}
                         </span>
                         <span>{agoLabel(drill.savedAt)}</span>
                       </span>
-                      <span className="mt-1 block h-1 overflow-hidden rounded-full bg-slate-950/70">
+                      <span
+                        className="mt-1 block h-1 overflow-hidden rounded-full"
+                        style={{ backgroundColor: themeConfig.bgCardSubtle }}
+                      >
                         <span
-                          className="block h-full rounded-full bg-amber-400"
-                          style={{ width: `${Math.max(3, pct)}%` }}
+                          className="block h-full rounded-full"
+                          style={{
+                            width: `${Math.max(3, pct)}%`,
+                            backgroundColor: themeConfig.accent,
+                          }}
                         />
                       </span>
                     </button>
@@ -243,14 +278,24 @@ function DrillLedgerPanel({
                       onClick={() => setConfirming(drill.id)}
                       title="Discard this parked drill"
                       aria-label={`Discard ${savedDrillFullLabel(drill)}`}
-                      className="absolute right-1 top-1 rounded p-0.5 text-amber-300/50 transition-colors hover:bg-rose-500/20 hover:text-rose-300 cursor-pointer"
+                      className="absolute right-1 top-1 rounded p-0.5 transition-colors hover:bg-rose-500/20 hover:text-rose-400 cursor-pointer"
+                      style={{ color: themeConfig.textMuted }}
                     >
                       <X className="h-3 w-3" />
                     </button>
 
                     {confirming === drill.id && (
-                      <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 rounded-lg bg-slate-950 px-1">
-                        <span className="text-[9px] font-semibold text-slate-300">
+                      <div
+                        className="absolute inset-0 flex flex-col items-center justify-center gap-1 rounded-lg px-1 border"
+                        style={{
+                          backgroundColor: themeConfig.bgCard,
+                          borderColor: themeConfig.border,
+                        }}
+                      >
+                        <span
+                          className="text-[9px] font-semibold"
+                          style={{ color: themeConfig.textPrimary }}
+                        >
                           Discard {answered} answer{answered === 1 ? '' : 's'}?
                         </span>
                         <span className="flex gap-1">
@@ -260,14 +305,19 @@ function DrillLedgerPanel({
                               setParked(removeSavedDrill(drill.id, ownerId));
                               setConfirming(null);
                             }}
-                            className="rounded bg-rose-500 px-1.5 py-0.5 text-[9px] font-bold text-white transition-colors hover:bg-rose-400 cursor-pointer"
+                            className="preserve-light-text rounded bg-rose-500 px-1.5 py-0.5 text-[9px] font-bold text-white transition-colors hover:bg-rose-400 cursor-pointer"
                           >
                             Discard
                           </button>
                           <button
                             type="button"
                             onClick={() => setConfirming(null)}
-                            className="rounded bg-slate-700 px-1.5 py-0.5 text-[9px] font-semibold text-slate-200 transition-colors hover:bg-slate-600 cursor-pointer"
+                            className="rounded border px-1.5 py-0.5 text-[9px] font-semibold transition-colors hover:brightness-110 cursor-pointer"
+                            style={{
+                              backgroundColor: themeConfig.bgCardSubtle,
+                              borderColor: themeConfig.border,
+                              color: themeConfig.textPrimary,
+                            }}
                           >
                             Keep
                           </button>
@@ -284,19 +334,28 @@ function DrillLedgerPanel({
         {/* --------------------------------------------------- history */}
         <section className="min-w-0">
           <header className="mb-1.5 flex items-center gap-1.5">
-            <History className="h-3 w-3 shrink-0 text-slate-400" />
-            <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-slate-400">
+            <History className="h-3 w-3 shrink-0" style={{ color: themeConfig.textSecondary }} />
+            <span
+              className="text-[10px] font-bold uppercase tracking-[0.1em]"
+              style={{ color: themeConfig.textSecondary }}
+            >
               History
             </span>
             {recent.length > 0 && (
-              <span className="ml-auto font-tech-mono text-[9px] text-slate-600">
+              <span
+                className="ml-auto font-tech-mono text-[9px]"
+                style={{ color: themeConfig.textMuted }}
+              >
                 {recent.length}
               </span>
             )}
           </header>
 
           {recent.length === 0 ? (
-            <p className="rounded-lg border border-dashed border-slate-800 px-2 py-3 text-center text-[10px] leading-relaxed text-slate-600">
+            <p
+              className="rounded-lg border border-dashed px-2 py-3 text-center text-[10px] leading-relaxed"
+              style={{ borderColor: themeConfig.border, color: themeConfig.textMuted }}
+            >
               No drills finished yet. A submitted drill lands here with its score.
             </p>
           ) : (
@@ -309,19 +368,40 @@ function DrillLedgerPanel({
                 return (
                   <li
                     key={row.id}
-                    className="rounded-lg border border-slate-800 bg-slate-900/60 px-2 py-1.5"
+                    className="rounded-lg border px-2 py-1.5"
+                    style={{
+                      borderColor: themeConfig.border,
+                      backgroundColor: themeConfig.bgCard,
+                    }}
                     title={`${name} — ${row.correct} of ${row.scorable} — ${exactLabel(row.at)}`}
                   >
-                    <div className="truncate text-[11px] font-semibold text-slate-300">{name}</div>
+                    <div
+                      className="truncate text-[11px] font-semibold"
+                      style={{ color: themeConfig.textPrimary }}
+                    >
+                      {name}
+                    </div>
                     <div className="mt-0.5 flex items-center justify-between gap-1 font-tech-mono text-[9px]">
-                      <span className="text-slate-500">
+                      <span style={{ color: themeConfig.textMuted }}>
                         {row.correct}/{row.scorable}
                       </span>
-                      <span className={pct >= 50 ? 'text-emerald-400' : 'text-rose-400'}>
+                      <span
+                        className={
+                          pct >= 50
+                            ? isLight
+                              ? 'text-emerald-700 font-bold'
+                              : 'text-emerald-400'
+                            : isLight
+                              ? 'text-rose-700 font-bold'
+                              : 'text-rose-400'
+                        }
+                      >
                         {pct}%
                       </span>
                     </div>
-                    <div className="text-[9px] text-slate-600">{agoLabel(row.at)}</div>
+                    <div className="text-[9px]" style={{ color: themeConfig.textMuted }}>
+                      {agoLabel(row.at)}
+                    </div>
                   </li>
                 );
               })}
@@ -331,8 +411,15 @@ function DrillLedgerPanel({
       </div>
 
       {parked.length > 0 && (
-        <p className="flex items-start gap-1.5 rounded-lg border border-slate-800 bg-slate-950/60 px-2 py-1.5 text-[10px] leading-relaxed text-slate-500">
-          <Play className="mt-0.5 h-2.5 w-2.5 shrink-0 text-amber-400" />
+        <p
+          className="flex items-start gap-1.5 rounded-lg border px-2 py-1.5 text-[10px] leading-relaxed"
+          style={{
+            borderColor: themeConfig.border,
+            backgroundColor: themeConfig.bgCard,
+            color: themeConfig.textMuted,
+          }}
+        >
+          <Play className="mt-0.5 h-2.5 w-2.5 shrink-0" style={{ color: themeConfig.accent }} />
           <span>
             A parked drill keeps its answers, flags and clock exactly as you left them — the timer
             does not run while it waits.
@@ -373,6 +460,7 @@ function QuotaControl({
   /** Show the word "All" instead of a number when everything is selected. */
   allAsText?: boolean;
 }) {
+  const { themeConfig } = useTheme();
   const ceiling = Math.max(1, max);
   const isAll = value === 'all';
   const shown = isAll ? ceiling : Math.min(Math.max(1, value), ceiling);
@@ -396,13 +484,23 @@ function QuotaControl({
         aria-label={`One fewer item — ${label}`}
         disabled={!isAll && shown <= 1}
         onClick={() => commit(shown - 1)}
-        className="grid h-7 w-7 place-items-center rounded-lg border border-slate-700 text-slate-300 transition-colors hover:border-slate-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-30"
+        className="grid h-7 w-7 place-items-center rounded-lg border transition-colors hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-30 cursor-pointer"
+        style={{
+          borderColor: themeConfig.border,
+          backgroundColor: themeConfig.bgCardSubtle,
+          color: themeConfig.textSecondary,
+        }}
       >
         <Minus className="h-3 w-3" />
       </button>
 
       {isAll && allAsText ? (
-        <span className="w-12 text-center font-tech-mono text-sm text-amber-300">All</span>
+        <span
+          className="w-12 text-center font-tech-mono text-sm font-bold"
+          style={{ color: themeConfig.accent }}
+        >
+          All
+        </span>
       ) : (
         <input
           id={inputId}
@@ -425,7 +523,12 @@ function QuotaControl({
             commit(next);
             setDraft(String(Math.min(ceiling, Math.max(1, Math.trunc(next)))));
           }}
-          className="w-12 rounded-lg border border-slate-700 bg-slate-950/60 py-1 text-center font-tech-mono text-sm text-white outline-none transition-colors focus:border-amber-500 disabled:opacity-60"
+          className="w-12 rounded-lg border py-1 text-center font-tech-mono text-sm outline-none transition-colors disabled:opacity-60"
+          style={{
+            borderColor: themeConfig.border,
+            backgroundColor: themeConfig.bgCardSubtle,
+            color: themeConfig.textPrimary,
+          }}
         />
       )}
 
@@ -434,7 +537,12 @@ function QuotaControl({
         aria-label={`One more item — ${label}`}
         disabled={!isAll && shown >= ceiling}
         onClick={() => commit(shown + 1)}
-        className="grid h-7 w-7 place-items-center rounded-lg border border-slate-700 text-slate-300 transition-colors hover:border-slate-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-30"
+        className="grid h-7 w-7 place-items-center rounded-lg border transition-colors hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-30 cursor-pointer"
+        style={{
+          borderColor: themeConfig.border,
+          backgroundColor: themeConfig.bgCardSubtle,
+          color: themeConfig.textSecondary,
+        }}
       >
         <Plus className="h-3 w-3" />
       </button>
@@ -445,11 +553,18 @@ function QuotaControl({
         aria-label={`Include every item — ${label}`}
         title={`Every item this topic holds`}
         onClick={() => onChange(isAll ? Math.min(10, ceiling) : 'all')}
-        className={
-          'h-7 rounded-lg border px-2 text-[10px] font-bold uppercase tracking-wider transition-colors ' +
-          (isAll
-            ? 'border-amber-500/60 bg-amber-500/15 text-amber-300'
-            : 'border-slate-700 text-slate-400 hover:border-slate-600 hover:text-slate-200')
+        className="h-7 rounded-lg border px-2 text-[10px] font-bold uppercase tracking-wider transition-colors hover:brightness-110 cursor-pointer"
+        style={
+          isAll
+            ? {
+                borderColor: themeConfig.accent,
+                backgroundColor: `${themeConfig.accent}22`,
+                color: themeConfig.accent,
+              }
+            : {
+                borderColor: themeConfig.border,
+                color: themeConfig.textMuted,
+              }
         }
       >
         All
@@ -460,6 +575,8 @@ function QuotaControl({
 
 export function TopicExamModal({ onClose, onStart }: Props) {
   const { isAdmin, user, profile } = useAuth();
+  const { themeConfig } = useTheme();
+  const isLight = themeConfig.category === 'light';
   /** Whose difficulty ratings steer the draw. */
   const ownerId = profile?.uid || user?.uid;
   const [unlocked, setUnlocked] = useState<boolean>(false);
@@ -584,25 +701,46 @@ export function TopicExamModal({ onClose, onStart }: Props) {
 
   return (
     <div
-      className="fixed inset-0 z-[95] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm"
+      className="fixed inset-0 z-[95] flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-6xl max-h-[88vh] overflow-auto rounded-2xl border border-slate-800 bg-slate-900 shadow-2xl">
-        <div className="flex items-start justify-between gap-4 p-5 border-b border-slate-800">
+      <div
+        className="themed-card w-full max-w-6xl max-h-[88vh] overflow-auto rounded-2xl border shadow-2xl"
+        style={{
+          backgroundColor: themeConfig.bgCard,
+          borderColor: themeConfig.border,
+          color: themeConfig.textPrimary,
+        }}
+      >
+        <div
+          className="flex items-start justify-between gap-4 p-5 border-b"
+          style={{ borderColor: themeConfig.border }}
+        >
           <div>
-            <div className="text-[10px] font-bold uppercase tracking-[0.18em] text-amber-400">
+            <div
+              className="text-[10px] font-bold uppercase tracking-[0.18em]"
+              style={{ color: themeConfig.accent }}
+            >
               By topics
             </div>
-            <h2 className="text-lg font-bold text-white leading-tight">Drill by subject matter</h2>
-            <p className="text-xs text-slate-400 mt-1">More topics will be added in the future.</p>
+            <h2
+              className="text-lg font-bold leading-tight"
+              style={{ color: themeConfig.textPrimary }}
+            >
+              Drill by subject matter
+            </h2>
+            <p className="text-xs mt-1" style={{ color: themeConfig.textMuted }}>
+              More topics will be added in the future.
+            </p>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"
+            className="p-1.5 rounded-lg transition-colors hover:brightness-110 cursor-pointer"
+            style={{ color: themeConfig.textMuted }}
           >
             <X className="w-4 h-4" />
           </button>
@@ -620,13 +758,20 @@ export function TopicExamModal({ onClose, onStart }: Props) {
             {view === 'checking' ? (
               // The admin's flag has not landed yet. Saying "locked" here would be
               // a claim we cannot back, and it would flicker away a moment later.
-              <div className="p-6 text-sm text-slate-400">Checking access…</div>
+              <div className="p-6 text-sm" style={{ color: themeConfig.textMuted }}>
+                Checking access…
+              </div>
             ) : view === 'locked' ? (
-              <div className="p-6 flex items-start gap-3 text-sm text-slate-300">
-                <Lock className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+              <div
+                className="p-6 flex items-start gap-3 text-sm"
+                style={{ color: themeConfig.textSecondary }}
+              >
+                <Lock className="w-5 h-5 shrink-0 mt-0.5" style={{ color: themeConfig.accent }} />
                 <div>
-                  <div className="font-semibold text-white">Locked by the admin</div>
-                  <p className="text-slate-400 mt-1">
+                  <div className="font-semibold" style={{ color: themeConfig.textPrimary }}>
+                    Locked by the admin
+                  </div>
+                  <p className="mt-1" style={{ color: themeConfig.textMuted }}>
                     By-topic drills have not been opened yet. When the admin unlocks them this window
                     opens on its own — there is no need to reload.
                   </p>
@@ -648,10 +793,31 @@ export function TopicExamModal({ onClose, onStart }: Props) {
                * notices side by side read as two separate problems.
                */}
               {pendingBankSubjects.length > 0 && pendingSubjects.length === 0 && (
-                <div className="flex items-start gap-2.5 rounded-xl border border-sky-500/25 bg-sky-500/[0.08] px-3 py-2.5">
-                  <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sky-300" />
-                  <p className="text-[10px] leading-relaxed text-sky-100/90">
-                    <strong className="font-bold text-sky-200">Answer keys coming soon.</strong>{' '}
+                <div
+                  className={
+                    'flex items-start gap-2.5 rounded-xl border px-3 py-2.5 ' +
+                    (isLight
+                      ? 'border-sky-500/35 bg-sky-500/10'
+                      : 'border-sky-500/25 bg-sky-500/[0.08]')
+                  }
+                >
+                  <Info
+                    className={
+                      'mt-0.5 h-3.5 w-3.5 shrink-0 ' +
+                      (isLight ? 'text-sky-700' : 'text-sky-300')
+                    }
+                  />
+                  <p
+                    className={
+                      'text-[10px] leading-relaxed ' +
+                      (isLight ? 'text-sky-900' : 'text-sky-100/90')
+                    }
+                  >
+                    <strong
+                      className={'font-bold ' + (isLight ? 'text-sky-950' : 'text-sky-200')}
+                    >
+                      Answer keys coming soon.
+                    </strong>{' '}
                     {pendingBankSubjects.length === 1
                       ? `${pendingBankSubjects[0]} is open to drill now, but its answer key has not been encoded yet.`
                       : `${joinWords(pendingBankSubjects)} are open to drill now, but their answer keys have not been encoded yet.`}{' '}
@@ -668,10 +834,18 @@ export function TopicExamModal({ onClose, onStart }: Props) {
                 return (
                   <div key={sub.id}>
                     <div className="flex items-baseline justify-between mb-1.5">
-                      <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-slate-400">
+                      <span
+                        className="text-[11px] font-bold uppercase tracking-[0.14em]"
+                        style={{ color: themeConfig.textSecondary }}
+                      >
                         {sub.name}
                       </span>
-                      <span className="text-[10px] text-slate-500 font-tech-mono">{sub.blurb}</span>
+                      <span
+                        className="text-[10px] font-tech-mono"
+                        style={{ color: themeConfig.textMuted }}
+                      >
+                        {sub.blurb}
+                      </span>
                     </div>
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                       {list.map((t) => {
@@ -686,11 +860,26 @@ export function TopicExamModal({ onClose, onStart }: Props) {
                             onClick={() => toggle(t.id)}
                             className={
                               'flex items-center gap-2 rounded-xl border px-3 py-2 text-left text-xs font-semibold transition-all ' +
-                              (empty
-                                ? 'border-slate-800 bg-slate-950/40 text-slate-600 cursor-not-allowed'
+                              (empty ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer hover:brightness-105')
+                            }
+                            style={
+                              empty
+                                ? {
+                                    borderColor: themeConfig.border,
+                                    backgroundColor: themeConfig.bgCardSubtle,
+                                    color: themeConfig.textMuted,
+                                  }
                                 : on
-                                  ? 'border-amber-500/60 bg-amber-500/15 text-amber-200'
-                                  : 'border-slate-800 bg-slate-950/50 text-slate-300 hover:border-slate-700')
+                                  ? {
+                                      borderColor: themeConfig.accent,
+                                      backgroundColor: `${themeConfig.accent}1f`,
+                                      color: themeConfig.textPrimary,
+                                    }
+                                  : {
+                                      borderColor: themeConfig.border,
+                                      backgroundColor: themeConfig.bgCardSubtle,
+                                      color: themeConfig.textSecondary,
+                                    }
                             }
                             title={
                               empty
@@ -699,9 +888,12 @@ export function TopicExamModal({ onClose, onStart }: Props) {
                             }
                           >
                             {on && !empty ? (
-                              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                              <CheckCircle2
+                                className="w-3.5 h-3.5 shrink-0"
+                                style={{ color: themeConfig.accent }}
+                              />
                             ) : (
-                              <span className="w-3.5 h-3.5 rounded-full border border-current shrink-0" />
+                              <span className="w-3.5 h-3.5 rounded-full border border-current shrink-0 opacity-60" />
                             )}
                             {/*
                              * Wraps rather than truncates. The booklet headings
@@ -716,7 +908,11 @@ export function TopicExamModal({ onClose, onStart }: Props) {
                             </span>
                             {t.keyPending && (
                               <span
-                                className="shrink-0 rounded px-1 py-0.5 text-[8px] font-black uppercase tracking-wider text-amber-400/90 border border-amber-500/40"
+                                className="shrink-0 rounded px-1 py-0.5 text-[8px] font-black uppercase tracking-wider border"
+                                style={{
+                                  borderColor: `${themeConfig.accent}66`,
+                                  color: themeConfig.accent,
+                                }}
                                 title="Answer key coming soon — items open, but nothing is scored yet"
                               >
                                 no key
@@ -732,11 +928,19 @@ export function TopicExamModal({ onClose, onStart }: Props) {
               })}
             </div>
 
-            <div className="px-5 pb-5 space-y-3 border-t border-slate-800 pt-4">
+            <div
+              className="px-5 pb-5 space-y-3 border-t pt-4"
+              style={{ borderColor: themeConfig.border }}
+            >
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
-                  <div className="text-xs font-semibold text-slate-300">Items per topic</div>
-                  <p className="text-[10px] text-slate-500 mt-0.5">
+                  <div
+                    className="text-xs font-semibold"
+                    style={{ color: themeConfig.textPrimary }}
+                  >
+                    Items per topic
+                  </div>
+                  <p className="text-[10px] mt-0.5" style={{ color: themeConfig.textMuted }}>
                     Applies to every chosen topic unless overridden below.
                   </p>
                 </div>
@@ -751,16 +955,30 @@ export function TopicExamModal({ onClose, onStart }: Props) {
               </div>
 
               {rows.length > 0 && (
-                <div className="rounded-xl border border-slate-800 bg-slate-950/40 p-2 space-y-1">
+                <div
+                  className="rounded-xl border p-2 space-y-1"
+                  style={{
+                    borderColor: themeConfig.border,
+                    backgroundColor: themeConfig.bgCardSubtle,
+                  }}
+                >
                   <div className="flex items-baseline justify-between px-1 pb-0.5">
-                    <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-500">
+                    <span
+                      className="text-[10px] font-bold uppercase tracking-[0.14em]"
+                      style={{ color: themeConfig.textMuted }}
+                    >
                       Per topic
                     </span>
-                    <span className="text-[10px] text-slate-600">step away from the default</span>
+                    <span className="text-[10px]" style={{ color: themeConfig.textMuted }}>
+                      step away from the default
+                    </span>
                   </div>
                   {rows.map((r) => (
                     <div key={r.topicId} className="flex items-center gap-2 px-1 py-0.5">
-                      <span className="flex-1 min-w-0 truncate text-xs text-slate-300">
+                      <span
+                        className="flex-1 min-w-0 truncate text-xs"
+                        style={{ color: themeConfig.textPrimary }}
+                      >
                         {r.name}
                       </span>
                       <QuotaControl
@@ -772,7 +990,8 @@ export function TopicExamModal({ onClose, onStart }: Props) {
                         label={`items for ${r.name}`}
                       />
                       <span
-                        className="w-14 shrink-0 text-right font-tech-mono text-[10px] text-slate-500"
+                        className="w-14 shrink-0 text-right font-tech-mono text-[10px]"
+                        style={{ color: themeConfig.textMuted }}
                         title={`${r.available} items in this topic`}
                       >
                         of {r.available}
@@ -784,9 +1003,10 @@ export function TopicExamModal({ onClose, onStart }: Props) {
                         title="Follow the default again"
                         aria-label={`Reset ${r.name} to the default`}
                         className={
-                          'shrink-0 rounded-md p-1 text-slate-500 transition-colors hover:bg-slate-800 hover:text-white ' +
+                          'shrink-0 rounded-md p-1 transition-colors hover:brightness-125 cursor-pointer ' +
                           (r.overridden ? '' : 'invisible')
                         }
+                        style={{ color: themeConfig.textMuted }}
                       >
                         <RotateCcw className="w-3 h-3" />
                       </button>
@@ -796,8 +1016,17 @@ export function TopicExamModal({ onClose, onStart }: Props) {
               )}
 
               {ratedTotal > 0 && (
-                <p className="rounded-lg border border-slate-700/60 bg-slate-950/50 px-2.5 py-2 text-[10px] leading-relaxed text-slate-400">
-                  <strong className="font-bold text-slate-200">{ratedTotal}</strong>{' '}
+                <p
+                  className="rounded-lg border px-2.5 py-2 text-[10px] leading-relaxed"
+                  style={{
+                    borderColor: themeConfig.border,
+                    backgroundColor: themeConfig.bgCardSubtle,
+                    color: themeConfig.textSecondary,
+                  }}
+                >
+                  <strong className="font-bold" style={{ color: themeConfig.textPrimary }}>
+                    {ratedTotal}
+                  </strong>{' '}
                   of the items you picked are rated — {rated.hard} hard, {rated.mid} mid,{' '}
                   {rated.easy} easy. Hard items are drawn twice as often as mid, easy half as
                   often.
@@ -805,7 +1034,14 @@ export function TopicExamModal({ onClose, onStart }: Props) {
               )}
 
               {chosen.some((t) => t.keyPending) && (
-                <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-2 text-[10px] leading-relaxed text-amber-200/90">
+                <p
+                  className="rounded-lg border px-2.5 py-2 text-[10px] leading-relaxed"
+                  style={{
+                    borderColor: `${themeConfig.accent}4d`,
+                    backgroundColor: `${themeConfig.accent}18`,
+                    color: themeConfig.textPrimary,
+                  }}
+                >
                   {pendingSubjects.length === 1
                     ? `The answer key for ${pendingSubjects[0]} has not been encoded yet.`
                     : `The answer keys for ${joinWords(pendingSubjects)} have not been encoded yet.`}{' '}
@@ -817,7 +1053,7 @@ export function TopicExamModal({ onClose, onStart }: Props) {
               )}
 
               <div className="flex items-center justify-between gap-3">
-                <span className="text-[11px] text-slate-400">
+                <span className="text-[11px]" style={{ color: themeConfig.textSecondary }}>
                   {chosen.length === 0
                     ? 'Pick at least one topic'
                     : `${chosen.length} topic${chosen.length > 1 ? 's' : ''} · ${draw} of ${total} items drawn`}
@@ -826,7 +1062,11 @@ export function TopicExamModal({ onClose, onStart }: Props) {
                   type="button"
                   onClick={start}
                   disabled={!checked || chosen.length === 0 || draw === 0}
-                  className="flex items-center gap-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-40 disabled:cursor-not-allowed px-4 py-2 text-xs font-bold text-slate-950 transition-colors"
+                  className="flex items-center gap-1.5 rounded-xl hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed px-4 py-2 text-xs font-bold transition-all cursor-pointer"
+                  style={{
+                    backgroundColor: themeConfig.accent,
+                    color: themeConfig.accentText,
+                  }}
                 >
                   <Shuffle className="w-3.5 h-3.5" />
                   Start by topics
@@ -838,7 +1078,13 @@ export function TopicExamModal({ onClose, onStart }: Props) {
           </div>
 
           {view === 'ready' && (
-            <aside className="min-w-0 border-t border-slate-800 bg-slate-950/40 p-4 lg:border-t-0 lg:border-l">
+            <aside
+              className="min-w-0 border-t p-4 lg:border-t-0 lg:border-l"
+              style={{
+                borderColor: themeConfig.border,
+                backgroundColor: themeConfig.bgCardSubtle,
+              }}
+            >
               <DrillLedgerPanel ownerId={ownerId} onResume={resumeParked} />
             </aside>
           )}

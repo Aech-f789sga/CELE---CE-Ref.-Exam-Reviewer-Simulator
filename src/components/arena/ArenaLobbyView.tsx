@@ -11,6 +11,7 @@ import {
   Swords,
   Users,
 } from 'lucide-react';
+import { useTheme } from '../../context/ThemeContext';
 import { buildLivePaper, expectedItemCount } from '../../data/livePaper';
 import type { LiveRoom } from '../../data/liveRoom';
 import type {
@@ -46,6 +47,7 @@ export const ArenaLobbyView: React.FC<ArenaLobbyViewProps> = ({
   onOpenSanctum,
   onLeave,
 }) => {
+  const { themeConfig } = useTheme();
   const [copied, setCopied] = useState(false);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -114,30 +116,40 @@ export const ArenaLobbyView: React.FC<ArenaLobbyViewProps> = ({
   return (
     <div className="mx-auto max-w-5xl space-y-5">
       {/* Header Banner */}
-      <div className="relative overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/90 p-6">
+      <div
+        className="themed-card relative overflow-hidden rounded-2xl border p-6"
+        style={{ backgroundColor: themeConfig.bgCard, borderColor: themeConfig.border }}
+      >
         <img
           src={BANNERS_IMG}
           alt="Crimson Vanguard vs Azure Citadel Banners"
           referrerPolicy="no-referrer"
-          className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-20"
+          className={`pointer-events-none absolute inset-0 h-full w-full object-cover ${
+            themeConfig.category === 'light' ? 'opacity-10' : 'opacity-20'
+          }`}
           onError={(e) => {
             (e.currentTarget as HTMLImageElement).style.display = 'none';
           }}
         />
         <div className="relative flex flex-wrap items-center justify-between gap-4">
           <div>
-            <p className="text-xs font-medium text-amber-300">
+            <p className="text-xs font-medium" style={{ color: themeConfig.accent }}>
               Guild Arena Lobby · {room.visibility === 'public' ? 'Public' : 'Private'} ·{' '}
               {drawCount} Shared Questions
             </p>
             <div className="mt-1 flex items-center gap-2.5">
-              <h2 className="font-guild text-2xl font-bold text-white">
+              <h2 className="font-guild text-2xl font-bold" style={{ color: themeConfig.textPrimary }}>
                 Room {room.code}
               </h2>
               <button
                 type="button"
                 onClick={() => void handleCopy()}
-                className="rounded-lg border border-slate-700 bg-slate-950/80 p-1.5 text-slate-300 hover:text-white cursor-pointer"
+                className="rounded-lg border p-1.5 transition-opacity hover:opacity-85 cursor-pointer"
+                style={{
+                  backgroundColor: themeConfig.bgCardSubtle,
+                  borderColor: themeConfig.border,
+                  color: themeConfig.textSecondary,
+                }}
                 title="Copy room code"
               >
                 {copied ? (
@@ -147,7 +159,7 @@ export const ArenaLobbyView: React.FC<ArenaLobbyViewProps> = ({
                 )}
               </button>
             </div>
-            <p className="mt-1 text-xs text-slate-300">
+            <p className="mt-1 text-xs" style={{ color: themeConfig.textSecondary }}>
               First team to answer correctly strikes enemy HP. Wrong answers lock your team and
               grant the enemy an Empowered Counter-Attack.
             </p>
@@ -157,7 +169,12 @@ export const ArenaLobbyView: React.FC<ArenaLobbyViewProps> = ({
             <button
               type="button"
               onClick={onOpenSanctum}
-              className="flex items-center gap-1.5 rounded-xl border border-amber-500/50 bg-amber-500/15 px-3.5 py-2 text-xs font-semibold text-amber-200 hover:bg-amber-500/25 cursor-pointer"
+              className="flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition-opacity hover:opacity-90 cursor-pointer"
+              style={{
+                borderColor: `${themeConfig.accent}66`,
+                backgroundColor: themeConfig.accentBadge,
+                color: themeConfig.accent,
+              }}
             >
               <Sparkles className="h-3.5 w-3.5" />
               Sanctum & Skill Tree ({profile.skillPoints} SP)
@@ -168,24 +185,36 @@ export const ArenaLobbyView: React.FC<ArenaLobbyViewProps> = ({
 
       {/* Host Arena Match Settings */}
       {isHost && (
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-800 bg-slate-900/80 px-5 py-3.5">
+        <div
+          className="themed-card flex flex-wrap items-center justify-between gap-4 rounded-2xl border px-5 py-3.5"
+          style={{ backgroundColor: themeConfig.bgCard, borderColor: themeConfig.border }}
+        >
           <div className="flex flex-wrap items-center gap-3 text-xs">
-            <span className="font-semibold text-slate-300">Team Format:</span>
-            <div className="flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-950 p-1">
-              {[1, 2, 3, 4].map((cap) => (
-                <button
-                  key={cap}
-                  type="button"
-                  onClick={() => void handleLobbyConfig({ teamSizeCap: cap })}
-                  className={`rounded-md px-2.5 py-1 text-xs font-semibold cursor-pointer ${
-                    arenaState.teamSizeCap === cap
-                      ? 'bg-amber-500 text-slate-950'
-                      : 'text-slate-400 hover:text-white'
-                  }`}
-                >
-                  {cap}v{cap}
-                </button>
-              ))}
+            <span className="font-semibold" style={{ color: themeConfig.textSecondary }}>
+              Team Format:
+            </span>
+            <div
+              className="flex items-center gap-1 rounded-lg border p-1"
+              style={{ backgroundColor: themeConfig.bgCardSubtle, borderColor: themeConfig.border }}
+            >
+              {[1, 2, 3, 4].map((cap) => {
+                const active = arenaState.teamSizeCap === cap;
+                return (
+                  <button
+                    key={cap}
+                    type="button"
+                    onClick={() => void handleLobbyConfig({ teamSizeCap: cap })}
+                    className="rounded-md px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer"
+                    style={
+                      active
+                        ? { backgroundColor: themeConfig.accent, color: themeConfig.accentText }
+                        : { color: themeConfig.textSecondary }
+                    }
+                  >
+                    {cap}v{cap}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -195,9 +224,18 @@ export const ArenaLobbyView: React.FC<ArenaLobbyViewProps> = ({
               onClick={() => void handleLobbyConfig({ allowBots: !arenaState.allowBots })}
               className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 font-semibold cursor-pointer ${
                 arenaState.allowBots
-                  ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-200'
-                  : 'border-slate-800 bg-slate-950 text-slate-400'
+                  ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300'
+                  : ''
               }`}
+              style={
+                arenaState.allowBots
+                  ? undefined
+                  : {
+                      borderColor: themeConfig.border,
+                      backgroundColor: themeConfig.bgCardSubtle,
+                      color: themeConfig.textSecondary,
+                    }
+              }
             >
               <Bot className="h-3.5 w-3.5" />
               AI Guild Bots: {arenaState.allowBots ? 'Enabled' : 'Off'}
@@ -209,7 +247,12 @@ export const ArenaLobbyView: React.FC<ArenaLobbyViewProps> = ({
                 onChange={(e) =>
                   void handleLobbyConfig({ botDifficulty: e.target.value as BotDifficulty })
                 }
-                className="rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none"
+                className="rounded-lg border px-2.5 py-1.5 text-xs focus:outline-none"
+                style={{
+                  borderColor: themeConfig.border,
+                  backgroundColor: themeConfig.bgCardSubtle,
+                  color: themeConfig.textPrimary,
+                }}
               >
                 <option value="Novice">Bots: Novice</option>
                 <option value="Veteran">Bots: Veteran</option>
@@ -223,14 +266,23 @@ export const ArenaLobbyView: React.FC<ArenaLobbyViewProps> = ({
       {/* Two Teams Roster */}
       <div className="grid gap-4 md:grid-cols-2">
         {/* Crimson Vanguard */}
-        <div className="rounded-2xl border border-rose-500/35 bg-slate-900/80 p-5">
-          <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-3">
+        <div
+          className="themed-card rounded-2xl border p-5"
+          style={{
+            backgroundColor: themeConfig.bgCard,
+            borderColor: 'rgba(244, 63, 94, 0.38)',
+          }}
+        >
+          <div
+            className="flex items-center justify-between gap-2 border-b pb-3"
+            style={{ borderColor: themeConfig.border }}
+          >
             <div>
-              <h3 className="flex items-center gap-2 font-guild text-base font-bold text-rose-300">
+              <h3 className="flex items-center gap-2 font-guild text-base font-bold text-rose-400">
                 <Swords className="h-4 w-4" />
                 Crimson Vanguard
               </h3>
-              <p className="font-tech-mono text-xs tabular-nums text-slate-400">
+              <p className="font-tech-mono text-xs tabular-nums" style={{ color: themeConfig.textMuted }}>
                 {redPlayers.length}/{arenaState.teamSizeCap} Combatants · Team HP{' '}
                 {arenaState.red.maxHp}
               </p>
@@ -239,14 +291,14 @@ export const ArenaLobbyView: React.FC<ArenaLobbyViewProps> = ({
               type="button"
               onClick={() => void handleSwitchTeam('red')}
               disabled={me?.team === 'red'}
-              className="rounded-lg border border-rose-500/40 bg-rose-500/15 px-3 py-1.5 text-xs font-semibold text-rose-200 hover:bg-rose-500/25 disabled:opacity-45 cursor-pointer"
+              className="rounded-lg border border-rose-500/40 bg-rose-500/15 px-3 py-1.5 text-xs font-semibold text-rose-300 hover:bg-rose-500/25 disabled:opacity-45 cursor-pointer"
             >
               {me?.team === 'red' ? 'Your Team' : 'Join Crimson'}
             </button>
           </div>
           <div className="mt-3 space-y-2">
             {redPlayers.length === 0 ? (
-              <p className="py-6 text-center text-xs text-slate-500">
+              <p className="py-6 text-center text-xs" style={{ color: themeConfig.textMuted }}>
                 Waiting for Crimson Vanguard fighters…
               </p>
             ) : (
@@ -263,14 +315,23 @@ export const ArenaLobbyView: React.FC<ArenaLobbyViewProps> = ({
         </div>
 
         {/* Azure Citadel */}
-        <div className="rounded-2xl border border-sky-500/35 bg-slate-900/80 p-5">
-          <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-3">
+        <div
+          className="themed-card rounded-2xl border p-5"
+          style={{
+            backgroundColor: themeConfig.bgCard,
+            borderColor: 'rgba(14, 165, 233, 0.38)',
+          }}
+        >
+          <div
+            className="flex items-center justify-between gap-2 border-b pb-3"
+            style={{ borderColor: themeConfig.border }}
+          >
             <div>
-              <h3 className="flex items-center gap-2 font-guild text-base font-bold text-sky-300">
+              <h3 className="flex items-center gap-2 font-guild text-base font-bold text-sky-400">
                 <Shield className="h-4 w-4" />
                 Azure Citadel
               </h3>
-              <p className="font-tech-mono text-xs tabular-nums text-slate-400">
+              <p className="font-tech-mono text-xs tabular-nums" style={{ color: themeConfig.textMuted }}>
                 {bluePlayers.length}/{arenaState.teamSizeCap} Combatants · Team HP{' '}
                 {arenaState.blue.maxHp}
               </p>
@@ -279,14 +340,14 @@ export const ArenaLobbyView: React.FC<ArenaLobbyViewProps> = ({
               type="button"
               onClick={() => void handleSwitchTeam('blue')}
               disabled={me?.team === 'blue'}
-              className="rounded-lg border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-xs font-semibold text-sky-200 hover:bg-sky-500/25 disabled:opacity-45 cursor-pointer"
+              className="rounded-lg border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-xs font-semibold text-sky-300 hover:bg-sky-500/25 disabled:opacity-45 cursor-pointer"
             >
               {me?.team === 'blue' ? 'Your Team' : 'Join Azure'}
             </button>
           </div>
           <div className="mt-3 space-y-2">
             {bluePlayers.length === 0 ? (
-              <p className="py-6 text-center text-xs text-slate-500">
+              <p className="py-6 text-center text-xs" style={{ color: themeConfig.textMuted }}>
                 Waiting for Azure Citadel challengers…
               </p>
             ) : (
@@ -304,17 +365,25 @@ export const ArenaLobbyView: React.FC<ArenaLobbyViewProps> = ({
       </div>
 
       {error && (
-        <p className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-200">
+        <p className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-300">
           {error}
         </p>
       )}
 
       {/* Footer Actions */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-slate-900/80 px-5 py-4">
+      <div
+        className="themed-card flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-5 py-4"
+        style={{ backgroundColor: themeConfig.bgCard, borderColor: themeConfig.border }}
+      >
         <button
           type="button"
           onClick={() => void handleLeave()}
-          className="flex items-center gap-1.5 rounded-xl border border-slate-700 px-3.5 py-2 text-xs font-semibold text-slate-300 hover:text-white cursor-pointer"
+          className="flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition-opacity hover:opacity-85 cursor-pointer"
+          style={{
+            borderColor: themeConfig.border,
+            backgroundColor: themeConfig.bgCardSubtle,
+            color: themeConfig.textSecondary,
+          }}
         >
           <LogOut className="h-3.5 w-3.5" />
           {isHost ? 'Close Room' : 'Leave Room'}
@@ -326,10 +395,17 @@ export const ArenaLobbyView: React.FC<ArenaLobbyViewProps> = ({
               type="button"
               onClick={() => void togglePlayerReady(room.code, profile.uid)}
               className={`flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold cursor-pointer ${
-                me.ready
-                  ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-200'
-                  : 'border-slate-700 bg-slate-800 text-slate-300'
+                me.ready ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300' : ''
               }`}
+              style={
+                me.ready
+                  ? undefined
+                  : {
+                      borderColor: themeConfig.border,
+                      backgroundColor: themeConfig.bgCardSubtle,
+                      color: themeConfig.textSecondary,
+                    }
+              }
             >
               <Users className="h-3.5 w-3.5" />
               {me.ready ? 'Ready' : 'Mark Ready'}
@@ -341,7 +417,8 @@ export const ArenaLobbyView: React.FC<ArenaLobbyViewProps> = ({
               type="button"
               onClick={() => void handleStart()}
               disabled={!canStart || starting}
-              className="flex items-center gap-1.5 rounded-xl bg-amber-500 px-5 py-2 text-xs font-bold text-slate-950 transition-colors hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-45 cursor-pointer"
+              className="flex items-center gap-1.5 rounded-xl px-5 py-2 text-xs font-bold transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45 cursor-pointer"
+              style={{ backgroundColor: themeConfig.accent, color: themeConfig.accentText }}
             >
               {starting ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -351,7 +428,7 @@ export const ArenaLobbyView: React.FC<ArenaLobbyViewProps> = ({
               Start Match
             </button>
           ) : (
-            <span className="text-xs text-slate-400">
+            <span className="text-xs" style={{ color: themeConfig.textMuted }}>
               Waiting for {room.hostName} to start the match…
             </span>
           )}

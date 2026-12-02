@@ -47,6 +47,7 @@ import {
   toggleEquipSkill,
   unlockOrUpgradeSkill,
 } from '../../services/arenaProfile';
+import { useTheme } from '../../context/ThemeContext';
 import { AppraisalCard } from './AppraisalCard';
 
 interface GuildSanctumModalProps {
@@ -72,6 +73,7 @@ export const GuildSanctumModal: React.FC<GuildSanctumModalProps> = ({
   onProfileUpdated,
   onClose,
 }) => {
+  const { themeConfig } = useTheme();
   const [tab, setTab] = useState<'skills' | 'build' | 'appraisal'>('skills');
   const [rarityFilter, setRarityFilter] = useState<'All' | SkillRarity>('Common');
   const [branchFilter, setBranchFilter] = useState<'All' | SkillBranch>('All');
@@ -246,19 +248,29 @@ export const GuildSanctumModal: React.FC<GuildSanctumModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-label="Guild Sanctum and Skill Tree"
     >
-      <div className="flex max-h-[92vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 shadow-2xl">
+      <div
+        className="themed-card flex max-h-[92vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border shadow-2xl"
+        style={{
+          backgroundColor: themeConfig.bgCard,
+          borderColor: themeConfig.border,
+          color: themeConfig.textPrimary,
+        }}
+      >
         {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 px-6 py-4">
+        <div
+          className="flex flex-wrap items-center justify-between gap-4 border-b px-6 py-4"
+          style={{ borderColor: themeConfig.border }}
+        >
           <div>
-            <h2 className="font-guild text-xl font-bold text-white">
+            <h2 className="font-guild text-xl font-bold" style={{ color: themeConfig.textPrimary }}>
               Guild Sanctum & Skill Tree
             </h2>
-            <p className="mt-0.5 text-xs text-slate-400">
+            <p className="mt-0.5 text-xs" style={{ color: themeConfig.textSecondary }}>
               {needsInitialBuild ? (
                 'Step 1 of 2 · Choose your starting Role & Species (free first selection)'
               ) : needsBlessing || blessedReveal ? (
@@ -266,11 +278,11 @@ export const GuildSanctumModal: React.FC<GuildSanctumModalProps> = ({
               ) : (
                 <>
                   {activeSpecies.name} · {activeRole.name} · Rank{' '}
-                  <span className="font-tech-mono font-bold text-amber-300">
+                  <span className="font-tech-mono font-bold" style={{ color: themeConfig.accent }}>
                     {profile.rankTier}
                   </span>{' '}
                   · Skill Points:{' '}
-                  <span className="font-tech-mono font-bold tabular-nums text-emerald-300">
+                  <span className="font-tech-mono font-bold tabular-nums text-emerald-400">
                     {profile.skillPoints} SP
                   </span>{' '}
                   (+1 SP per match win)
@@ -281,34 +293,49 @@ export const GuildSanctumModal: React.FC<GuildSanctumModalProps> = ({
 
           <div className="flex items-center gap-2">
             {!isOnboardingLocked && (
-              <div className="flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-950 p-1">
+              <div
+                className="flex items-center gap-1 rounded-lg border p-1"
+                style={{
+                  backgroundColor: themeConfig.bgCardSubtle,
+                  borderColor: themeConfig.border,
+                }}
+              >
                 {(
                   [
                     { id: 'skills', label: `Skill Tree (${ARENA_SKILLS.length})` },
                     { id: 'build', label: 'Role & Species' },
                     { id: 'appraisal', label: 'My Appraisal' },
                   ] as const
-                ).map((t) => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => setTab(t.id)}
-                    className={`whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-                      tab === t.id
-                        ? 'bg-amber-500 text-slate-950'
-                        : 'text-slate-400 hover:text-white'
-                    }`}
-                  >
-                    {t.label}
-                  </button>
-                ))}
+                ).map((t) => {
+                  const active = tab === t.id;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => setTab(t.id)}
+                      className="whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer"
+                      style={
+                        active
+                          ? { backgroundColor: themeConfig.accent, color: themeConfig.accentText }
+                          : { color: themeConfig.textMuted }
+                      }
+                    >
+                      {t.label}
+                    </button>
+                  );
+                })}
               </div>
             )}
             <button
               type="button"
               onClick={onClose}
               aria-label="Close Sanctum"
-              className="rounded-lg border border-slate-700 bg-slate-800 p-2 text-slate-300 hover:text-white cursor-pointer"
+              className="rounded-lg border p-2 transition-opacity hover:opacity-85 cursor-pointer"
+              style={{
+                backgroundColor: themeConfig.bgCardSubtle,
+                borderColor: themeConfig.border,
+                color: themeConfig.textSecondary,
+              }}
             >
               <X className="h-4 w-4" />
             </button>
@@ -319,8 +346,8 @@ export const GuildSanctumModal: React.FC<GuildSanctumModalProps> = ({
           <div
             className={`border-b px-6 py-2 text-xs ${
               feedback.kind === 'ok'
-                ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200'
-                : 'border-rose-500/30 bg-rose-500/10 text-rose-200'
+                ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                : 'border-rose-500/30 bg-rose-500/10 text-rose-300'
             }`}
           >
             {feedback.text}
@@ -333,16 +360,25 @@ export const GuildSanctumModal: React.FC<GuildSanctumModalProps> = ({
           {(needsBlessing || blessedReveal !== null) && !needsInitialBuild && (
             <div className="mx-auto max-w-4xl space-y-6">
               {blessedReveal === null ? (
-                <div className="rounded-2xl border border-amber-500/40 bg-slate-950/85 p-8 text-center">
-                  <p className="text-xs font-semibold uppercase tracking-[0.2em] text-amber-300">
+                <div
+                  className="themed-card rounded-2xl border p-8 text-center"
+                  style={{
+                    backgroundColor: themeConfig.bgCardSubtle,
+                    borderColor: `${themeConfig.accent}66`,
+                  }}
+                >
+                  <p
+                    className="text-xs font-semibold uppercase tracking-[0.2em]"
+                    style={{ color: themeConfig.accent }}
+                  >
                     Sanctum Awakening Ritual · {activeSpecies.name} {activeRole.name}
                   </p>
-                  <h3 className="mt-2 font-guild text-2xl font-bold text-white">
+                  <h3 className="mt-2 font-guild text-2xl font-bold" style={{ color: themeConfig.textPrimary }}>
                     Place Your Hand on the Holy Orb
                   </h3>
-                  <p className="mx-auto mt-2 max-w-xl text-sm leading-relaxed text-slate-300">
+                  <p className="mx-auto mt-2 max-w-xl text-sm leading-relaxed" style={{ color: themeConfig.textSecondary }}>
                     Touch the Sanctum Orb below to receive a Holy Blessing. Destiny will
-                    awaken your first <strong className="text-white">6 random skills</strong>{' '}
+                    awaken your first <strong style={{ color: themeConfig.textPrimary }}>6 random skills</strong>{' '}
                     weighted by rarity tier.
                   </p>
 
@@ -353,7 +389,7 @@ export const GuildSanctumModal: React.FC<GuildSanctumModalProps> = ({
                       onClick={() => void handleInvokeHolyOrb()}
                       disabled={busy}
                       aria-label="Place your hand on the Holy Orb to receive 6 starting skills"
-                      className="group relative flex h-44 w-44 flex-col items-center justify-center rounded-full border-2 border-amber-300/70 bg-gradient-to-b from-sky-400/25 via-indigo-500/35 to-amber-500/30 shadow-[0_0_50px_rgba(251,191,36,0.28)] transition-transform duration-200 hover:scale-105 hover:border-amber-200 focus:outline-none focus:ring-2 focus:ring-amber-400 disabled:opacity-60 cursor-pointer motion-reduce:hover:scale-100"
+                      className="preserve-light-text group relative flex h-44 w-44 flex-col items-center justify-center rounded-full border-2 border-amber-300/80 bg-slate-900 bg-gradient-to-b from-sky-500/45 via-indigo-600/55 to-amber-500/45 shadow-[0_0_50px_rgba(251,191,36,0.28)] transition-transform duration-200 hover:scale-105 hover:border-amber-200 focus:outline-none focus:ring-2 focus:ring-amber-400 disabled:opacity-60 cursor-pointer motion-reduce:hover:scale-100"
                     >
                       <svg
                         viewBox="0 0 160 160"
@@ -364,7 +400,7 @@ export const GuildSanctumModal: React.FC<GuildSanctumModalProps> = ({
                           <radialGradient id="holyOrbGlow" cx="40%" cy="35%" r="60%">
                             <stop offset="0%" stopColor="#fef08a" stopOpacity="0.85" />
                             <stop offset="45%" stopColor="#38bdf8" stopOpacity="0.4" />
-                            <stop offset="100%" stopColor="#0f172a" stopOpacity="0.1" />
+                            <stop offset="100%" stopColor="#0f172a" stopOpacity="0.2" />
                           </radialGradient>
                         </defs>
                         <circle cx="80" cy="80" r="72" fill="url(#holyOrbGlow)" />
@@ -386,20 +422,29 @@ export const GuildSanctumModal: React.FC<GuildSanctumModalProps> = ({
                           fillOpacity="0.35"
                         />
                       </svg>
-                      <Hand className="relative h-9 w-9 text-amber-200 transition-transform group-hover:-translate-y-0.5" />
-                      <span className="relative mt-2 font-guild text-sm font-bold text-white">
+                      <Hand className="preserve-light-text relative h-9 w-9 text-amber-200 transition-transform group-hover:-translate-y-0.5" />
+                      <span className="preserve-light-text relative mt-2 font-guild text-sm font-bold text-white">
                         {busy ? 'Blessing…' : 'Touch Holy Orb'}
                       </span>
-                      <span className="relative mt-0.5 text-[10.5px] text-amber-200/90">
+                      <span className="preserve-light-text relative mt-0.5 text-[10.5px] text-amber-200">
                         Awaken 6 Skills
                       </span>
                     </button>
                   </div>
 
                   {/* Drop Probability Table */}
-                  <div className="mx-auto max-w-2xl space-y-3 rounded-xl border border-slate-800 bg-slate-900/70 p-4">
+                  <div
+                    className="mx-auto max-w-2xl space-y-3 rounded-xl border p-4"
+                    style={{
+                      backgroundColor: themeConfig.bgCard,
+                      borderColor: themeConfig.border,
+                    }}
+                  >
                     <div>
-                      <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                      <p
+                        className="text-[11px] font-semibold uppercase tracking-wider"
+                        style={{ color: themeConfig.textMuted }}
+                      >
                         Holy Blessing Rarity Probability Weights
                       </p>
                       <div className="mt-2.5 grid grid-cols-3 gap-2 sm:grid-cols-6">
@@ -411,7 +456,10 @@ export const GuildSanctumModal: React.FC<GuildSanctumModalProps> = ({
                               className={`rounded-lg border px-2 py-2 ${c.border} ${c.bg}`}
                             >
                               <p className={`text-[11px] font-bold ${c.text}`}>{r}</p>
-                              <p className="mt-0.5 font-tech-mono text-xs font-bold tabular-nums text-white">
+                              <p
+                                className="mt-0.5 font-tech-mono text-xs font-bold tabular-nums"
+                                style={{ color: themeConfig.textPrimary }}
+                              >
                                 {BLESSING_RARITY_WEIGHTS[r]}%
                               </p>
                             </div>
@@ -420,40 +468,64 @@ export const GuildSanctumModal: React.FC<GuildSanctumModalProps> = ({
                       </div>
                     </div>
 
-                    <div className="border-t border-slate-800 pt-3">
-                      <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                    <div className="border-t pt-3" style={{ borderColor: themeConfig.border }}>
+                      <p
+                        className="text-[11px] font-semibold uppercase tracking-wider"
+                        style={{ color: themeConfig.textMuted }}
+                      >
                         Role &amp; Species Affinity Resonance
                       </p>
                       <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
                         <div className="rounded-lg border border-sky-500/35 bg-sky-500/10 px-2.5 py-2">
-                          <p className="truncate text-[11px] font-semibold text-sky-200">
+                          <p className="truncate text-[11px] font-semibold text-sky-400">
                             {activeSpecies.name} Exclusive
                           </p>
-                          <p className="mt-0.5 font-tech-mono text-xs font-bold tabular-nums text-white">
+                          <p
+                            className="mt-0.5 font-tech-mono text-xs font-bold tabular-nums"
+                            style={{ color: themeConfig.textPrimary }}
+                          >
                             {BLESSING_ALIGNMENT_WEIGHTS.speciesExclusive}x Rate
                           </p>
                         </div>
                         <div className="rounded-lg border border-amber-500/35 bg-amber-500/10 px-2.5 py-2">
-                          <p className="truncate text-[11px] font-semibold text-amber-200">
+                          <p className="truncate text-[11px] font-semibold text-amber-400">
                             {activeRole.name} Role
                           </p>
-                          <p className="mt-0.5 font-tech-mono text-xs font-bold tabular-nums text-white">
+                          <p
+                            className="mt-0.5 font-tech-mono text-xs font-bold tabular-nums"
+                            style={{ color: themeConfig.textPrimary }}
+                          >
                             {BLESSING_ALIGNMENT_WEIGHTS.roleAligned}x Rate
                           </p>
                         </div>
                         <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-2">
-                          <p className="truncate text-[11px] font-semibold text-emerald-200">
+                          <p className="truncate text-[11px] font-semibold text-emerald-400">
                             Universal Arts
                           </p>
-                          <p className="mt-0.5 font-tech-mono text-xs font-bold tabular-nums text-white">
+                          <p
+                            className="mt-0.5 font-tech-mono text-xs font-bold tabular-nums"
+                            style={{ color: themeConfig.textPrimary }}
+                          >
                             {BLESSING_ALIGNMENT_WEIGHTS.universal}x Rate
                           </p>
                         </div>
-                        <div className="rounded-lg border border-slate-700 bg-slate-950/60 px-2.5 py-2">
-                          <p className="truncate text-[11px] font-semibold text-slate-300">
+                        <div
+                          className="rounded-lg border px-2.5 py-2"
+                          style={{
+                            borderColor: themeConfig.border,
+                            backgroundColor: themeConfig.bgCardSubtle,
+                          }}
+                        >
+                          <p
+                            className="truncate text-[11px] font-semibold"
+                            style={{ color: themeConfig.textSecondary }}
+                          >
                             Off-Role Skills
                           </p>
-                          <p className="mt-0.5 font-tech-mono text-xs font-bold tabular-nums text-slate-400">
+                          <p
+                            className="mt-0.5 font-tech-mono text-xs font-bold tabular-nums"
+                            style={{ color: themeConfig.textMuted }}
+                          >
                             {BLESSING_ALIGNMENT_WEIGHTS.offRole}x Base
                           </p>
                         </div>
@@ -462,19 +534,31 @@ export const GuildSanctumModal: React.FC<GuildSanctumModalProps> = ({
                   </div>
                 </div>
               ) : (
-                <div className="space-y-5 rounded-2xl border border-amber-500/40 bg-slate-950/85 p-6">
-                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
+                <div
+                  className="themed-card space-y-5 rounded-2xl border p-6"
+                  style={{
+                    backgroundColor: themeConfig.bgCardSubtle,
+                    borderColor: `${themeConfig.accent}66`,
+                  }}
+                >
+                  <div
+                    className="flex flex-wrap items-center justify-between gap-3 border-b pb-4"
+                    style={{ borderColor: themeConfig.border }}
+                  >
                     <div>
-                      <p className="text-xs font-semibold uppercase tracking-wider text-amber-300">
+                      <p
+                        className="text-xs font-semibold uppercase tracking-wider"
+                        style={{ color: themeConfig.accent }}
+                      >
                         Holy Blessing Bestowed
                       </p>
-                      <h3 className="mt-0.5 font-guild text-xl font-bold text-white">
+                      <h3 className="mt-0.5 font-guild text-xl font-bold" style={{ color: themeConfig.textPrimary }}>
                         Your 6 Awakened Starting Skills
                       </h3>
-                      <p className="mt-0.5 text-xs text-slate-400">
+                      <p className="mt-0.5 text-xs" style={{ color: themeConfig.textSecondary }}>
                         Your 4 highest-tier skills are automatically equipped on your active
                         battle bar. You also start with{' '}
-                        <span className="font-tech-mono font-bold text-emerald-300">
+                        <span className="font-tech-mono font-bold text-emerald-400">
                           {profile.skillPoints} SP
                         </span>{' '}
                         to upgrade or unlock more.
@@ -486,7 +570,8 @@ export const GuildSanctumModal: React.FC<GuildSanctumModalProps> = ({
                         setBlessedReveal(null);
                         setTab('skills');
                       }}
-                      className="flex items-center gap-1.5 rounded-xl bg-amber-500 px-5 py-2.5 text-xs font-bold text-slate-950 hover:bg-amber-400 cursor-pointer"
+                      className="flex items-center gap-1.5 rounded-xl px-5 py-2.5 text-xs font-bold transition-opacity hover:opacity-90 cursor-pointer"
+                      style={{ backgroundColor: themeConfig.accent, color: themeConfig.accentText }}
                     >
                       <Sparkles className="h-4 w-4" />
                       Enter Guild Sanctum & Skill Tree
@@ -514,23 +599,26 @@ export const GuildSanctumModal: React.FC<GuildSanctumModalProps> = ({
                               <p className={`text-[11px] font-bold ${c.text}`}>
                                 {sk.rarity} · {sk.branch}
                               </p>
-                              <h4 className="mt-0.5 text-sm font-bold text-white">
+                              <h4 className="mt-0.5 text-sm font-bold" style={{ color: themeConfig.textPrimary }}>
                                 {sk.name}
                               </h4>
                             </div>
                             {isEquipped && (
-                              <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-bold text-emerald-200">
+                              <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-bold text-emerald-400">
                                 Equipped
                               </span>
                             )}
                           </div>
-                          <p className="mt-1 text-[11px] font-medium text-amber-200/90">
+                          <p className="mt-1 text-[11px] font-medium" style={{ color: themeConfig.accent }}>
                             {alignLabel}
                           </p>
-                          <p className="mt-2 text-xs leading-relaxed text-slate-200">
+                          <p className="mt-2 text-xs leading-relaxed" style={{ color: themeConfig.textSecondary }}>
                             {formatSkillDescription(sk, profile.roleId, 1)}
                           </p>
-                          <p className="mt-2 font-tech-mono text-[11px] tabular-nums text-slate-400">
+                          <p
+                            className="mt-2 font-tech-mono text-[11px] tabular-nums"
+                            style={{ color: themeConfig.textMuted }}
+                          >
                             {sk.manaCost} MP · CD {sk.cooldownRounds}r · Lv.1/{sk.maxLevel}
                           </p>
                         </div>
@@ -552,13 +640,23 @@ export const GuildSanctumModal: React.FC<GuildSanctumModalProps> = ({
             <div className="space-y-6">
               <div
                 className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs ${
-                  needsInitialBuild
-                    ? 'border-amber-500/40 bg-amber-500/10 text-amber-100'
-                    : 'border-rose-500/40 bg-rose-500/10 text-rose-100'
+                  needsInitialBuild ? '' : 'border-rose-500/40 bg-rose-500/10 text-rose-200'
                 }`}
+                style={
+                  needsInitialBuild
+                    ? {
+                        borderColor: `${themeConfig.accent}66`,
+                        backgroundColor: themeConfig.accentBadge,
+                        color: themeConfig.textPrimary,
+                      }
+                    : undefined
+                }
               >
                 <div className="flex items-center gap-2.5">
-                  <AlertTriangle className="h-4 w-4 shrink-0 text-amber-300" />
+                  <AlertTriangle
+                    className="h-4 w-4 shrink-0"
+                    style={{ color: needsInitialBuild ? themeConfig.accent : '#fb7185' }}
+                  />
                   <p>
                     {needsInitialBuild ? (
                       <>
@@ -589,7 +687,8 @@ export const GuildSanctumModal: React.FC<GuildSanctumModalProps> = ({
                     type="button"
                     disabled={busy}
                     onClick={() => void handleConfirmInitialBuild()}
-                    className="shrink-0 rounded-xl bg-amber-500 px-4 py-2 text-xs font-bold text-slate-950 hover:bg-amber-400 disabled:opacity-50 cursor-pointer"
+                    className="shrink-0 rounded-xl px-4 py-2 text-xs font-bold transition-opacity hover:opacity-90 disabled:opacity-50 cursor-pointer"
+                    style={{ backgroundColor: themeConfig.accent, color: themeConfig.accentText }}
                   >
                     Confirm Role & Species (Free)
                   </button>
@@ -598,7 +697,7 @@ export const GuildSanctumModal: React.FC<GuildSanctumModalProps> = ({
                     type="button"
                     disabled={busy || !buildChanged || !canAffordRespec}
                     onClick={() => void handleConfirmRespec()}
-                    className="shrink-0 rounded-xl bg-rose-500 px-4 py-2 text-xs font-bold text-white hover:bg-rose-400 disabled:cursor-not-allowed disabled:opacity-45 cursor-pointer"
+                    className="preserve-light-text shrink-0 rounded-xl bg-rose-500 px-4 py-2 text-xs font-bold text-white hover:bg-rose-400 disabled:cursor-not-allowed disabled:opacity-45 cursor-pointer"
                   >
                     {!buildChanged
                       ? 'Select New Role or Species'
@@ -611,10 +710,10 @@ export const GuildSanctumModal: React.FC<GuildSanctumModalProps> = ({
 
               <section>
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <h3 className="font-guild text-base font-bold text-white">
+                  <h3 className="font-guild text-base font-bold" style={{ color: themeConfig.textPrimary }}>
                     Choose Primary Role (10 Classes)
                   </h3>
-                  <p className="text-xs text-amber-300">
+                  <p className="text-xs" style={{ color: themeConfig.accent }}>
                     Main role skills deal 100% power · Off-role skills are reduced by 50%
                   </p>
                 </div>
@@ -627,18 +726,29 @@ export const GuildSanctumModal: React.FC<GuildSanctumModalProps> = ({
                         type="button"
                         onClick={() => setDraftRoleId(r.id)}
                         aria-pressed={selected}
-                        className={`rounded-xl border p-3 text-left transition-colors cursor-pointer ${
+                        className="rounded-xl border p-3 text-left transition-colors cursor-pointer"
+                        style={
                           selected
-                            ? 'border-amber-500 bg-amber-500/10'
-                            : 'border-slate-800 bg-slate-950/60 hover:border-slate-700'
-                        }`}
+                            ? {
+                                borderColor: themeConfig.accent,
+                                backgroundColor: themeConfig.accentBadge,
+                              }
+                            : {
+                                borderColor: themeConfig.border,
+                                backgroundColor: themeConfig.bgCardSubtle,
+                              }
+                        }
                       >
                         <div className="flex items-center justify-between gap-1">
-                          <span className="font-semibold text-sm text-white">{r.name}</span>
-                          {selected && <Check className="h-4 w-4 text-amber-400" />}
+                          <span className="font-semibold text-sm" style={{ color: themeConfig.textPrimary }}>
+                            {r.name}
+                          </span>
+                          {selected && <Check className="h-4 w-4" style={{ color: themeConfig.accent }} />}
                         </div>
-                        <p className="text-[11px] text-amber-300/90">{r.epithet}</p>
-                        <p className="mt-1.5 text-[11px] leading-relaxed text-slate-400">
+                        <p className="text-[11px]" style={{ color: themeConfig.accent }}>
+                          {r.epithet}
+                        </p>
+                        <p className="mt-1.5 text-[11px] leading-relaxed" style={{ color: themeConfig.textSecondary }}>
                           {r.summary}
                         </p>
                       </button>
@@ -647,12 +757,12 @@ export const GuildSanctumModal: React.FC<GuildSanctumModalProps> = ({
                 </div>
               </section>
 
-              <section className="border-t border-slate-800 pt-5">
+              <section className="border-t pt-5" style={{ borderColor: themeConfig.border }}>
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <h3 className="font-guild text-base font-bold text-white">
+                  <h3 className="font-guild text-base font-bold" style={{ color: themeConfig.textPrimary }}>
                     Choose Species (10 Races)
                   </h3>
-                  <p className="text-xs text-slate-400">
+                  <p className="text-xs" style={{ color: themeConfig.textSecondary }}>
                     Each species grants innate stat bonuses, a passive, and 2 exclusive racial skills
                   </p>
                 </div>
@@ -666,17 +776,25 @@ export const GuildSanctumModal: React.FC<GuildSanctumModalProps> = ({
                         onClick={() => setDraftSpeciesId(s.id)}
                         aria-pressed={selected}
                         className={`rounded-xl border p-3 text-left transition-colors cursor-pointer ${
-                          selected
-                            ? 'border-sky-400 bg-sky-500/10'
-                            : 'border-slate-800 bg-slate-950/60 hover:border-slate-700'
+                          selected ? 'border-sky-400 bg-sky-500/15' : ''
                         }`}
+                        style={
+                          selected
+                            ? undefined
+                            : {
+                                borderColor: themeConfig.border,
+                                backgroundColor: themeConfig.bgCardSubtle,
+                              }
+                        }
                       >
                         <div className="flex items-center justify-between gap-1">
-                          <span className="font-semibold text-sm text-white">{s.name}</span>
+                          <span className="font-semibold text-sm" style={{ color: themeConfig.textPrimary }}>
+                            {s.name}
+                          </span>
                           {selected && <UserCheck className="h-4 w-4 text-sky-400" />}
                         </div>
-                        <p className="text-[11px] text-sky-300/90">{s.passiveName}</p>
-                        <p className="mt-1.5 text-[11px] leading-relaxed text-slate-400">
+                        <p className="text-[11px] text-sky-400">{s.passiveName}</p>
+                        <p className="mt-1.5 text-[11px] leading-relaxed" style={{ color: themeConfig.textSecondary }}>
                           {s.passiveDescription}
                         </p>
                       </button>
@@ -691,15 +809,21 @@ export const GuildSanctumModal: React.FC<GuildSanctumModalProps> = ({
           {!isOnboardingLocked && tab === 'skills' && (
             <div className="space-y-4">
               {/* Active 4-Skill Bar Summary */}
-              <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4">
+              <div
+                className="rounded-xl border p-4"
+                style={{
+                  backgroundColor: themeConfig.bgCardSubtle,
+                  borderColor: themeConfig.border,
+                }}
+              >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="flex items-center gap-1.5 text-xs font-semibold text-slate-200">
-                    <Swords className="h-3.5 w-3.5 text-amber-400" />
+                  <h3 className="flex items-center gap-1.5 text-xs font-semibold" style={{ color: themeConfig.textPrimary }}>
+                    <Swords className="h-3.5 w-3.5" style={{ color: themeConfig.accent }} />
                     Active 4-Skill Battle Bar ({profile.equippedSkillIds.length}/4 Equipped)
                   </h3>
-                  <span className="text-[11px] text-slate-400">
+                  <span className="text-[11px]" style={{ color: themeConfig.textSecondary }}>
                     Unlocked Skills:{' '}
-                    <span className="font-tech-mono tabular-nums text-white">
+                    <span className="font-tech-mono tabular-nums font-semibold" style={{ color: themeConfig.textPrimary }}>
                       {Object.keys(profile.unlockedSkills).length}/{ARENA_SKILLS.length}
                     </span>
                   </span>
@@ -717,10 +841,10 @@ export const GuildSanctumModal: React.FC<GuildSanctumModalProps> = ({
                         className={`flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs ${c.border} ${c.bg}`}
                       >
                         <div className="min-w-0">
-                          <p className="truncate font-semibold text-white">
+                          <p className="truncate font-semibold" style={{ color: themeConfig.textPrimary }}>
                             {idx + 1}. {sk.name}
                           </p>
-                          <p className="truncate font-tech-mono text-[10.5px] text-slate-400">
+                          <p className="truncate font-tech-mono text-[10.5px]" style={{ color: themeConfig.textSecondary }}>
                             {sk.manaCost} MP · Lv.{lvl}
                             {eff.isOffRole ? ' · 50% Penalty' : ''}
                           </p>
@@ -728,7 +852,8 @@ export const GuildSanctumModal: React.FC<GuildSanctumModalProps> = ({
                         <button
                           type="button"
                           onClick={() => void handleEquip(id)}
-                          className="shrink-0 text-[11px] font-semibold text-slate-400 hover:text-white cursor-pointer"
+                          className="shrink-0 text-[11px] font-semibold hover:underline cursor-pointer"
+                          style={{ color: themeConfig.textMuted }}
                         >
                           Unequip
                         </button>
@@ -740,15 +865,22 @@ export const GuildSanctumModal: React.FC<GuildSanctumModalProps> = ({
 
               {/* Filters */}
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex flex-wrap items-center gap-1 rounded-lg border border-slate-800 bg-slate-950 p-1">
+                <div
+                  className="flex flex-wrap items-center gap-1 rounded-lg border p-1"
+                  style={{
+                    backgroundColor: themeConfig.bgCardSubtle,
+                    borderColor: themeConfig.border,
+                  }}
+                >
                   <button
                     type="button"
                     onClick={() => setRarityFilter('All')}
-                    className={`rounded-md px-2.5 py-1 text-xs font-semibold cursor-pointer ${
+                    className="rounded-md px-2.5 py-1 text-xs font-semibold cursor-pointer"
+                    style={
                       rarityFilter === 'All'
-                        ? 'bg-amber-500 text-slate-950'
-                        : 'text-slate-400 hover:text-white'
-                    }`}
+                        ? { backgroundColor: themeConfig.accent, color: themeConfig.accentText }
+                        : { color: themeConfig.textMuted }
+                    }
                   >
                     All ({ARENA_SKILLS.length})
                   </button>
@@ -757,11 +889,12 @@ export const GuildSanctumModal: React.FC<GuildSanctumModalProps> = ({
                       key={rarity}
                       type="button"
                       onClick={() => setRarityFilter(rarity)}
-                      className={`whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-semibold cursor-pointer ${
+                      className="whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-semibold cursor-pointer"
+                      style={
                         rarityFilter === rarity
-                          ? 'bg-amber-500 text-slate-950'
-                          : 'text-slate-400 hover:text-white'
-                      }`}
+                          ? { backgroundColor: themeConfig.accent, color: themeConfig.accentText }
+                          : { color: themeConfig.textMuted }
+                      }
                     >
                       {rarity} ({rarityCounts[rarity]})
                     </button>
@@ -770,18 +903,31 @@ export const GuildSanctumModal: React.FC<GuildSanctumModalProps> = ({
 
                 <div className="flex flex-wrap items-center gap-2">
                   <div className="relative">
-                    <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-500" />
+                    <Search
+                      className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5"
+                      style={{ color: themeConfig.textMuted }}
+                    />
                     <input
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
                       placeholder="Search skills (glitch, hint, deflect)..."
-                      className="w-64 rounded-lg border border-slate-800 bg-slate-950 py-1.5 pl-8 pr-3 text-xs text-white placeholder:text-slate-500 focus:border-amber-500/60 focus:outline-none"
+                      className="w-64 rounded-lg border py-1.5 pl-8 pr-3 text-xs focus:outline-none"
+                      style={{
+                        backgroundColor: themeConfig.bgCardSubtle,
+                        borderColor: themeConfig.border,
+                        color: themeConfig.textPrimary,
+                      }}
                     />
                   </div>
                   <select
                     value={branchFilter}
                     onChange={(e) => setBranchFilter(e.target.value as 'All' | SkillBranch)}
-                    className="rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-200 focus:border-amber-500/60 focus:outline-none"
+                    className="rounded-lg border px-2.5 py-1.5 text-xs focus:outline-none"
+                    style={{
+                      backgroundColor: themeConfig.bgCardSubtle,
+                      borderColor: themeConfig.border,
+                      color: themeConfig.textPrimary,
+                    }}
                   >
                     {BRANCH_FILTERS.map((b) => (
                       <option key={b} value={b}>
@@ -792,11 +938,20 @@ export const GuildSanctumModal: React.FC<GuildSanctumModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setRoleAffinityOnly((v) => !v)}
-                    className={`rounded-lg border px-2.5 py-1.5 text-xs font-semibold cursor-pointer ${
+                    className="rounded-lg border px-2.5 py-1.5 text-xs font-semibold cursor-pointer"
+                    style={
                       roleAffinityOnly
-                        ? 'border-amber-500 bg-amber-500/15 text-amber-200'
-                        : 'border-slate-800 bg-slate-950 text-slate-400 hover:text-white'
-                    }`}
+                        ? {
+                            borderColor: themeConfig.accent,
+                            backgroundColor: themeConfig.accentBadge,
+                            color: themeConfig.accent,
+                          }
+                        : {
+                            borderColor: themeConfig.border,
+                            backgroundColor: themeConfig.bgCardSubtle,
+                            color: themeConfig.textMuted,
+                          }
+                    }
                   >
                     {activeRole.name} 100% Only
                   </button>
@@ -839,7 +994,8 @@ export const GuildSanctumModal: React.FC<GuildSanctumModalProps> = ({
                   return (
                     <div
                       key={skill.id}
-                      className={`flex flex-col justify-between rounded-xl border p-3.5 ${c.border} bg-slate-950/70`}
+                      className={`flex flex-col justify-between rounded-xl border p-3.5 ${c.border}`}
+                      style={{ backgroundColor: themeConfig.bgCardSubtle }}
                     >
                       <div>
                         <div className="flex items-start justify-between gap-2">
@@ -847,21 +1003,21 @@ export const GuildSanctumModal: React.FC<GuildSanctumModalProps> = ({
                             <p className={`text-[11px] font-semibold ${c.text}`}>
                               {skill.rarity} · {skill.branch}
                             </p>
-                            <h4 className="mt-0.5 text-sm font-bold text-white">
+                            <h4 className="mt-0.5 text-sm font-bold" style={{ color: themeConfig.textPrimary }}>
                               {skill.name}
                             </h4>
                           </div>
-                          <span className="font-tech-mono text-xs tabular-nums text-sky-300 shrink-0">
+                          <span className="font-tech-mono text-xs tabular-nums text-sky-400 shrink-0">
                             {skill.manaCost} MP
                           </span>
                         </div>
 
-                        <p className="mt-1.5 text-xs leading-relaxed text-slate-300">
+                        <p className="mt-1.5 text-xs leading-relaxed" style={{ color: themeConfig.textSecondary }}>
                           {formatSkillDescription(skill, profile.roleId, displayLevel)}
                         </p>
 
                         {displayLevel < skill.maxLevel && nextGain ? (
-                          <p className="mt-1 font-tech-mono text-[10.5px] tabular-nums text-emerald-300/90">
+                          <p className="mt-1 font-tech-mono text-[10.5px] tabular-nums text-emerald-400">
                             At Lv.{nextGain.level}: Power {eff.magnitude} →{' '}
                             {nextGain.eff.magnitude}
                             {nextGain.eff.durationSeconds !== undefined &&
@@ -870,13 +1026,16 @@ export const GuildSanctumModal: React.FC<GuildSanctumModalProps> = ({
                               : ''}
                           </p>
                         ) : displayLevel < skill.maxLevel && eff.isOffRole ? (
-                          <p className="mt-1 text-[10.5px] text-slate-400">
+                          <p className="mt-1 text-[10.5px]" style={{ color: themeConfig.textMuted }}>
                             50% off-role penalty caps discrete rank at {eff.magnitude} (match Role
                             for higher ranks).
                           </p>
                         ) : null}
 
-                        <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-400">
+                        <div
+                          className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px]"
+                          style={{ color: themeConfig.textMuted }}
+                        >
                           <span className="font-tech-mono tabular-nums">
                             CD {skill.cooldownRounds}r
                           </span>
@@ -891,7 +1050,7 @@ export const GuildSanctumModal: React.FC<GuildSanctumModalProps> = ({
                           {eff.isOffRole && (
                             <>
                               <span>·</span>
-                              <span className="inline-flex items-center gap-1 font-medium text-rose-300">
+                              <span className="inline-flex items-center gap-1 font-medium text-rose-400">
                                 <ShieldAlert className="h-3 w-3" />
                                 50% Off-Role ({eff.magnitude})
                               </span>
@@ -900,8 +1059,14 @@ export const GuildSanctumModal: React.FC<GuildSanctumModalProps> = ({
                         </div>
                       </div>
 
-                      <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-800/80 pt-2.5">
-                        <span className="font-tech-mono text-[11px] tabular-nums text-slate-400">
+                      <div
+                        className="mt-3 flex items-center justify-between gap-2 border-t pt-2.5"
+                        style={{ borderColor: themeConfig.border }}
+                      >
+                        <span
+                          className="font-tech-mono text-[11px] tabular-nums"
+                          style={{ color: themeConfig.textMuted }}
+                        >
                           {unlockedLevel > 0
                             ? `Lv.${unlockedLevel}/${skill.maxLevel}`
                             : `Unlock: ${spCost} SP`}
@@ -915,9 +1080,18 @@ export const GuildSanctumModal: React.FC<GuildSanctumModalProps> = ({
                               disabled={busy}
                               className={`rounded-lg border px-2.5 py-1 text-xs font-semibold cursor-pointer ${
                                 equipped
-                                  ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-200'
-                                  : 'border-slate-700 bg-slate-800 text-slate-200 hover:border-slate-600'
+                                  ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-300'
+                                  : ''
                               }`}
+                              style={
+                                equipped
+                                  ? undefined
+                                  : {
+                                      borderColor: themeConfig.border,
+                                      backgroundColor: themeConfig.bgCard,
+                                      color: themeConfig.textPrimary,
+                                    }
+                              }
                             >
                               {equipped ? 'Equipped' : 'Equip'}
                             </button>
@@ -933,7 +1107,11 @@ export const GuildSanctumModal: React.FC<GuildSanctumModalProps> = ({
                                 missingPrereq ||
                                 profile.skillPoints < spCost
                               }
-                              className="flex items-center gap-1 rounded-lg bg-amber-500 px-3 py-1 text-xs font-bold text-slate-950 transition-colors hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-45 cursor-pointer"
+                              className="flex items-center gap-1 rounded-lg px-3 py-1 text-xs font-bold transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45 cursor-pointer"
+                              style={{
+                                backgroundColor: themeConfig.accent,
+                                color: themeConfig.accentText,
+                              }}
                             >
                               {wrongSpecies || missingPrereq ? (
                                 <Lock className="h-3 w-3" />
@@ -953,7 +1131,7 @@ export const GuildSanctumModal: React.FC<GuildSanctumModalProps> = ({
               </div>
 
               {filteredSkills.length > 120 && (
-                <p className="text-center text-xs text-slate-400">
+                <p className="text-center text-xs" style={{ color: themeConfig.textMuted }}>
                   Showing first 120 of {filteredSkills.length} matching skills — narrow by
                   Rarity, Branch, or search keyword to view others.
                 </p>
