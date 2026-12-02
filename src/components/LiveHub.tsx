@@ -618,33 +618,48 @@ export function LiveHub({ onJoined, onExit, adventurerProfile, onOpenSanctum }: 
           {/* Clock */}
           <section>
             <h3 className="text-[10px] font-bold uppercase tracking-[0.16em]" style={{ color: themeConfig.textMuted }}>
-              Clock
+              {mode === 'arena' ? 'Per-Question Round Timer' : 'Clock'}
             </h3>
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {DURATIONS.map((d) => (
-                <button
-                  key={d.seconds}
-                  type="button"
-                  onClick={() => patch({ durationSeconds: d.seconds })}
-                  className="rounded-lg border px-2.5 py-1.5 text-[11.5px] font-semibold transition-colors cursor-pointer"
-                  style={
-                    config.durationSeconds === d.seconds
-                      ? {
-                          borderColor: themeConfig.accent,
-                          backgroundColor: themeConfig.accentBadge,
-                          color: themeConfig.accent,
-                        }
-                      : {
-                          borderColor: themeConfig.border,
-                          backgroundColor: themeConfig.bgCardSubtle,
-                          color: themeConfig.textSecondary,
-                        }
-                  }
-                >
-                  {d.label}
-                </button>
-              ))}
-            </div>
+            {mode === 'arena' ? (
+              <p
+                className="mt-2 rounded-xl border px-3 py-2 text-[11.5px] leading-relaxed"
+                style={{
+                  borderColor: `${themeConfig.accent}44`,
+                  backgroundColor: themeConfig.bgCardSubtle,
+                  color: themeConfig.textSecondary,
+                }}
+              >
+                Calibrated automatically per question subject: <strong style={{ color: themeConfig.textPrimary }}>MSTC 4.0 min</strong> (4:00) ·{' '}
+                <strong style={{ color: themeConfig.textPrimary }}>HPGE 4.8 min</strong> (4:48) ·{' '}
+                <strong style={{ color: themeConfig.textPrimary }}>PSAD 4.8 min</strong> (4:48).
+              </p>
+            ) : (
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {DURATIONS.map((d) => (
+                  <button
+                    key={d.seconds}
+                    type="button"
+                    onClick={() => patch({ durationSeconds: d.seconds })}
+                    className="rounded-lg border px-2.5 py-1.5 text-[11.5px] font-semibold transition-colors cursor-pointer"
+                    style={
+                      config.durationSeconds === d.seconds
+                        ? {
+                            borderColor: themeConfig.accent,
+                            backgroundColor: themeConfig.accentBadge,
+                            color: themeConfig.accent,
+                          }
+                        : {
+                            borderColor: themeConfig.border,
+                            backgroundColor: themeConfig.bgCardSubtle,
+                            color: themeConfig.textSecondary,
+                          }
+                    }
+                  >
+                    {d.label}
+                  </button>
+                ))}
+              </div>
+            )}
           </section>
 
           <div

@@ -10,10 +10,11 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore';
 import { auth, db } from './firebase';
-import type { Question } from '../types/exam';
+import type { Question, SubjectArea } from '../types/exam';
 import {
   advanceArenaRound,
   createTeamState,
+  getArenaRoundDurationSec,
   resolveAnswerSubmission,
   resolveSkillCast,
 } from '../data/arenaCombat';
@@ -95,7 +96,9 @@ export function createInitialArenaBattleState(
     appraisalEndsAt: 0,
     roundIndex: 0,
     roundStartedAt: 0,
-    roundDurationSec: 35,
+    roundDurationSec: 240,
+    roundHitSequence: [],
+    roundPlayerResults: {},
     roundClaimedBy: null,
     roundClaimedTeam: null,
     roundSummaryText: null,
@@ -322,11 +325,13 @@ export async function togglePlayerReady(code: string, uid: string): Promise<void
 
 export async function beginArenaAppraisalPhase(
   code: string,
-  questionIds: string[]
+  questionIds: string[],
+  firstQuestionSubject?: SubjectArea | string | null
 ): Promise<void> {
   const normalized = code.trim().toUpperCase();
   const now = Date.now();
   const appraisalDurationMs = 6500;
+  const firstRoundDurationSec = getArenaRoundDurationSec(firstQuestionSubject);
 
   await runTransaction(db, async (tx) => {
     const ref = arenaDocRef(normalized);
@@ -358,6 +363,9 @@ export async function beginArenaAppraisalPhase(
       appraisalEndsAt: now + appraisalDurationMs,
       roundIndex: 0,
       roundStartedAt: now + appraisalDurationMs,
+      roundDurationSec: firstRoundDurationSec,
+      roundHitSequence: [],
+      roundPlayerResults: {},
       roundClaimedBy: null,
       roundClaimedTeam: null,
       roundSummaryText: null,
@@ -504,7 +512,8 @@ export async function castArenaSkill(
 export async function advanceArenaRoundTx(
   code: string,
   totalQuestions: number,
-  expectedRoundIndex?: number
+  expectedRoundIndex?: number,
+  nextQuestionSubject?: SubjectArea | string | null
 ): Promise<void> {
   const normalized = code.trim().toUpperCase();
   const ref = arenaDocRef(normalized);
@@ -521,7 +530,12 @@ export async function advanceArenaRoundTx(
     ) {
       return;
     }
-    const next = advanceArenaRound(cur, totalQuestions, Date.now());
+    const next = advanceArenaRound(
+      cur,
+      totalQuestions,
+      Date.now(),
+      nextQuestionSubject
+    );
     matchFinished = next.status === 'finished';
     tx.set(ref, next);
   });

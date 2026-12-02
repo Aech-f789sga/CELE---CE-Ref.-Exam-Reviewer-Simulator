@@ -99,7 +99,8 @@ export const ArenaLobbyView: React.FC<ArenaLobbyViewProps> = ({
       }
       await beginArenaAppraisalPhase(
         room.code,
-        paper.map((q) => q.id)
+        paper.map((q) => q.id),
+        paper[0]?.subject
       );
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to start Arena duel.');
@@ -160,8 +161,9 @@ export const ArenaLobbyView: React.FC<ArenaLobbyViewProps> = ({
               </button>
             </div>
             <p className="mt-1 text-xs" style={{ color: themeConfig.textSecondary }}>
-              First team to answer correctly strikes enemy HP. Wrong answers lock your team and
-              grant the enemy an Empowered Counter-Attack.
+              Answer first for 100% strikes — enemy replies hit for 50%, and interrupted follow-ups
+              hit for 25%. Finishing all team strikes before opponents hit skips their turn unless a
+              teammate misses and grants a Counter-Attack. (MSTC: 4m · HPGE/PSAD: 4.8m)
             </p>
           </div>
 

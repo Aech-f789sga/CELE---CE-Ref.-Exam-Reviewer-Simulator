@@ -22,6 +22,7 @@ import {
 } from '../../data/arenaCatalog';
 import {
   classifyQuestionDifficulty,
+  getArenaRoundDurationSec,
   opposingTeam,
   playArenaSfx,
   teamLabel,
@@ -54,6 +55,12 @@ function scrambleText(input: string, tick: number): string {
       return GLITCH_CHARS[(idx * 7 + tick) % GLITCH_CHARS.length];
     })
     .join('');
+}
+
+function formatRoundClock(totalSec: number): string {
+  const mins = Math.floor(totalSec / 60);
+  const secs = totalSec % 60;
+  return `${mins}:${String(secs).padStart(2, '0')}`;
 }
 
 interface FloatingBanner {
@@ -101,6 +108,7 @@ export const ArenaBattleStage: React.FC<ArenaBattleStageProps> = ({
   const questions = useMemo(() => resolveRoomQuestions(room), [room]);
   const totalQuestions = questions?.length ?? 0;
   const currentQuestion = questions?.[arenaState.roundIndex];
+  const nextQuestionSubject = questions?.[arenaState.roundIndex + 1]?.subject ?? null;
   const me = arenaState.players[uid];
   const myTeamKey: ArenaTeam = me?.team ?? 'red';
   const enemyTeamKey: ArenaTeam = opposingTeam(myTeamKey);
@@ -184,7 +192,10 @@ export const ArenaBattleStage: React.FC<ArenaBattleStageProps> = ({
     }
   }, [arenaState.roundIndex, personalHint, revealedAnswer]);
 
-  // Compute round timer with Clock Haste speed-up effect
+  // Compute round timer using subject board pacing (PSAD/HPGE 4.8m = 288s, MSTC 4.0m = 240s) + Clock Haste
+  const effectiveRoundDurationSec = currentQuestion
+    ? getArenaRoundDurationSec(currentQuestion.subject)
+    : arenaState.roundDurationSec;
   const elapsedRawMs = Math.max(0, now - arenaState.roundStartedAt);
   const isClockHasted = myTeam.clockHasteUntil > now;
   const hasteFactor = isClockHasted ? myTeam.clockHasteFactor : 1.0;
@@ -192,14 +203,14 @@ export const ArenaBattleStage: React.FC<ArenaBattleStageProps> = ({
   const effectiveElapsedSec = (elapsedRawMs / 1000) * hasteFactor;
   const roundRemainingSec = Math.max(
     0,
-    Math.ceil(arenaState.roundDurationSec - effectiveElapsedSec)
+    Math.ceil(effectiveRoundDurationSec - effectiveElapsedSec)
   );
 
   const roundClaimed = arenaState.roundClaimedBy !== null;
   const clockExpired = roundRemainingSec <= 0;
   const currentRoundIndex = arenaState.roundIndex;
 
-  // Advance round after a win or STALEMATE (both teams missed).
+  // Advance round after a win, sweep, all-acted, or STALEMATE (both teams missed).
   // Kept strictly free of `roundRemainingSec` and `questions` array refs so 250ms ticks never cancel the advance timer.
   useEffect(() => {
     if (arenaState.status !== 'live' || totalQuestions <= 0 || !roundClaimed) {
@@ -211,11 +222,14 @@ export const ArenaBattleStage: React.FC<ArenaBattleStageProps> = ({
     const tryAdvance = () => {
       if (cancelled || inFlight) return;
       inFlight = true;
-      void advanceArenaRoundTx(room.code, totalQuestions, currentRoundIndex).finally(
-        () => {
-          inFlight = false;
-        }
-      );
+      void advanceArenaRoundTx(
+        room.code,
+        totalQuestions,
+        currentRoundIndex,
+        nextQuestionSubject
+      ).finally(() => {
+        inFlight = false;
+      });
     };
 
     const initialDelayMs = isHost ? 1500 : 4500;
@@ -233,10 +247,11 @@ export const ArenaBattleStage: React.FC<ArenaBattleStageProps> = ({
     roundClaimed,
     currentRoundIndex,
     totalQuestions,
+    nextQuestionSubject,
     room.code,
   ]);
 
-  // Advance round when the round clock expires without any claim
+  // Advance round when the round clock expires without closing yet
   useEffect(() => {
     if (
       arenaState.status !== 'live' ||
@@ -252,11 +267,14 @@ export const ArenaBattleStage: React.FC<ArenaBattleStageProps> = ({
     const tryAdvance = () => {
       if (cancelled || inFlight) return;
       inFlight = true;
-      void advanceArenaRoundTx(room.code, totalQuestions, currentRoundIndex).finally(
-        () => {
-          inFlight = false;
-        }
-      );
+      void advanceArenaRoundTx(
+        room.code,
+        totalQuestions,
+        currentRoundIndex,
+        nextQuestionSubject
+      ).finally(() => {
+        inFlight = false;
+      });
     };
 
     const startTimer = isHost
@@ -276,14 +294,16 @@ export const ArenaBattleStage: React.FC<ArenaBattleStageProps> = ({
     clockExpired,
     currentRoundIndex,
     totalQuestions,
+    nextQuestionSubject,
     room.code,
   ]);
 
   // Host AI Guild Bot Director: bots think, cast tactical skills, and answer!
   useEffect(() => {
     if (!isHost || arenaState.status !== 'live' || !currentQuestion) return;
-    if (arenaState.roundClaimedBy) return;
+    if (roundClaimed) return;
 
+    const roundResults = arenaState.roundPlayerResults ?? {};
     const bots = Object.values(arenaState.players).filter((p) => p.isBot);
     if (bots.length === 0) return;
 
@@ -291,16 +311,20 @@ export const ArenaBattleStage: React.FC<ArenaBattleStageProps> = ({
     for (const bot of bots) {
       const botKey = `${arenaState.roundIndex}:${bot.uid}`;
       if (botActedRounds.current.has(botKey)) continue;
+      if (roundResults[bot.uid] !== undefined) continue;
 
       const teamState = arenaState[bot.team];
       if (teamState.lockedOutRound === arenaState.roundIndex) continue;
 
       const diff = bot.botDifficulty ?? 'Veteran';
       const baseDelay =
-        diff === 'Grandmaster' ? 4200 : diff === 'Veteran' ? 6800 : 10200;
-      const jitter = (bot.uid.charCodeAt(bot.uid.length - 1) % 5) * 650;
-      const glitchPenalty = teamState.glitchedUntil > Date.now() ? 3200 : 0;
-      const skillDelay = Math.max(1800, baseDelay * 0.42 + jitter * 0.5);
+        diff === 'Grandmaster' ? 10000 : diff === 'Veteran' ? 16000 : 24000;
+      const jitter = (bot.uid.charCodeAt(bot.uid.length - 1) % 5) * 900;
+      const glitchPenalty = teamState.glitchedUntil > Date.now() ? 4000 : 0;
+
+      const skillTargetAt =
+        arenaState.roundStartedAt + Math.max(2200, baseDelay * 0.4 + jitter * 0.5);
+      const skillWaitMs = Math.max(500, skillTargetAt - Date.now());
 
       // Bot occasionally casts a skill early in the round
       const skillTimer = window.setTimeout(() => {
@@ -316,11 +340,13 @@ export const ArenaBattleStage: React.FC<ArenaBattleStageProps> = ({
             );
           }
         }
-      }, skillDelay);
+      }, skillWaitMs);
       timers.push(skillTimer);
 
-      // Bot attempts answer
-      const answerDelay = baseDelay + jitter + glitchPenalty;
+      // Bot attempts answer anchored to roundStartedAt so teammate/enemy actions never reset bot timers
+      const answerTargetAt =
+        arenaState.roundStartedAt + baseDelay + jitter + glitchPenalty;
+      const answerWaitMs = Math.max(600, answerTargetAt - Date.now());
       const answerTimer = window.setTimeout(() => {
         if (botActedRounds.current.has(botKey)) return;
         botActedRounds.current.add(botKey);
@@ -338,22 +364,24 @@ export const ArenaBattleStage: React.FC<ArenaBattleStageProps> = ({
         void submitArenaAnswer(room.code, bot.uid, chosen, currentQuestion).catch(
           () => undefined
         );
-      }, answerDelay);
+      }, answerWaitMs);
       timers.push(answerTimer);
     }
 
     return () => {
       for (const t of timers) window.clearTimeout(t);
     };
+    // Intentionally omit arenaState.players & roundPlayerResults so teammate/enemy answers don't reset other bots' timers.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     isHost,
     arenaState.status,
     arenaState.roundIndex,
-    arenaState.roundClaimedBy,
-    arenaState.players,
+    arenaState.roundStartedAt,
+    roundClaimed,
     arenaState.red.lockedOutRound,
     arenaState.blue.lockedOutRound,
-    currentQuestion,
+    currentQuestion?.id,
     room.code,
   ]);
 
@@ -387,6 +415,9 @@ export const ArenaBattleStage: React.FC<ArenaBattleStageProps> = ({
   );
   const isSilenced = myTeam.silencedUntil > now;
   const isTeamLockedOut = myTeam.lockedOutRound === arenaState.roundIndex;
+  const roundResults = arenaState.roundPlayerResults ?? {};
+  const myRoundAttempt = roundResults[uid] ?? null;
+  const hasActedThisRound = myRoundAttempt !== null;
   const roundResolved = arenaState.roundClaimedBy !== null;
 
   // Combine personal eliminated options + team ally hint eliminated options
@@ -407,7 +438,7 @@ export const ArenaBattleStage: React.FC<ArenaBattleStageProps> = ({
     revealedAnswer?.round === arenaState.roundIndex ? revealedAnswer.label : null;
 
   const handleAnswer = async (label: string) => {
-    if (!me || isTeamLockedOut || roundResolved || submitting) return;
+    if (!me || isTeamLockedOut || hasActedThisRound || roundResolved || submitting) return;
     setSubmitting(true);
     try {
       await submitArenaAnswer(room.code, uid, label, currentQuestion);
@@ -534,25 +565,37 @@ export const ArenaBattleStage: React.FC<ArenaBattleStageProps> = ({
 
         {/* Clickable Appraisal Roster */}
         <div className="mt-2.5 flex flex-wrap gap-1.5">
-          {members.map((m) => (
-            <button
-              key={m.uid}
-              type="button"
-              onClick={() => setInspected(m.appraisal)}
-              className="flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] transition-opacity hover:opacity-85 cursor-pointer"
-              style={{
-                backgroundColor: themeConfig.bgCardSubtle,
-                borderColor: themeConfig.border,
-                color: themeConfig.textPrimary,
-              }}
-            >
-              <span className="font-guild font-bold" style={{ color: themeConfig.accent }}>
-                {m.appraisal.rankTier}
-              </span>
-              <span className="max-w-[110px] truncate">{m.name}</span>
-              <Eye className="h-3 w-3" style={{ color: themeConfig.textMuted }} />
-            </button>
-          ))}
+          {members.map((m) => {
+            const attempt = roundResults[m.uid];
+            return (
+              <button
+                key={m.uid}
+                type="button"
+                onClick={() => setInspected(m.appraisal)}
+                className="flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] transition-opacity hover:opacity-85 cursor-pointer"
+                style={{
+                  backgroundColor: themeConfig.bgCardSubtle,
+                  borderColor: themeConfig.border,
+                  color: themeConfig.textPrimary,
+                }}
+              >
+                <span className="font-guild font-bold" style={{ color: themeConfig.accent }}>
+                  {m.appraisal.rankTier}
+                </span>
+                <span className="max-w-[110px] truncate">{m.name}</span>
+                {attempt === 'correct' ? (
+                  <span className="rounded bg-emerald-500/20 px-1 py-px font-tech-mono text-[9px] font-bold text-emerald-400">
+                    HIT
+                  </span>
+                ) : attempt === 'wrong' ? (
+                  <span className="rounded bg-rose-500/20 px-1 py-px font-tech-mono text-[9px] font-bold text-rose-400">
+                    MISS
+                  </span>
+                ) : null}
+                <Eye className="h-3 w-3" style={{ color: themeConfig.textMuted }} />
+              </button>
+            );
+          })}
         </div>
       </div>
     );
@@ -592,17 +635,17 @@ export const ArenaBattleStage: React.FC<ArenaBattleStageProps> = ({
               className={`font-tech-mono text-sm font-bold tabular-nums ${
                 isClockHasted
                   ? 'text-rose-400'
-                  : roundRemainingSec <= 8
+                  : roundRemainingSec <= 15
                   ? 'text-amber-400'
                   : ''
               }`}
               style={
-                !isClockHasted && roundRemainingSec > 8
+                !isClockHasted && roundRemainingSec > 15
                   ? { color: themeConfig.textPrimary }
                   : undefined
               }
             >
-              {roundRemainingSec}s {isClockHasted ? '(HASTED)' : ''}
+              {formatRoundClock(roundRemainingSec)} {isClockHasted ? '(HASTED)' : ''}
             </span>
 
             <button
@@ -679,10 +722,24 @@ export const ArenaBattleStage: React.FC<ArenaBattleStageProps> = ({
             </div>
           )}
 
-          {/* Counter-Attack / Lockout Notices */}
+          {/* Counter-Attack / Lockout / Acted Notices */}
           {!roundResolved && isTeamLockedOut && (
             <div className="mb-4 rounded-xl border border-rose-500/50 bg-rose-500/15 px-4 py-2.5 text-xs font-semibold text-rose-300">
-              Your team missed this question and is locked out! Enemy Counter-Attack is armed.
+              Your team is locked out for this question! Wait for the next round.
+            </div>
+          )}
+          {!roundResolved && !isTeamLockedOut && hasActedThisRound && (
+            <div
+              className="mb-4 rounded-xl border px-4 py-2.5 text-xs font-semibold"
+              style={{
+                borderColor: `${themeConfig.accent}55`,
+                backgroundColor: themeConfig.bgCardSubtle,
+                color: themeConfig.textPrimary,
+              }}
+            >
+              {myRoundAttempt === 'correct'
+                ? 'Strike landed! Waiting for remaining teammates and opponents to finish this round…'
+                : 'You missed this item (0 DMG) and granted the enemy team a Counter-Attack! Waiting for remaining combatants…'}
             </div>
           )}
           {!roundResolved && !isTeamLockedOut && myTeam.counterMultiplier > 1.01 && (
@@ -740,7 +797,12 @@ export const ArenaBattleStage: React.FC<ArenaBattleStageProps> = ({
               const eliminated = eliminatedSet.has(opt.label);
               const isOracle = oracleLabel === opt.label;
               const disabled =
-                isTeamLockedOut || roundResolved || submitting || eliminated || isGlitched;
+                isTeamLockedOut ||
+                hasActedThisRound ||
+                roundResolved ||
+                submitting ||
+                eliminated ||
+                isGlitched;
               return (
                 <button
                   key={opt.label}

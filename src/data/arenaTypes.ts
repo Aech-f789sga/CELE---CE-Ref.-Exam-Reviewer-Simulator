@@ -289,7 +289,11 @@ export interface ArenaBattleState {
   roundIndex: number;
   roundStartedAt: number;
   roundDurationSec: number;
-  /** Set to uid of first correct solver in current round to guarantee atomic single-claim resolution. */
+  /** Ordered team tags for every correct hit landed so far in the active round (drives 100% / 50% / 25% wave scaling). */
+  roundHitSequence?: ArenaTeam[];
+  /** Per-player outcome recorded in the active round so each player gets one attempt unless swept/ended. */
+  roundPlayerResults?: Record<string, 'correct' | 'wrong'>;
+  /** Set to uid of winning/finishing solver (or 'STALEMATE') when the active round is over and ready to advance. */
   roundClaimedBy: string | null;
   roundClaimedTeam: ArenaTeam | null;
   roundSummaryText: string | null;

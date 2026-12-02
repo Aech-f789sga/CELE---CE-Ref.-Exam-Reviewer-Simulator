@@ -33,6 +33,8 @@ import {
 import {
   advanceArenaRound,
   createTeamState,
+  getArenaRoundDurationSec,
+  getSequentialAttackMultiplier,
   resolveAnswerSubmission,
   resolveSkillCast,
 } from './arenaCombat';
@@ -558,4 +560,126 @@ test('arenaCombat: both teams missed sets STALEMATE and advanceArenaRound moves 
   const finishedState = advanceArenaRound(finalRoundState, 5, 1_700_000_020_000);
   assert.equal(finishedState.status, 'finished');
   assert.equal(advanceArenaRound(finishedState, 5, 1_700_000_025_000), finishedState);
+});
+
+test('arenaCombat: subject round timers (PSAD/HPGE 4.8m, MSTC 4m) and 2v2 wave attack scaling + sweeps + counter-attacks', () => {
+  assert.equal(getArenaRoundDurationSec('PSAD'), 288);
+  assert.equal(getArenaRoundDurationSec('HPGE'), 288);
+  assert.equal(getArenaRoundDurationSec('MSTC'), 240);
+
+  // Wave multiplier progression: [E1]=100%, [E1,E2]=100%, [E1,P1]=50%, [E1,P1,E2]=25%
+  assert.equal(getSequentialAttackMultiplier([], 'blue'), 1.0);
+  assert.equal(getSequentialAttackMultiplier(['blue'], 'blue'), 1.0);
+  assert.equal(getSequentialAttackMultiplier(['blue'], 'red'), 0.5);
+  assert.equal(getSequentialAttackMultiplier(['blue', 'red'], 'blue'), 0.25);
+
+  // Create identical-stat 2v2 players (Enemy Blue: E1, E2; Ally Red: P1, P2)
+  const makePlayer = (uid: string, name: string, team: 'red' | 'blue') => {
+    const base = createBotCombatPlayer(team, 0, 'Veteran');
+    return {
+      ...base,
+      uid,
+      name,
+      appraisal: {
+        ...base.appraisal,
+        uid,
+        name,
+        speciesId: 'elf' as const, // No human +8%, no demon lifesteal, neutral on attack damage
+        roleId: 'support' as const, // No ranger armor pierce / mage hard bonus / tank -10%
+        stats: {
+          hp: 2000,
+          mp: 100,
+          atk: 40,
+          def: 20,
+          spd: 20,
+          intel: 40,
+          critPct: 0,
+          combatPower: 500,
+        },
+      },
+    };
+  };
+
+  const e1 = makePlayer('e1', 'Enemy1', 'blue');
+  const e2 = makePlayer('e2', 'Enemy2', 'blue');
+  const p1 = makePlayer('p1', 'Ally1', 'red');
+  const p2 = makePlayer('p2', 'Ally2', 'red');
+
+  const mk2v2State = (): ArenaBattleState => ({
+    status: 'live',
+    teamSizeCap: 2,
+    allowBots: false,
+    botCountPerTeam: 0,
+    botDifficulty: 'Veteran',
+    appraisalEndsAt: 1000,
+    roundIndex: 0,
+    roundStartedAt: 1000,
+    roundDurationSec: getArenaRoundDurationSec('PSAD'),
+    roundHitSequence: [],
+    roundPlayerResults: {},
+    roundClaimedBy: null,
+    roundClaimedTeam: null,
+    roundSummaryText: null,
+    winnerTeam: null,
+    red: { ...createTeamState([p1, p2]), hp: 5000, maxHp: 5000, barrierHp: 0 },
+    blue: { ...createTeamState([e1, e2]), hp: 5000, maxHp: 5000, barrierHp: 0 },
+    players: { e1, e2, p1, p2 },
+    logs: [],
+    updatedAt: 1000,
+  });
+
+  const q = TOPIC_QUESTIONS[0];
+  const wrongChoice = q.options.find((o) => o.label !== q.correctAnswer)!.label;
+  const noCrit = () => 0.99;
+
+  // Scenario 1: Interleaved E1 (100%) -> P1 (50%) -> E2 (25%) -> P2 finishes round
+  const s1 = resolveAnswerSubmission(mk2v2State(), 'e1', q.correctAnswer, q, 15000, noCrit);
+  assert.equal(s1.outcome, 'correct');
+  assert.equal(s1.nextState.roundClaimedBy, null); // round continues
+
+  const s2 = resolveAnswerSubmission(s1.nextState, 'p1', q.correctAnswer, q, 18000, noCrit);
+  assert.equal(s2.outcome, 'correct');
+  assert.equal(s2.nextState.roundClaimedBy, null);
+  assert.ok(
+    Math.abs(s2.damageDealt - Math.round(s1.damageDealt * 0.5)) <= 1,
+    `Expected P1 (50%) damage ${s2.damageDealt} ~ 0.5x E1 (${s1.damageDealt})`
+  );
+
+  const s3 = resolveAnswerSubmission(s2.nextState, 'e2', q.correctAnswer, q, 21000, noCrit);
+  assert.equal(s3.outcome, 'correct');
+  assert.equal(s3.nextState.roundClaimedBy, null); // P1 already acted, so P2 still gets to finish
+  assert.ok(
+    Math.abs(s3.damageDealt - Math.round(s1.damageDealt * 0.25)) <= 1,
+    `Expected E2 (25%) damage ${s3.damageDealt} ~ 0.25x E1 (${s1.damageDealt})`
+  );
+
+  const s4 = resolveAnswerSubmission(s3.nextState, 'p2', q.correctAnswer, q, 24000, noCrit);
+  assert.equal(s4.outcome, 'correct');
+  assert.ok(s4.nextState.roundClaimedBy !== null); // all 4 combatants acted -> round completes
+
+  // Scenario 2: Uninterrupted E1 (100%) -> E2 (100%) sweeps before P1 or P2 attacks
+  const sweep1 = resolveAnswerSubmission(mk2v2State(), 'e1', q.correctAnswer, q, 15000, noCrit);
+  const sweep2 = resolveAnswerSubmission(sweep1.nextState, 'e2', q.correctAnswer, q, 17000, noCrit);
+  assert.equal(sweep2.damageDealt, sweep1.damageDealt); // both 100%!
+  assert.equal(sweep2.nextState.red.lockedOutRound, 0); // P1 & P2 cannot attack
+  assert.ok(sweep2.nextState.roundClaimedBy !== null);
+  const p1Blocked = resolveAnswerSubmission(sweep2.nextState, 'p1', q.correctAnswer, q, 19000, noCrit);
+  assert.equal(p1Blocked.outcome, 'ignored');
+
+  // Scenario 3: E1 hits (100%), E2 misses -> P1 & P2 are NOT locked out and gain Counter-Attack!
+  const miss2 = resolveAnswerSubmission(sweep1.nextState, 'e2', wrongChoice, q, 17000, noCrit);
+  assert.equal(miss2.outcome, 'wrong');
+  assert.equal(miss2.nextState.roundClaimedBy, null);
+  assert.equal(miss2.nextState.red.lockedOutRound, null);
+  assert.ok(miss2.nextState.red.counterMultiplier >= 1.9);
+
+  const p1Counter = resolveAnswerSubmission(miss2.nextState, 'p1', q.correctAnswer, q, 20000, noCrit);
+  assert.equal(p1Counter.outcome, 'correct');
+  assert.equal(p1Counter.wasCounter, true);
+
+  // Advance to next PSAD/HPGE/MSTC round sets exact subject duration
+  const nextMstc = advanceArenaRound(sweep2.nextState, 5, 30000, 'MSTC');
+  assert.equal(nextMstc.roundDurationSec, 240);
+  const nextHpge = advanceArenaRound(nextMstc, 5, 60000, 'HPGE');
+  assert.equal(nextHpge.roundDurationSec, 288);
 });

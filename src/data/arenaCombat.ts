@@ -2,7 +2,7 @@
  * Pure combat math, difficulty scaling, question hints, skill execution,
  * and synthesized Web Audio feedback for Guild Arena battles.
  */
-import type { Question } from '../types/exam';
+import type { Question, SubjectArea } from '../types/exam';
 import { getEffectiveSkillMagnitude, getSkillById } from './arenaCatalog';
 import type {
   ArenaBattleState,
@@ -12,6 +12,42 @@ import type {
   ArenaTeamState,
   QuestionDifficultyTier,
 } from './arenaTypes';
+
+/**
+ * Multiplayer per-question durations aligned to CE board exam pacing:
+ * - PSAD: 4.8 minutes (288s)
+ * - HPGE: 4.8 minutes (288s)
+ * - MSTC (MSTEC): 4.0 minutes (240s)
+ */
+export function getArenaRoundDurationSec(
+  subject?: SubjectArea | string | null
+): number {
+  const normalized = String(subject ?? '').trim().toUpperCase();
+  if (normalized === 'PSAD' || normalized === 'HPGE') return 288;
+  if (normalized === 'MSTC' || normalized === 'MSTEC') return 240;
+  return 240;
+}
+
+/**
+ * Computes the wave attack multiplier (1.0, 0.5, 0.25, ...) for a correct strike
+ * based on how many team alternations occurred before this strike:
+ * - Uninterrupted first team (`E1`, or `E1 -> E2`): 100% (`1.0`)
+ * - Opposing team replies before first team finishes (`E1 -> P1`): 50% (`0.5`)
+ * - First team follows up after opposing reply (`E1 -> P1 -> E2`): 25% (`0.25`)
+ */
+export function getSequentialAttackMultiplier(
+  hitSequence: ArenaTeam[],
+  attackingTeam: ArenaTeam
+): number {
+  const seq = [...hitSequence, attackingTeam];
+  let switches = 0;
+  for (let i = 1; i < seq.length; i++) {
+    if (seq[i] !== seq[i - 1]) {
+      switches += 1;
+    }
+  }
+  return Math.pow(0.5, switches);
+}
 
 export const DIFFICULTY_BASE_DAMAGE: Record<QuestionDifficultyTier, number> = {
   Easy: 125,
@@ -193,10 +229,16 @@ export function resolveAnswerSubmission(
   const attackerTeam = { ...state[attackerTeamKey] };
   const defenderTeam = { ...state[defenderTeamKey] };
 
-  // Reject if round is already claimed or attacking team missed and is locked out this round
+  const roundResults: Record<string, 'correct' | 'wrong'> = {
+    ...(state.roundPlayerResults ?? {}),
+  };
+  const hitSequence: ArenaTeam[] = [...(state.roundHitSequence ?? [])];
+
+  // Reject if round already ended, attacking team is locked out/swept, or this player already answered this round
   if (
     state.roundClaimedBy !== null ||
-    attackerTeam.lockedOutRound === state.roundIndex
+    attackerTeam.lockedOutRound === state.roundIndex ||
+    roundResults[actorUid] !== undefined
   ) {
     return {
       nextState: state,
@@ -211,13 +253,31 @@ export function resolveAnswerSubmission(
   const players: Record<string, ArenaCombatPlayerState> = { ...state.players };
   const updatedActor = { ...actor };
 
+  const attackerMembers = Object.values(players).filter(
+    (p) => p.team === attackerTeamKey
+  );
+  const defenderMembers = Object.values(players).filter(
+    (p) => p.team === defenderTeamKey
+  );
+
   const isCorrect = chosenLabel === question.correctAnswer;
 
   if (!isCorrect) {
-    // Miss: deals 0 damage, locks out attacking team for this round, arms enemy counter-attack!
-    attackerTeam.lockedOutRound = state.roundIndex;
-    const enemyHasFighter = Object.values(players).some(
-      (p) => p.team === defenderTeamKey && p.appraisal.roleId === 'fighter'
+    // Miss: deals 0 damage, records player's attempt as wrong, and arms opposing team's Counter-Attack!
+    roundResults[actorUid] = 'wrong';
+    const attackerAllAttempted = attackerMembers.every(
+      (m) => roundResults[m.uid] !== undefined
+    );
+    const attackerAllMissed =
+      attackerAllAttempted &&
+      attackerMembers.every((m) => roundResults[m.uid] === 'wrong');
+
+    if (attackerAllMissed) {
+      attackerTeam.lockedOutRound = state.roundIndex;
+    }
+
+    const enemyHasFighter = defenderMembers.some(
+      (p) => p.appraisal.roleId === 'fighter'
     );
     const boostedCounter = Math.max(
       defenderTeam.counterMultiplier,
@@ -227,28 +287,57 @@ export function resolveAnswerSubmission(
     updatedActor.wrongCount += 1;
     players[actorUid] = updatedActor;
 
+    const allPlayersAttempted = Object.values(players).every(
+      (p) => roundResults[p.uid] !== undefined
+    );
+    const everyoneMissed =
+      allPlayersAttempted &&
+      hitSequence.length === 0;
+
+    // Check if the opposing team had already finished all their attacks cleanly before this miss
+    const defenderAllAttempted =
+      defenderMembers.length > 0 &&
+      defenderMembers.every((m) => roundResults[m.uid] !== undefined);
+    const defenderHasMiss = defenderMembers.some(
+      (m) => roundResults[m.uid] === 'wrong'
+    );
+    const attackerHasHit = hitSequence.includes(attackerTeamKey);
+
+    const finishedByCleanSweep =
+      defenderAllAttempted && !defenderHasMiss && !attackerHasHit;
+    if (finishedByCleanSweep) {
+      attackerTeam.lockedOutRound = state.roundIndex;
+    }
+
+    const shouldEndRound =
+      everyoneMissed || allPlayersAttempted || finishedByCleanSweep;
+
     const logEntry = makeLog(
       state.roundIndex + 1,
       attackerTeamKey,
       actor.name,
       'miss',
-      `${actor.name} missed! ${teamLabel(attackerTeamKey)} locked out — ${teamLabel(defenderTeamKey)} armed ${boostedCounter}x Counter-Attack!`
+      `${actor.name} missed! ${teamLabel(defenderTeamKey)} armed ${boostedCounter}x Counter-Attack!`
     );
-
-    // If BOTH teams are now locked out, draw/stall advance to next round cleanly
-    const bothLocked =
-      attackerTeam.lockedOutRound === state.roundIndex &&
-      defenderTeam.lockedOutRound === state.roundIndex;
 
     const nextState: ArenaBattleState = {
       ...state,
       [attackerTeamKey]: attackerTeam,
       [defenderTeamKey]: defenderTeam,
       players,
+      roundHitSequence: hitSequence,
+      roundPlayerResults: roundResults,
       logs: appendLogs(state.logs, [logEntry]),
-      roundClaimedBy: bothLocked ? 'STALEMATE' : null,
-      roundSummaryText: bothLocked
+      roundClaimedBy: everyoneMissed
+        ? 'STALEMATE'
+        : shouldEndRound
+        ? actorUid
+        : null,
+      roundClaimedTeam: shouldEndRound && !everyoneMissed ? state.roundClaimedTeam : null,
+      roundSummaryText: everyoneMissed
         ? 'Both teams missed! Advancing to next duel round…'
+        : shouldEndRound
+        ? `Round complete! Advancing to next duel round…`
         : `${actor.name} missed — ${teamLabel(defenderTeamKey)} Counter-Attack armed (${boostedCounter}x)!`,
       updatedAt: now,
     };
@@ -263,7 +352,12 @@ export function resolveAnswerSubmission(
     };
   }
 
-  // CORRECT FIRST STRIKE!
+  // CORRECT STRIKE — scale by wave position (100% / 50% / 25%...)
+  const waveMultiplier = getSequentialAttackMultiplier(hitSequence, attackerTeamKey);
+  const wavePct = Math.round(waveMultiplier * 1000) / 10;
+  roundResults[actorUid] = 'correct';
+  hitSequence.push(attackerTeamKey);
+
   const solveElapsedMs = Math.max(800, now - state.roundStartedAt);
   const diff = classifyQuestionDifficulty(question);
   const stats = actor.appraisal.stats;
@@ -297,6 +391,9 @@ export function resolveAnswerSubmission(
     raw *= attackerTeam.counterMultiplier;
   }
 
+  // Sequential wave attenuation (100% -> 50% -> 25%)
+  raw *= waveMultiplier;
+
   // Critical hit roll
   const critChance = Math.min(
     95,
@@ -311,7 +408,6 @@ export function resolveAnswerSubmission(
   }
 
   // Target DEF & Armor Pierce
-  const defenderMembers = Object.values(players).filter((p) => p.team === defenderTeamKey);
   const avgDef =
     defenderMembers.length > 0
       ? defenderMembers.reduce((s, p) => s + p.appraisal.stats.def, 0) / defenderMembers.length
@@ -341,11 +437,11 @@ export function resolveAnswerSubmission(
     defenderTeam.deflectPct = 0;
   }
 
-  let finalDamage = Math.max(25, Math.round(raw));
+  let finalDamage = Math.max(Math.round(25 * waveMultiplier), Math.round(raw));
 
   // Dragonkin burn passive on crit
   if (wasCrit && actor.appraisal.speciesId === 'dragonkin') {
-    finalDamage += 40;
+    finalDamage += Math.round(40 * waveMultiplier);
   }
 
   // Apply Barrier absorption before Team HP
@@ -367,7 +463,7 @@ export function resolveAnswerSubmission(
     defenderTeam.bouncePct = 0;
   }
 
-  // Demon Soul Siphon passive heal on first strike
+  // Demon Soul Siphon passive heal on strike
   let selfHeal = 0;
   if (actor.appraisal.speciesId === 'demon') {
     selfHeal += 35;
@@ -376,12 +472,11 @@ export function resolveAnswerSubmission(
     attackerTeam.hp = Math.min(attackerTeam.maxHp, attackerTeam.hp + selfHeal);
   }
 
-  // Consume one-shot attacker strike buffs & counter multiplier
+  // Consume one-shot attacker strike buffs & attacker counter multiplier (keep defender's counter privilege if enemy missed)
   attackerTeam.nextStrikeBonus = 0;
   attackerTeam.armorPiercePct = 0;
   attackerTeam.bonusCritPct = 0;
   attackerTeam.counterMultiplier = 1.0;
-  defenderTeam.counterMultiplier = 1.0;
 
   updatedActor.correctCount += 1;
   updatedActor.damageDealt += finalDamage;
@@ -394,9 +489,9 @@ export function resolveAnswerSubmission(
       attackerTeamKey,
       actor.name,
       wasCounter ? 'counter' : 'strike',
-      `${actor.name} solved (${diff.tier}) for ${finalDamage} ${wasCounter ? 'COUNTER ' : ''}${
-        wasCrit ? 'CRIT ' : ''
-      }DMG!`,
+      `${actor.name} solved (${diff.tier} · ${wavePct}% Strike) for ${finalDamage} ${
+        wasCounter ? 'COUNTER ' : ''
+      }${wasCrit ? 'CRIT ' : ''}DMG!`,
       finalDamage
     ),
   ];
@@ -426,7 +521,27 @@ export function resolveAnswerSubmission(
     );
   }
 
+  // Check clean sweep: all attacking team members solved with 0 misses before opposing team landed any hit
+  const attackerAllAttempted =
+    attackerMembers.length > 0 &&
+    attackerMembers.every((m) => roundResults[m.uid] !== undefined);
+  const attackerHasMiss = attackerMembers.some(
+    (m) => roundResults[m.uid] === 'wrong'
+  );
+  const defenderHasHit = hitSequence.includes(defenderTeamKey);
+  const isCleanSweep =
+    attackerAllAttempted && !attackerHasMiss && !defenderHasHit;
+
+  if (isCleanSweep) {
+    defenderTeam.lockedOutRound = state.roundIndex;
+  }
+
+  const allPlayersAttempted = Object.values(players).every(
+    (p) => roundResults[p.uid] !== undefined
+  );
   const finished = defenderTeam.hp <= 0;
+  const roundEnded = finished || isCleanSweep || allPlayersAttempted;
+
   const nextState: ArenaBattleState = {
     ...state,
     status: finished ? 'finished' : state.status,
@@ -434,11 +549,25 @@ export function resolveAnswerSubmission(
     [attackerTeamKey]: attackerTeam,
     [defenderTeamKey]: defenderTeam,
     players,
-    roundClaimedBy: actorUid,
-    roundClaimedTeam: attackerTeamKey,
-    roundSummaryText: `${actor.name} landed ${finalDamage} ${
-      wasCounter ? 'Counter-' : ''
-    }DMG (${diff.tier})${bouncedDamage > 0 ? ` · ${bouncedDamage} Bounced!` : ''}`,
+    roundHitSequence: hitSequence,
+    roundPlayerResults: roundResults,
+    roundClaimedBy: roundEnded ? actorUid : null,
+    roundClaimedTeam: roundEnded ? attackerTeamKey : null,
+    roundSummaryText: finished
+      ? `${actor.name} landed the finishing ${finalDamage} DMG strike!`
+      : isCleanSweep
+      ? `${teamLabel(attackerTeamKey)} swept all attacks (${wavePct}%) before ${teamLabel(
+          defenderTeamKey
+        )} struck — advancing to next duel round…`
+      : allPlayersAttempted
+      ? `${actor.name} landed ${finalDamage} ${
+          wasCounter ? 'Counter-' : ''
+        }DMG (${wavePct}%) — all combatants done, advancing…`
+      : `${actor.name} landed ${finalDamage} ${
+          wasCounter ? 'Counter-' : ''
+        }DMG (${wavePct}% · ${diff.tier})${
+          bouncedDamage > 0 ? ` · ${bouncedDamage} Bounced!` : ''
+        }`,
     logs: appendLogs(state.logs, logsToAdd),
     updatedAt: now,
   };
@@ -715,7 +844,8 @@ export function resolveSkillCast(
 export function advanceArenaRound(
   state: ArenaBattleState,
   totalQuestions: number,
-  now = Date.now()
+  now = Date.now(),
+  nextQuestionSubject?: SubjectArea | string | null
 ): ArenaBattleState {
   if (state.status !== 'live') return state;
   const nextIndex = state.roundIndex + 1;
@@ -747,6 +877,11 @@ export function advanceArenaRound(
     ...state,
     roundIndex: nextIndex,
     roundStartedAt: now,
+    roundDurationSec: nextQuestionSubject
+      ? getArenaRoundDurationSec(nextQuestionSubject)
+      : state.roundDurationSec,
+    roundHitSequence: [],
+    roundPlayerResults: {},
     roundClaimedBy: null,
     roundClaimedTeam: null,
     roundSummaryText: null,
