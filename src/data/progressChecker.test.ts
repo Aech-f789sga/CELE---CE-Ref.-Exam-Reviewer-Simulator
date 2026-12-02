@@ -28,7 +28,9 @@ import {
   topicsForArea,
 } from './progressChecker';
 
-const defFor = (topicId: string) => setsForTopic(topicId)[0];
+/* A set with a known size, for the mechanics tests. The shipped sets start at
+   zero; these tests need a paper with items on it to tick. */
+const defFor = (topicId: string) => ({ ...setsForTopic(topicId)[0], defaultItems: 20 });
 
 test('taxonomy covers every topic and area from the handout', () => {
   assert.equal(REVIEW_TOPICS.length, 20);
@@ -36,6 +38,8 @@ test('taxonomy covers every topic and area from the handout', () => {
     assert.ok(setsForTopic(topic.id).length > 0, `topic ${topic.id} has no problem set`);
   }
   assert.equal(PROBLEM_SETS.length, 22);
+  // Every shipped set, administrator's included, starts with no items.
+  assert.ok(PROBLEM_SETS.every((s) => s.defaultItems === 0));
 });
 
 test('a fresh topic totals the default item counts of its sets', () => {
@@ -101,6 +105,7 @@ test('recommended per day divides what is left by the days left', () => {
 test('an overdue topic asks for everything today rather than dividing by zero', () => {
   const now = new Date(2026, 11, 20);
   let store = emptyStore();
+  store = setItemCount(store, defFor('algebra'), 20);
   store = setTopicDeadline(store, 'algebra', '2026-12-10', new Date(2026, 11, 1));
 
   const stats = computeTopicStats('algebra', store, now);
@@ -113,6 +118,7 @@ test('pace is measured from the day the deadline was set', () => {
   const now = new Date(2026, 11, 6); // five of ten days gone
   const def = defFor('algebra');
   let store = emptyStore();
+  store = setItemCount(store, def, 20);
   store = setTopicDeadline(store, 'algebra', '2026-12-11', start);
 
   const fresh = computeTopicStats('algebra', store, now);
@@ -122,7 +128,8 @@ test('pace is measured from the day the deadline was set', () => {
   // Every set has to be worked, not just the first: a topic is only finished
   // when all of its problem sets are.
   for (const d of setsForTopic('algebra')) {
-    for (let i = 1; i <= d.defaultItems; i += 1) store = toggleAnswered(store, d, i);
+    store = setItemCount(store, d, 20);
+    for (let i = 1; i <= 20; i += 1) store = toggleAnswered(store, d, i);
   }
   const done = computeTopicStats('algebra', store, now);
   assert.equal(done.answered, done.totalItems);
