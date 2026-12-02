@@ -1,35 +1,35 @@
 /**
  * Progress Checker — the review-centre checklist, on screen.
  *
- * The whole point is one question: "am I keeping up?" Everything here serves
- * that. Percent complete alone cannot answer it, so each topic also carries the
- * days left, the items still to do, and the number to do per day to land the
- * deadline. The pace line says ahead or behind in items, which is the only
- * phrasing that tells a reviewee what to do tonight.
+ * Laid out as a small dashboard rather than a form, because the questions are
+ * dashboard questions: which sets are behind, how much is left, and what mix of
+ * easy, medium and hard is still untouched. The path down is area → problem set
+ * → item, matching how a reviewee actually opens the handout.
  *
- * Text is kept to labels and numbers. The screen is read in a hurry, between
- * problems, and a paragraph explaining a progress bar is a paragraph nobody
- * reads twice.
+ * Text stays at labels and numbers. The screen is read between problems, so a
+ * paragraph explaining a bar is a paragraph nobody reads twice.
  *
- * Colours come from the active theme rather than Tailwind's slate scale, so the
- * panel still reads correctly under the light themes, Aurora and Terrarium.
+ * Colours come from the active theme, not Tailwind's slate scale, so the panel
+ * still reads under the light themes. The only fixed colours are the three
+ * difficulty hues, which are semantic.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Check, FileText, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import {
   DIFFICULTIES,
-  PROBLEM_SETS,
   REVIEW_AREAS,
   REVIEW_TOPICS,
   computeOverall,
+  computeSetStats,
   computeTopicStats,
   loadProgress,
   saveProgress,
   setItemCount,
   setItemDifficulty,
-  setTopicDeadline,
   setProgressFor,
+  setTopicDeadline,
   setsForTopic,
   toggleAnswered,
   todayKey,
@@ -40,7 +40,6 @@ import {
   type ReviewAreaId,
 } from '../data/progressChecker';
 
-/** Semantic, and legible on both light and dark themes. */
 const DIFFICULTY_COLOR: Record<Difficulty, string> = {
   easy: '#10b981',
   medium: '#f59e0b',
@@ -53,42 +52,73 @@ const DIFFICULTY_LABEL: Record<Difficulty, string> = {
   hard: 'Hard',
 };
 
-type MarkMode = 'answer' | Difficulty;
+interface Palette {
+  text: string;
+  muted: string;
+  card: string;
+  subtle: string;
+  border: string;
+  accent: string;
+  accentText: string;
+  track: string;
+}
 
-function Stat({
-  label,
-  value,
-  hint,
-  accent,
-  colors,
+/** A ring chart. Hand-rolled: one SVG and no dependency for three arcs. */
+function Donut({
+  segments,
+  size = 118,
+  thickness = 13,
+  track,
+  children,
 }: {
-  label: string;
-  value: string;
-  hint?: string;
-  accent?: boolean;
-  colors: { text: string; muted: string; card: string; border: string };
+  segments: { value: number; color: string }[];
+  size?: number;
+  thickness?: number;
+  track: string;
+  children?: ReactNode;
 }) {
+  const radius = (size - thickness) / 2;
+  const circumference = 2 * Math.PI * radius;
+  const total = segments.reduce((sum, s) => sum + s.value, 0);
+
+  let offset = 0;
   return (
-    <div
-      className="rounded-2xl border px-3.5 py-3"
-      style={{
-        backgroundColor: accent ? 'rgba(245, 158, 11, 0.10)' : colors.card,
-        borderColor: accent ? 'rgba(245, 158, 11, 0.45)' : colors.border,
-      }}
-    >
-      <p className="text-[10px] uppercase tracking-wider font-semibold" style={{ color: colors.muted }}>
-        {label}
-      </p>
-      <p
-        className="font-tech-mono tabular-nums text-lg font-bold leading-tight mt-0.5"
-        style={{ color: colors.text }}
-      >
-        {value}
-      </p>
-      {hint && (
-        <p className="text-[10px] mt-0.5" style={{ color: colors.muted }}>
-          {hint}
-        </p>
+    <div className="relative shrink-0" style={{ width: size, height: size }}>
+      <svg width={size} height={size} className="-rotate-90">
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          fill="none"
+          stroke={track}
+          strokeWidth={thickness}
+        />
+        {total > 0 &&
+          segments.map((segment, i) => {
+            const length = (segment.value / total) * circumference;
+            // A zero-length arc still renders a dot with round caps, so skip it.
+            if (length <= 0) return null;
+            const element = (
+              <circle
+                key={i}
+                cx={size / 2}
+                cy={size / 2}
+                r={radius}
+                fill="none"
+                stroke={segment.color}
+                strokeWidth={thickness}
+                strokeDasharray={`${length} ${circumference - length}`}
+                strokeDashoffset={-offset}
+              />
+            );
+            offset += length;
+            return element;
+          })}
+      </svg>
+      {children && (
+        <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+          {children}
+        </div>
       )}
     </div>
   );
@@ -115,6 +145,326 @@ function Bar({
   );
 }
 
+function Kpi({
+  label,
+  value,
+  sub,
+  palette,
+  alert,
+}: {
+  label: string;
+  value: string;
+  sub: string;
+  palette: Palette;
+  alert?: boolean;
+}) {
+  return (
+    <div
+      className="rounded-2xl border px-3.5 py-3"
+      style={{
+        backgroundColor: palette.card,
+        borderColor: alert ? 'rgba(244,63,94,0.45)' : palette.border,
+      }}
+    >
+      <p className="text-[10px] uppercase tracking-wider font-semibold" style={{ color: palette.muted }}>
+        {label}
+      </p>
+      <p
+        className="font-tech-mono tabular-nums text-xl font-bold leading-tight mt-0.5"
+        style={{ color: palette.text }}
+      >
+        {value}
+      </p>
+      <p className="text-[10px] mt-0.5" style={{ color: alert ? '#f43f5e' : palette.muted }}>
+        {sub}
+      </p>
+    </div>
+  );
+}
+
+/** One problem set, as a KPI card: icon tab, name, count, bar, difficulty dots. */
+function SetCard({
+  def,
+  store,
+  palette,
+  onOpen,
+}: {
+  def: ProblemSetDef;
+  store: ProgressStore;
+  palette: Palette;
+  onOpen: () => void;
+}) {
+  const stats = computeSetStats(def, store);
+  const done = stats.remaining === 0;
+
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className="text-left rounded-2xl border overflow-hidden transition-all hover:-translate-y-0.5 cursor-pointer"
+      style={{
+        backgroundColor: palette.card,
+        borderColor: done ? 'rgba(16,185,129,0.5)' : palette.border,
+      }}
+    >
+      <div className="flex items-center justify-center py-2" style={{ backgroundColor: `${palette.accent}1f` }}>
+        <span
+          className="w-7 h-7 rounded-lg flex items-center justify-center"
+          style={{ backgroundColor: `${palette.accent}33`, color: palette.accent }}
+        >
+          {done ? <Check className="w-4 h-4" /> : <FileText className="w-4 h-4" />}
+        </span>
+      </div>
+
+      <div className="px-3 pb-3 pt-2">
+        <p className="text-[11px] font-bold truncate" style={{ color: palette.text }}>
+          {def.label}
+        </p>
+        <p className="font-mono text-[9px] truncate" style={{ color: palette.muted }}>
+          {def.code ? `PW: ${def.code}` : 'practice set'}
+        </p>
+
+        <p
+          className="font-tech-mono tabular-nums text-lg font-bold leading-tight mt-1"
+          style={{ color: palette.text }}
+        >
+          {stats.answered}
+          <span className="text-[11px] font-semibold" style={{ color: palette.muted }}>
+            /{stats.total}
+          </span>
+        </p>
+
+        <div className="mt-1.5">
+          <Bar
+            percent={stats.percent}
+            color={done ? '#10b981' : palette.accent}
+            track={palette.track}
+            height={5}
+          />
+        </div>
+
+        <div className="flex items-center gap-2 mt-1.5">
+          {DIFFICULTIES.map((level) => (
+            <span key={level} className="flex items-center gap-1">
+              <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: DIFFICULTY_COLOR[level] }} />
+              <span className="font-tech-mono tabular-nums text-[9px]" style={{ color: palette.muted }}>
+                {stats.difficulties[level]}
+              </span>
+            </span>
+          ))}
+          <span className="ml-auto font-tech-mono tabular-nums text-[9px]" style={{ color: palette.muted }}>
+            {stats.percent}%
+          </span>
+        </div>
+      </div>
+    </button>
+  );
+}
+
+/** The item table inside a set — one row per printed item. */
+function SetDetail({
+  def,
+  store,
+  palette,
+  onClose,
+  onChange,
+}: {
+  def: ProblemSetDef;
+  store: ProgressStore;
+  palette: Palette;
+  onClose: () => void;
+  onChange: (next: ProgressStore) => void;
+}) {
+  const set = setProgressFor(store, def);
+  const stats = computeSetStats(def, store);
+  const items = Array.from({ length: set.itemCount }, (_, i) => i + 1);
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-start justify-center p-3 sm:p-6 overflow-y-auto"
+      style={{ backgroundColor: 'rgba(2, 6, 23, 0.72)' }}
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-2xl rounded-2xl border my-4"
+        style={{ backgroundColor: palette.card, borderColor: palette.border }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div
+          className="flex items-start justify-between gap-3 px-4 py-3 border-b"
+          style={{ borderColor: palette.border }}
+        >
+          <div className="min-w-0">
+            <p className="text-sm font-bold truncate" style={{ color: palette.text }}>
+              {def.label}
+            </p>
+            <p className="font-mono text-[10px]" style={{ color: palette.muted }}>
+              {def.code ? `PW: ${def.code}` : 'practice set'} · {stats.answered}/{stats.total} · {stats.percent}%
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1.5 rounded-lg cursor-pointer shrink-0"
+            style={{ color: palette.muted }}
+            aria-label="Close"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="px-4 py-3 space-y-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="text-[11px]" style={{ color: palette.muted }}>
+              Items
+            </label>
+            <input
+              type="number"
+              min={1}
+              max={500}
+              value={set.itemCount}
+              onChange={(e) => onChange(setItemCount(store, def, Number(e.target.value)))}
+              className="w-16 px-2 py-1 rounded-lg border font-mono tabular-nums text-[11px] text-center"
+              style={{ borderColor: palette.border, backgroundColor: palette.subtle, color: palette.text }}
+            />
+            <div className="flex items-center gap-2 ml-auto">
+              {DIFFICULTIES.map((level) => (
+                <span
+                  key={level}
+                  className="flex items-center gap-1 text-[10px]"
+                  style={{ color: palette.muted }}
+                >
+                  <span className="w-2 h-2 rounded-full" style={{ backgroundColor: DIFFICULTY_COLOR[level] }} />
+                  {stats.difficulties[level]}
+                </span>
+              ))}
+            </div>
+          </div>
+
+          <Bar percent={stats.percent} color={palette.accent} track={palette.track} height={7} />
+
+          <div className="max-h-[52vh] overflow-y-auto rounded-xl border" style={{ borderColor: palette.border }}>
+            <table className="w-full text-[11px]">
+              <thead
+                className="sticky top-0"
+                style={{ backgroundColor: palette.accent, color: palette.accentText }}
+              >
+                <tr>
+                  <th className="text-left px-3 py-2 font-bold w-16">Item</th>
+                  <th className="text-left px-3 py-2 font-bold">Difficulty</th>
+                  <th className="text-right px-3 py-2 font-bold w-24">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((item, index) => {
+                  const answered = set.answered.includes(item);
+                  const level = set.difficulty[item];
+                  return (
+                    <tr
+                      key={item}
+                      style={{
+                        backgroundColor: index % 2 === 0 ? 'transparent' : `${palette.border}55`,
+                        borderTop: `1px solid ${palette.border}`,
+                      }}
+                    >
+                      <td className="px-3 py-1.5 font-mono tabular-nums" style={{ color: palette.muted }}>
+                        {String(item).padStart(2, '0')}
+                      </td>
+                      <td className="px-3 py-1.5">
+                        <div className="flex items-center gap-1">
+                          {DIFFICULTIES.map((option) => {
+                            const active = level === option;
+                            return (
+                              <button
+                                key={option}
+                                type="button"
+                                onClick={() =>
+                                  onChange(setItemDifficulty(store, def, item, active ? null : option))
+                                }
+                                title={DIFFICULTY_LABEL[option]}
+                                className="w-4 h-4 rounded-full border transition-all cursor-pointer"
+                                style={{
+                                  borderColor: DIFFICULTY_COLOR[option],
+                                  backgroundColor: active ? DIFFICULTY_COLOR[option] : 'transparent',
+                                  opacity: level && !active ? 0.3 : 1,
+                                }}
+                              />
+                            );
+                          })}
+                          {level && (
+                            <span
+                              className="ml-1 text-[9px] font-semibold"
+                              style={{ color: DIFFICULTY_COLOR[level] }}
+                            >
+                              {DIFFICULTY_LABEL[level]}
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="px-3 py-1.5 text-right">
+                        <button
+                          type="button"
+                          onClick={() => onChange(toggleAnswered(store, def, item))}
+                          className="px-2 py-0.5 rounded-md text-[10px] font-bold transition-colors cursor-pointer"
+                          style={{
+                            backgroundColor: answered ? 'rgba(16,185,129,0.16)' : `${palette.border}88`,
+                            color: answered ? '#10b981' : palette.muted,
+                          }}
+                        >
+                          {answered ? 'Done' : 'Open'}
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="flex items-center justify-between">
+            <button
+              type="button"
+              onClick={() =>
+                onChange({
+                  ...store,
+                  sets: {
+                    ...store.sets,
+                    [def.id]: { itemCount: set.itemCount, answered: [], difficulty: {} },
+                  },
+                })
+              }
+              className="text-[10px] underline cursor-pointer"
+              style={{ color: palette.muted }}
+            >
+              clear this set
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                onChange({
+                  ...store,
+                  sets: {
+                    ...store.sets,
+                    [def.id]: {
+                      itemCount: set.itemCount,
+                      answered: items,
+                      difficulty: set.difficulty,
+                    },
+                  },
+                })
+              }
+              className="text-[10px] underline cursor-pointer"
+              style={{ color: palette.muted }}
+            >
+              mark all done
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function ProgressChecker() {
   const { themeConfig } = useTheme();
   const { user, profile } = useAuth();
@@ -122,13 +472,12 @@ export function ProgressChecker() {
 
   const [store, setStore] = useState<ProgressStore>(() => loadProgress(ownerId));
   const [area, setArea] = useState<ReviewAreaId | 'all'>('all');
-  const [openTopic, setOpenTopic] = useState<string | null>(null);
-  const [markMode, setMarkMode] = useState<MarkMode>('answer');
+  const [openSetId, setOpenSetId] = useState<string | null>(null);
 
   /*
    * Load on identity change, save on every other change. Without the guard the
-   * save effect would fire on the same render that the identity changed, and
-   * write the previous visitor's ledger into the newly signed-in account.
+   * save effect fires on the same render the identity changed and writes the
+   * previous visitor's ledger into the newly signed-in account.
    */
   const loadedFor = useRef<string | null>(ownerId);
   useEffect(() => {
@@ -140,7 +489,7 @@ export function ProgressChecker() {
     saveProgress(ownerId, store);
   }, [ownerId, store]);
 
-  const colors = {
+  const palette: Palette = {
     text: themeConfig.textPrimary,
     muted: themeConfig.textMuted,
     card: themeConfig.bgCard,
@@ -151,40 +500,28 @@ export function ProgressChecker() {
     track: themeConfig.border,
   };
 
-  const visibleTopics = useMemo(() => topicsForArea(area), [area]);
   const overall = useMemo(() => computeOverall(store), [store]);
   const today = todayKey();
 
-  const update = (next: ProgressStore) => setStore(next);
-
-  const applyItem = (def: ProblemSetDef, item: number) => {
-    if (markMode === 'answer') {
-      update(toggleAnswered(store, def, item));
-      return;
-    }
-    const current = setProgressFor(store, def).difficulty[item];
-    // Tapping the same flag twice clears it, so a mis-tap is one tap to undo.
-    update(setItemDifficulty(store, def, item, current === markMode ? null : markMode));
-  };
-
-  const flaggedTotal = overall.difficulties.easy + overall.difficulties.medium + overall.difficulties.hard;
+  const openDef = openSetId
+    ? REVIEW_TOPICS.flatMap((t) => setsForTopic(t.id)).find((d) => d.id === openSetId) ?? null
+    : null;
 
   return (
-    <div className="max-w-5xl mx-auto pb-16 space-y-5">
-      {/* Header */}
+    <div className="max-w-6xl mx-auto pb-16 space-y-5">
+      {/* Title + area switch */}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="font-arnie text-xl font-bold" style={{ color: colors.text }}>
+          <h1 className="font-arnie text-xl font-bold" style={{ color: palette.text }}>
             Progress Checker
           </h1>
-          <p className="text-[11px] mt-0.5" style={{ color: colors.muted }}>
-            {REVIEW_TOPICS.length} topics · {PROBLEM_SETS.length} problem sets
+          <p className="text-[11px] mt-0.5" style={{ color: palette.muted }}>
+            {overall.answered}/{overall.totalItems} items · {overall.percent}% complete
           </p>
         </div>
-        <div className="flex items-center gap-1 rounded-xl border p-1" style={{ borderColor: colors.border }}>
+        <div className="flex items-center gap-1 rounded-xl border p-1" style={{ borderColor: palette.border }}>
           {(['all', ...REVIEW_AREAS.map((a) => a.id)] as const).map((id) => {
             const active = area === id;
-            const label = id === 'all' ? 'All' : id;
             return (
               <button
                 key={id}
@@ -192,308 +529,313 @@ export function ProgressChecker() {
                 onClick={() => setArea(id)}
                 className="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer"
                 style={{
-                  backgroundColor: active ? colors.accent : 'transparent',
-                  color: active ? colors.accentText : colors.muted,
+                  backgroundColor: active ? palette.accent : 'transparent',
+                  color: active ? palette.accentText : palette.muted,
                 }}
               >
-                {label}
+                {id === 'all' ? 'All areas' : id}
               </button>
             );
           })}
         </div>
       </div>
 
-      {/* Summary */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-        <Stat
-          label="Answered"
-          value={`${overall.answered}`}
-          hint={`of ${overall.totalItems} items`}
-          colors={colors}
-        />
-        <Stat label="Remaining" value={`${overall.remaining}`} hint="items left" colors={colors} />
-        <Stat
-          label="Due today"
-          value={`${overall.dueToday}`}
-          hint={overall.topicsOverdue > 0 ? `${overall.topicsOverdue} overdue` : 'to stay on plan'}
-          accent={overall.topicsOverdue > 0}
-          colors={colors}
-        />
-        <Stat
-          label="Complete"
-          value={`${overall.percent}%`}
-          hint={`${overall.topicsComplete}/${overall.topicsTotal} topics done`}
-          colors={colors}
-        />
-      </div>
-
-      {/* Difficulty mix — one line, three counts. */}
-      <div className="flex flex-wrap items-center gap-4 rounded-2xl border px-4 py-2.5" style={{ borderColor: colors.border, backgroundColor: colors.card }}>
-        <span className="text-[10px] uppercase tracking-wider font-semibold" style={{ color: colors.muted }}>
-          Flagged
-        </span>
-        {DIFFICULTIES.map((level) => (
-          <span key={level} className="flex items-center gap-1.5 text-[11px]" style={{ color: colors.text }}>
-            <span className="w-2 h-2 rounded-full" style={{ backgroundColor: DIFFICULTY_COLOR[level] }} />
-            <span className="font-tech-mono tabular-nums font-bold">{overall.difficulties[level]}</span>
-            <span style={{ color: colors.muted }}>{DIFFICULTY_LABEL[level]}</span>
-          </span>
-        ))}
-        {flaggedTotal === 0 && (
-          <span className="text-[11px]" style={{ color: colors.muted }}>
-            No items flagged yet
-          </span>
-        )}
-      </div>
-
-      {/* Mark mode */}
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-[11px]" style={{ color: colors.muted }}>
-          Tap sets:
-        </span>
-        {(['answer', ...DIFFICULTIES] as MarkMode[]).map((mode) => {
-          const active = markMode === mode;
-          const dot = mode === 'answer' ? colors.accent : DIFFICULTY_COLOR[mode];
-          return (
-            <button
-              key={mode}
-              type="button"
-              onClick={() => setMarkMode(mode)}
-              className="px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition-colors cursor-pointer"
-              style={{
-                borderColor: active ? dot : colors.border,
-                backgroundColor: active ? `${dot}22` : 'transparent',
-                color: active ? colors.text : colors.muted,
-              }}
-            >
-              {mode === 'answer' ? 'Answered' : DIFFICULTY_LABEL[mode]}
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Topics */}
-      <div className="space-y-2">
-        {visibleTopics.map((topic) => {
-          const stats = computeTopicStats(topic.id, store);
-          const open = openTopic === topic.id;
-          const areaMeta = REVIEW_AREAS.find((a) => a.id === topic.area);
-          const behind = stats.paceDelta !== null && stats.paceDelta < 0;
-
-          return (
-            <div
-              key={topic.id}
-              className="rounded-2xl border overflow-hidden"
-              style={{ borderColor: open ? colors.accent : colors.border, backgroundColor: colors.card }}
-            >
+      {area === 'all' ? (
+        /* Overview: one card per area, each a donut and a count. */
+        <div className="grid gap-3 sm:grid-cols-3">
+          {REVIEW_AREAS.map((a) => {
+            const ids = REVIEW_TOPICS.filter((t) => t.area === a.id).map((t) => t.id);
+            const stats = computeOverall(store, ids);
+            return (
               <button
+                key={a.id}
                 type="button"
-                onClick={() => setOpenTopic(open ? null : topic.id)}
-                className="w-full text-left px-4 py-3 cursor-pointer"
+                onClick={() => setArea(a.id)}
+                className="rounded-2xl border p-4 text-left transition-all hover:-translate-y-0.5 cursor-pointer"
+                style={{ backgroundColor: palette.card, borderColor: palette.border }}
               >
-                <div className="flex items-center gap-3">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-baseline gap-2 flex-wrap">
-                      <span className="text-[13px] font-bold truncate" style={{ color: colors.text }}>
-                        {topic.name}
-                      </span>
-                      <span className="text-[9px] font-mono uppercase tracking-wider" style={{ color: colors.muted }}>
-                        {areaMeta?.short}
-                      </span>
-                      {stats.isComplete && (
-                        <span className="text-[9px] font-bold px-1.5 py-0.5 rounded" style={{ backgroundColor: 'rgba(16,185,129,0.15)', color: '#10b981' }}>
-                          DONE
-                        </span>
-                      )}
-                      {stats.isOverdue && (
-                        <span className="text-[9px] font-bold px-1.5 py-0.5 rounded" style={{ backgroundColor: 'rgba(244,63,94,0.15)', color: '#f43f5e' }}>
-                          OVERDUE
-                        </span>
-                      )}
-                    </div>
-                    <div className="mt-1.5 flex items-center gap-2">
-                      <Bar percent={stats.percent} color={colors.accent} track={colors.track} />
-                      <span className="font-tech-mono tabular-nums text-[10px] shrink-0" style={{ color: colors.muted }}>
-                        {stats.answered}/{stats.totalItems}
-                      </span>
-                    </div>
-                  </div>
-                  <div className="text-right shrink-0">
-                    {stats.deadline ? (
-                      <>
-                        <p className="font-tech-mono tabular-nums text-[11px] font-bold" style={{ color: stats.isOverdue ? '#f43f5e' : colors.text }}>
-                          {stats.daysLeft !== null && stats.daysLeft > 0
-                            ? `${stats.daysLeft}d left`
-                            : stats.daysLeft === 0
-                            ? 'today'
-                            : `${Math.abs(stats.daysLeft ?? 0)}d late`}
-                        </p>
-                        <p className="text-[10px]" style={{ color: behind ? '#f43f5e' : colors.muted }}>
-                          {stats.perDay === 0 ? 'done' : `${stats.perDay}/day`}
-                        </p>
-                      </>
-                    ) : (
-                      <p className="text-[10px]" style={{ color: colors.muted }}>
-                        no deadline
+                <p className="text-[11px] font-bold leading-snug" style={{ color: palette.text }}>
+                  {a.name}
+                </p>
+                <p
+                  className="font-mono text-[9px] uppercase tracking-wider mt-0.5"
+                  style={{ color: palette.muted }}
+                >
+                  {a.short} · {ids.length} topics
+                </p>
+                <div className="flex items-center gap-4 mt-3">
+                  <Donut
+                    segments={[
+                      { value: stats.answered, color: palette.accent },
+                      { value: stats.remaining, color: 'transparent' },
+                    ]}
+                    size={92}
+                    thickness={11}
+                    track={palette.track}
+                  >
+                    <span
+                      className="font-tech-mono tabular-nums text-sm font-bold"
+                      style={{ color: palette.text }}
+                    >
+                      {stats.percent}%
+                    </span>
+                  </Donut>
+                  <div className="space-y-1">
+                    <p className="font-tech-mono tabular-nums text-[11px]" style={{ color: palette.text }}>
+                      {stats.answered}/{stats.totalItems}
+                    </p>
+                    <p className="text-[10px]" style={{ color: palette.muted }}>
+                      {stats.remaining} left
+                    </p>
+                    {stats.topicsOverdue > 0 && (
+                      <p className="text-[10px] font-semibold" style={{ color: '#f43f5e' }}>
+                        {stats.topicsOverdue} overdue
                       </p>
                     )}
                   </div>
                 </div>
               </button>
+            );
+          })}
+        </div>
+      ) : (
+        <>
+          {/* Area KPIs, progress and difficulty */}
+          {(() => {
+            const ids = topicsForArea(area).map((t) => t.id);
+            const stats = computeOverall(store, ids);
+            const flagged =
+              stats.difficulties.easy + stats.difficulties.medium + stats.difficulties.hard;
+            return (
+              <>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  <Kpi
+                    label="Answered"
+                    value={`${stats.answered}`}
+                    sub={`of ${stats.totalItems}`}
+                    palette={palette}
+                  />
+                  <Kpi label="Remaining" value={`${stats.remaining}`} sub="items left" palette={palette} />
+                  <Kpi
+                    label="Due today"
+                    value={`${stats.dueToday}`}
+                    sub={stats.topicsOverdue > 0 ? `${stats.topicsOverdue} overdue` : 'to stay on plan'}
+                    palette={palette}
+                    alert={stats.topicsOverdue > 0}
+                  />
+                  <Kpi
+                    label="Flagged"
+                    value={`${flagged}`}
+                    sub={`${stats.difficulties.easy}E · ${stats.difficulties.medium}M · ${stats.difficulties.hard}H`}
+                    palette={palette}
+                  />
+                </div>
 
-              {open && (
-                <div className="px-4 pb-4 space-y-3" style={{ borderTop: `1px solid ${colors.border}` }}>
-                  {/* Deadline */}
-                  <div className="flex flex-wrap items-center gap-2 pt-3">
-                    <label className="text-[11px] font-semibold" style={{ color: colors.muted }}>
-                      Finish all by
-                    </label>
-                    <input
-                      type="date"
-                      value={stats.deadline ?? ''}
-                      min={today}
-                      onChange={(e) => update(setTopicDeadline(store, topic.id, e.target.value || null))}
-                      className="px-2 py-1 rounded-lg border text-[11px] font-mono"
-                      style={{ borderColor: colors.border, backgroundColor: colors.subtle, color: colors.text }}
-                    />
-                    {stats.deadline && (
-                      <button
-                        type="button"
-                        onClick={() => update(setTopicDeadline(store, topic.id, null))}
-                        className="text-[11px] underline cursor-pointer"
-                        style={{ color: colors.muted }}
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div
+                    className="rounded-2xl border p-4 flex items-center gap-5"
+                    style={{ backgroundColor: palette.card, borderColor: palette.border }}
+                  >
+                    <Donut
+                      segments={[
+                        { value: stats.answered, color: palette.accent },
+                        { value: stats.remaining, color: 'transparent' },
+                      ]}
+                      track={palette.track}
+                    >
+                      <span
+                        className="font-tech-mono tabular-nums text-xl font-bold"
+                        style={{ color: palette.text }}
                       >
-                        clear
-                      </button>
-                    )}
-                    {stats.paceDelta !== null && (
-                      <span className="text-[11px] font-semibold" style={{ color: stats.paceDelta >= 0 ? '#10b981' : '#f43f5e' }}>
-                        {stats.paceDelta >= 0 ? `${stats.paceDelta} ahead` : `${Math.abs(stats.paceDelta)} behind`}
+                        {stats.percent}%
                       </span>
-                    )}
+                      <span className="text-[9px]" style={{ color: palette.muted }}>
+                        done
+                      </span>
+                    </Donut>
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-bold" style={{ color: palette.text }}>
+                        Area progress
+                      </p>
+                      <p
+                        className="font-tech-mono tabular-nums text-[10px] mt-1"
+                        style={{ color: palette.muted }}
+                      >
+                        {stats.answered} answered · {stats.remaining} left
+                      </p>
+                      <p
+                        className="font-tech-mono tabular-nums text-[10px]"
+                        style={{ color: palette.muted }}
+                      >
+                        {stats.topicsComplete}/{stats.topicsTotal} topics finished
+                      </p>
+                    </div>
                   </div>
 
-                  {/* Sets */}
-                  {setsForTopic(topic.id).map((def) => {
-                    const set = setProgressFor(store, def);
-                    const done = set.answered.filter((n) => n <= set.itemCount).length;
-                    return (
-                      <div key={def.id} className="rounded-xl border p-3" style={{ borderColor: colors.border, backgroundColor: colors.subtle }}>
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="min-w-0">
-                            <p className="text-[12px] font-bold" style={{ color: colors.text }}>
-                              {def.label}
-                            </p>
-                            {def.code && (
-                              <p className="font-mono text-[10px]" style={{ color: colors.muted }}>
-                                PW: {def.code}
-                              </p>
-                            )}
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <span className="text-[10px]" style={{ color: colors.muted }}>
-                              items
-                            </span>
-                            <input
-                              type="number"
-                              min={1}
-                              max={500}
-                              value={set.itemCount}
-                              onChange={(e) => update(setItemCount(store, def, Number(e.target.value)))}
-                              className="w-16 px-2 py-1 rounded-lg border font-mono tabular-nums text-[11px] text-center"
-                              style={{ borderColor: colors.border, backgroundColor: colors.card, color: colors.text }}
+                  <div
+                    className="rounded-2xl border p-4 flex items-center gap-5"
+                    style={{ backgroundColor: palette.card, borderColor: palette.border }}
+                  >
+                    <Donut
+                      segments={DIFFICULTIES.map((level) => ({
+                        value: stats.difficulties[level],
+                        color: DIFFICULTY_COLOR[level],
+                      }))}
+                      track={palette.track}
+                    >
+                      <span
+                        className="font-tech-mono tabular-nums text-xl font-bold"
+                        style={{ color: palette.text }}
+                      >
+                        {flagged}
+                      </span>
+                      <span className="text-[9px]" style={{ color: palette.muted }}>
+                        flagged
+                      </span>
+                    </Donut>
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <p className="text-[11px] font-bold" style={{ color: palette.text }}>
+                        Difficulty
+                      </p>
+                      {DIFFICULTIES.map((level) => {
+                        const share =
+                          flagged > 0 ? Math.round((stats.difficulties[level] / flagged) * 100) : 0;
+                        return (
+                          <div key={level} className="flex items-center gap-2">
+                            <span
+                              className="w-1.5 h-1.5 rounded-full shrink-0"
+                              style={{ backgroundColor: DIFFICULTY_COLOR[level] }}
                             />
-                            <span className="font-tech-mono tabular-nums text-[11px] font-bold" style={{ color: done === set.itemCount ? '#10b981' : colors.muted }}>
-                              {done}/{set.itemCount}
+                            <span className="text-[10px] w-12" style={{ color: palette.muted }}>
+                              {DIFFICULTY_LABEL[level]}
+                            </span>
+                            <div className="flex-1">
+                              <Bar
+                                percent={share}
+                                color={DIFFICULTY_COLOR[level]}
+                                track={palette.track}
+                                height={4}
+                              />
+                            </div>
+                            <span
+                              className="font-tech-mono tabular-nums text-[10px] w-7 text-right"
+                              style={{ color: palette.muted }}
+                            >
+                              {share}%
                             </span>
                           </div>
-                        </div>
-
-                        <div className="mt-2.5 flex flex-wrap gap-1.5">
-                          {Array.from({ length: set.itemCount }, (_, i) => i + 1).map((item) => {
-                            const answered = set.answered.includes(item);
-                            const level = set.difficulty[item];
-                            const borderColor = level ? DIFFICULTY_COLOR[level] : answered ? colors.accent : colors.border;
-                            return (
-                              <button
-                                key={item}
-                                type="button"
-                                onClick={() => applyItem(def, item)}
-                                title={level ? `${DIFFICULTY_LABEL[level]}${answered ? ' · answered' : ''}` : undefined}
-                                className="w-8 h-8 rounded-lg border font-mono tabular-nums text-[10px] transition-colors cursor-pointer"
-                                style={{
-                                  borderColor,
-                                  backgroundColor: answered ? `${colors.accent}26` : 'transparent',
-                                  color: answered ? colors.text : colors.muted,
-                                  borderWidth: level ? 2 : 1,
-                                }}
-                              >
-                                {item}
-                              </button>
-                            );
-                          })}
-                        </div>
-
-                        <div className="mt-2 flex items-center justify-between">
-                          <span className="text-[10px]" style={{ color: colors.muted }}>
-                            {set.itemCount - done} left
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const cleared: ProgressStore = {
-                                ...store,
-                                sets: {
-                                  ...store.sets,
-                                  [def.id]: { itemCount: set.itemCount, answered: [], difficulty: {} },
-                                },
-                              };
-                              update(cleared);
-                            }}
-                            className="text-[10px] underline cursor-pointer"
-                            style={{ color: colors.muted }}
-                          >
-                            clear set
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
+                        );
+                      })}
+                    </div>
+                  </div>
                 </div>
-              )}
-            </div>
-          );
-        })}
-      </div>
+              </>
+            );
+          })()}
 
-      {/* By area */}
-      <div className="rounded-2xl border p-4 space-y-3" style={{ borderColor: colors.border, backgroundColor: colors.card }}>
-        <p className="text-[10px] uppercase tracking-wider font-semibold" style={{ color: colors.muted }}>
-          By area
-        </p>
-        {REVIEW_AREAS.map((a) => {
-          const ids = REVIEW_TOPICS.filter((t) => t.area === a.id).map((t) => t.id);
-          const stats = computeOverall(store, ids);
-          return (
-            <div key={a.id}>
-              <div className="flex items-center justify-between gap-2 mb-1">
-                <span className="text-[11px] font-semibold truncate" style={{ color: colors.text }}>
-                  {a.name}
-                </span>
-                <span className="font-tech-mono tabular-nums text-[10px] shrink-0" style={{ color: colors.muted }}>
-                  {stats.answered}/{stats.totalItems} · {stats.percent}%
-                </span>
-              </div>
-              <Bar percent={stats.percent} color={colors.accent} track={colors.track} height={5} />
-            </div>
-          );
-        })}
-      </div>
+          {/* Topics, each with its problem sets as cards */}
+          <div className="space-y-4">
+            {topicsForArea(area).map((topic) => {
+              const stats = computeTopicStats(topic.id, store);
+              const behind = stats.paceDelta !== null && stats.paceDelta < 0;
+              return (
+                <div key={topic.id}>
+                  <div className="flex flex-wrap items-center gap-2 mb-2">
+                    <h2 className="text-[12px] font-bold" style={{ color: palette.text }}>
+                      {topic.name}
+                    </h2>
+                    <span
+                      className="font-tech-mono tabular-nums text-[10px]"
+                      style={{ color: palette.muted }}
+                    >
+                      {stats.answered}/{stats.totalItems}
+                    </span>
+                    {stats.isComplete && (
+                      <span
+                        className="text-[9px] font-bold px-1.5 py-0.5 rounded"
+                        style={{ backgroundColor: 'rgba(16,185,129,0.15)', color: '#10b981' }}
+                      >
+                        DONE
+                      </span>
+                    )}
+                    {stats.isOverdue && (
+                      <span
+                        className="text-[9px] font-bold px-1.5 py-0.5 rounded"
+                        style={{ backgroundColor: 'rgba(244,63,94,0.15)', color: '#f43f5e' }}
+                      >
+                        OVERDUE
+                      </span>
+                    )}
 
-      <p className="text-[10px] text-center" style={{ color: colors.muted }}>
-        Saved on this device
-        {ownerId ? ' to your account' : ''}. Days left count from today to the deadline you set.
+                    <div className="flex items-center gap-1.5 ml-auto">
+                      <input
+                        type="date"
+                        value={stats.deadline ?? ''}
+                        min={today}
+                        onChange={(e) => setStore(setTopicDeadline(store, topic.id, e.target.value || null))}
+                        className="px-1.5 py-0.5 rounded-md border text-[10px] font-mono"
+                        style={{
+                          borderColor: palette.border,
+                          backgroundColor: palette.subtle,
+                          color: palette.text,
+                        }}
+                        aria-label={`Deadline for ${topic.name}`}
+                      />
+                      {stats.deadline && (
+                        <>
+                          <span
+                            className="font-tech-mono tabular-nums text-[10px] font-bold"
+                            style={{ color: stats.isOverdue ? '#f43f5e' : palette.text }}
+                          >
+                            {stats.daysLeft !== null && stats.daysLeft > 0
+                              ? `${stats.daysLeft}d`
+                              : stats.daysLeft === 0
+                              ? 'today'
+                              : `${Math.abs(stats.daysLeft ?? 0)}d late`}
+                          </span>
+                          <span
+                            className="font-tech-mono tabular-nums text-[10px]"
+                            style={{ color: behind ? '#f43f5e' : palette.muted }}
+                          >
+                            {stats.perDay === 0 ? 'done' : `${stats.perDay}/day`}
+                          </span>
+                        </>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="grid gap-2.5 grid-cols-2 sm:grid-cols-3 lg:grid-cols-4">
+                    {setsForTopic(topic.id).map((def) => (
+                      <SetCard
+                        key={def.id}
+                        def={def}
+                        store={store}
+                        palette={palette}
+                        onOpen={() => setOpenSetId(def.id)}
+                      />
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
+
+      <p className="text-[10px] text-center" style={{ color: palette.muted }}>
+        Saved on this device{ownerId ? ' to your account' : ''}. Days left count from today to the
+        deadline you set.
       </p>
+
+      {openDef && (
+        <SetDetail
+          def={openDef}
+          store={store}
+          palette={palette}
+          onClose={() => setOpenSetId(null)}
+          onChange={setStore}
+        />
+      )}
     </div>
   );
 }

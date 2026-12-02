@@ -4,6 +4,7 @@ import {
   PROBLEM_SETS,
   REVIEW_TOPICS,
   computeOverall,
+  computeSetStats,
   computeTopicStats,
   daysUntil,
   emptyStore,
@@ -133,6 +134,23 @@ test('daysUntil is inclusive of the deadline day and negative once passed', () =
   assert.equal(daysUntil('2026-12-11', now), 10);
   assert.equal(daysUntil('2026-11-30', now), -1);
   assert.equal(daysUntil(undefined, now), null);
+});
+
+test('a set card reports its own count, share and difficulty split', () => {
+  const def = defFor('algebra');
+  let store = emptyStore();
+  for (let i = 1; i <= 5; i += 1) store = toggleAnswered(store, def, i);
+  store = setItemDifficulty(store, def, 1, 'hard');
+  store = setItemDifficulty(store, def, 2, 'easy');
+
+  const stats = computeSetStats(def, store);
+  assert.equal(stats.total, def.defaultItems);
+  assert.equal(stats.answered, 5);
+  assert.equal(stats.remaining, def.defaultItems - 5);
+  assert.equal(stats.percent, Math.round((5 / def.defaultItems) * 100));
+  assert.equal(stats.difficulties.hard, 1);
+  assert.equal(stats.difficulties.easy, 1);
+  assert.equal(stats.difficulties.medium, 0);
 });
 
 test('overall totals sum the areas and count completed topics', () => {

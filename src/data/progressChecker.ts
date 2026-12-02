@@ -202,6 +202,32 @@ export function daysUntil(deadline?: string, now: Date = new Date()): number | n
   return Math.round((target.getTime() - today.getTime()) / 86_400_000);
 }
 
+export interface SetStats {
+  total: number;
+  answered: number;
+  remaining: number;
+  percent: number;
+  difficulties: Record<Difficulty, number>;
+}
+
+/** One problem set on its own, for the card grid inside an area. */
+export function computeSetStats(def: ProblemSetDef, store: ProgressStore): SetStats {
+  const set = setProgressFor(store, def);
+  const answered = set.answered.filter((n) => n >= 1 && n <= set.itemCount).length;
+  const difficulties: Record<Difficulty, number> = { easy: 0, medium: 0, hard: 0 };
+  for (const [item, level] of Object.entries(set.difficulty)) {
+    const n = Number(item);
+    if (n >= 1 && n <= set.itemCount) difficulties[level] += 1;
+  }
+  return {
+    total: set.itemCount,
+    answered,
+    remaining: Math.max(0, set.itemCount - answered),
+    percent: set.itemCount > 0 ? Math.round((answered / set.itemCount) * 100) : 0,
+    difficulties,
+  };
+}
+
 export interface TopicStats {
   topicId: string;
   totalItems: number;

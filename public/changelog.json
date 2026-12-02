@@ -2,6 +2,25 @@
   "note": "Release notes shown in the update prompt and the What's new panel. Newest first. Edit this file only — src/data/changelog.ts imports it and re-fetches it from the network so a stale tab can name the build it is about to receive.",
   "releases": [
     {
+      "version": "1.17.1",
+      "date": "2026-12-02",
+      "title": "Progress Checker laid out as a dashboard",
+      "changes": [
+        {
+          "kind": "changed",
+          "text": "Each area now opens on a dashboard: four KPI tiles, a progress ring and a difficulty ring showing the easy/medium/hard split as shares. Below them every topic lists its problem sets as cards with the icon tab, count, bar and per-set difficulty dots."
+        },
+        {
+          "kind": "changed",
+          "text": "Opening a set shows its items as a table — one row per item, a three-dot difficulty selector and a Done/Open status — instead of a grid of numbered chips."
+        },
+        {
+          "kind": "new",
+          "text": "The All areas view is three cards, one per area, each with its own ring and remaining count, so the first screen answers which area is behind."
+        }
+      ]
+    },
+    {
       "version": "1.17.0",
       "date": "2026-12-02",
       "title": "Progress Checker",
