@@ -2,6 +2,25 @@
   "note": "Release notes shown in the update prompt and the What's new panel. Newest first. Edit this file only — src/data/changelog.ts imports it and re-fetches it from the network so a stale tab can name the build it is about to receive.",
   "releases": [
     {
+      "version": "1.18.0",
+      "date": "2026-12-02",
+      "title": "Board exam countdown and notes",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "A countdown to the board exam sits above the area content, since the date applies to the whole handout. It turns amber inside two months and red inside one, and shows how many items a day would clear everything before the date."
+        },
+        {
+          "kind": "new",
+          "text": "Notes per area and per problem set, but not per item — a note about item 14 belongs on paper, while 'this set is heavy on integration' is what decides what you open tonight. Sets carrying a note are marked on their card."
+        },
+        {
+          "kind": "changed",
+          "text": "The per-topic deadline field is larger and now sits in a fixed column, so the dates line up down the page instead of shifting with the length of '12d' or 'today'."
+        }
+      ]
+    },
+    {
       "version": "1.17.3",
       "date": "2026-12-02",
       "title": "Bigger Progress Checker that follows your font setting",

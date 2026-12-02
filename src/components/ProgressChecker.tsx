@@ -14,7 +14,7 @@
  * difficulty hues, which are semantic.
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Check, FileText, X } from 'lucide-react';
+import { CalendarDays, Check, FileText, StickyNote, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import {
@@ -24,11 +24,15 @@ import {
   computeOverall,
   computeSetStats,
   computeTopicStats,
+  daysUntil,
   loadProgress,
   saveProgress,
+  setAreaNote,
+  setExamDate,
   setItemCount,
   setItemDifficulty,
   setProgressFor,
+  setSetNote,
   setTopicDeadline,
   setsForTopic,
   toggleAnswered,
@@ -183,6 +187,121 @@ function Kpi({
   );
 }
 
+/**
+ * Days until the board exam, and what that date asks of the remaining items.
+ *
+ * The countdown is the only number here with a hard deadline behind it, so it
+ * sits above the area content rather than inside it — it applies to the whole
+ * handout, not to whichever area happens to be open.
+ */
+function ExamCountdown({
+  store,
+  overall,
+  palette,
+  onChange,
+}: {
+  store: ProgressStore;
+  overall: { remaining: number };
+  palette: Palette;
+  onChange: (next: ProgressStore) => void;
+}) {
+  const days = daysUntil(store.examDate);
+  const hasDate = Boolean(store.examDate);
+
+  // Under a month is a different feeling from under two, and the colour is the
+  // cheapest way to say so without adding a sentence.
+  const tone = days === null ? palette.accent : days < 0 ? palette.muted : days <= 30 ? '#f43f5e' : days <= 60 ? '#f59e0b' : '#10b981';
+
+  const neededPerDay =
+    days !== null && days > 0 && overall.remaining > 0 ? Math.ceil(overall.remaining / days) : null;
+
+  const bigNumber = days === null ? '—' : days >= 0 ? `${days}` : `${Math.abs(days)}`;
+  const caption =
+    days === null
+      ? 'set a date'
+      : days > 0
+      ? days === 1
+        ? 'day to go'
+        : 'days to go'
+      : days === 0
+      ? 'exam day'
+      : 'days since exam';
+
+  const prettyDate = (() => {
+    if (!store.examDate) return '';
+    const [y, m, d] = store.examDate.split('-').map(Number);
+    if (!y || !m || !d) return '';
+    return new Date(y, m - 1, d).toLocaleDateString(undefined, {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    });
+  })();
+
+  return (
+    <div
+      data-themed-card="true"
+      className="rounded-2xl border px-4 py-3.5 flex flex-wrap items-center gap-4"
+      style={{ backgroundColor: palette.card, borderColor: palette.border }}
+    >
+      <div className="flex items-center gap-3 min-w-0">
+        <span
+          className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
+          style={{ backgroundColor: `${tone}22`, color: tone }}
+        >
+          <CalendarDays className="w-5 h-5" />
+        </span>
+        <div className="min-w-0">
+          <p
+            className="text-[0.8rem] uppercase tracking-wider font-semibold"
+            style={{ color: palette.muted }}
+          >
+            Board exam
+          </p>
+          <p className="flex items-baseline gap-2">
+            <span
+              className="font-tech-mono tabular-nums text-3xl font-bold leading-none"
+              style={{ color: hasDate ? tone : palette.muted }}
+            >
+              {bigNumber}
+            </span>
+            <span className="text-sm font-semibold" style={{ color: palette.muted }}>
+              {caption}
+            </span>
+          </p>
+        </div>
+      </div>
+
+      <div className="ml-auto flex flex-wrap items-center gap-3">
+        {hasDate && (
+          <div className="text-right">
+            <p className="text-sm font-semibold" style={{ color: palette.text }}>
+              {prettyDate}
+            </p>
+            {neededPerDay !== null && (
+              <p className="text-[0.8rem]" style={{ color: palette.muted }}>
+                {neededPerDay}/day clears all {overall.remaining}
+              </p>
+            )}
+          </div>
+        )}
+        <input
+          type="date"
+          value={store.examDate ?? ''}
+          onChange={(e) => onChange(setExamDate(store, e.target.value || null))}
+          className="px-2 py-1.5 rounded-lg border font-mono text-sm"
+          style={{
+            borderColor: palette.border,
+            backgroundColor: palette.subtle,
+            color: palette.text,
+          }}
+          aria-label="Board exam date"
+        />
+      </div>
+    </div>
+  );
+}
+
 /** One problem set, as a KPI card: icon tab, name, count, bar, difficulty dots. */
 function SetCard({
   def,
@@ -254,8 +373,13 @@ function SetCard({
               </span>
             </span>
           ))}
-          <span className="ml-auto font-tech-mono tabular-nums text-[0.7rem]" style={{ color: palette.muted }}>
-            {stats.percent}%
+          <span className="ml-auto flex items-center gap-1">
+            {store.setNotes?.[def.id] && (
+              <StickyNote className="w-3 h-3" style={{ color: palette.accent }} aria-hidden />
+            )}
+            <span className="font-tech-mono tabular-nums text-[0.7rem]" style={{ color: palette.muted }}>
+              {stats.percent}%
+            </span>
           </span>
         </div>
       </div>
@@ -344,6 +468,25 @@ function SetDetail({
           </div>
 
           <Bar percent={stats.percent} color={palette.accent} track={palette.track} height={7} />
+
+          <div>
+            <label className="text-sm font-bold" style={{ color: palette.text }} htmlFor={`set-note-${def.id}`}>
+              Note
+            </label>
+            <textarea
+              id={`set-note-${def.id}`}
+              value={store.setNotes?.[def.id] ?? ''}
+              onChange={(e) => onChange(setSetNote(store, def.id, e.target.value))}
+              rows={2}
+              placeholder="What this set is like — heavy on integration, redo the odd numbers, and so on."
+              className="mt-1.5 w-full rounded-xl border px-3 py-2 text-sm resize-y"
+              style={{
+                borderColor: palette.border,
+                backgroundColor: palette.subtle,
+                color: palette.text,
+              }}
+            />
+          </div>
 
           <div className="max-h-[52vh] overflow-y-auto rounded-xl border" style={{ borderColor: palette.border }}>
             <table className="w-full text-sm">
@@ -541,6 +684,8 @@ export function ProgressChecker() {
           })}
         </div>
       </div>
+
+      <ExamCountdown store={store} overall={overall} palette={palette} onChange={setStore} />
 
       {area === 'all' ? (
         /* Overview: one card per area, each a donut and a count. */
@@ -804,6 +949,30 @@ export function ProgressChecker() {
             );
           })()}
 
+          {/* Area note — one per area, not per item. */}
+          <div
+            data-themed-card="true"
+            className="rounded-2xl border p-4"
+            style={{ backgroundColor: palette.card, borderColor: palette.border }}
+          >
+            <label className="text-sm font-bold" style={{ color: palette.text }} htmlFor={`area-note-${area}`}>
+              Notes
+            </label>
+            <textarea
+              id={`area-note-${area}`}
+              value={store.areaNotes?.[area] ?? ''}
+              onChange={(e) => setStore(setAreaNote(store, area, e.target.value))}
+              rows={2}
+              placeholder="Weak topics, review-centre schedule, anything worth remembering about this area."
+              className="mt-2 w-full rounded-xl border px-3 py-2 text-sm resize-y"
+              style={{
+                borderColor: palette.border,
+                backgroundColor: palette.subtle,
+                color: palette.text,
+              }}
+            />
+          </div>
+
           {/* Topics, each with its problem sets as cards */}
           <div className="space-y-4">
             {topicsForArea(area).map((topic) => {
@@ -838,13 +1007,17 @@ export function ProgressChecker() {
                       </span>
                     )}
 
-                    <div className="flex items-center gap-1.5 ml-auto">
+                    {/* Fixed widths, not content widths: "12d" and "today" are
+                        different lengths, and sizing to content would slide the
+                        date input left and right from one topic to the next.
+                        A fixed column keeps every row's date on one line. */}
+                    <div className="flex items-center gap-2 ml-auto shrink-0">
                       <input
                         type="date"
                         value={stats.deadline ?? ''}
                         min={today}
                         onChange={(e) => setStore(setTopicDeadline(store, topic.id, e.target.value || null))}
-                        className="px-1.5 py-0.5 rounded-md border text-[0.8rem] font-mono"
+                        className="w-[11.5rem] px-2.5 py-1.5 rounded-lg border text-sm font-mono"
                         style={{
                           borderColor: palette.border,
                           backgroundColor: palette.subtle,
@@ -852,26 +1025,28 @@ export function ProgressChecker() {
                         }}
                         aria-label={`Deadline for ${topic.name}`}
                       />
-                      {stats.deadline && (
-                        <>
-                          <span
-                            className="font-tech-mono tabular-nums text-[0.8rem] font-bold"
-                            style={{ color: stats.isOverdue ? '#f43f5e' : palette.text }}
-                          >
-                            {stats.daysLeft !== null && stats.daysLeft > 0
-                              ? `${stats.daysLeft}d`
-                              : stats.daysLeft === 0
-                              ? 'today'
-                              : `${Math.abs(stats.daysLeft ?? 0)}d late`}
-                          </span>
-                          <span
-                            className="font-tech-mono tabular-nums text-[0.8rem]"
-                            style={{ color: behind ? '#f43f5e' : palette.muted }}
-                          >
-                            {stats.perDay === 0 ? 'done' : `${stats.perDay}/day`}
-                          </span>
-                        </>
-                      )}
+                      <div className="w-24 text-right leading-tight">
+                        {stats.deadline && (
+                          <>
+                            <span
+                              className="block font-tech-mono tabular-nums text-sm font-bold"
+                              style={{ color: stats.isOverdue ? '#f43f5e' : palette.text }}
+                            >
+                              {stats.daysLeft !== null && stats.daysLeft > 0
+                                ? `${stats.daysLeft}d`
+                                : stats.daysLeft === 0
+                                ? 'today'
+                                : `${Math.abs(stats.daysLeft ?? 0)}d late`}
+                            </span>
+                            <span
+                              className="block font-tech-mono tabular-nums text-[0.8rem]"
+                              style={{ color: behind ? '#f43f5e' : palette.muted }}
+                            >
+                              {stats.perDay === 0 ? 'done' : `${stats.perDay}/day`}
+                            </span>
+                          </>
+                        )}
+                      </div>
                     </div>
                   </div>
 

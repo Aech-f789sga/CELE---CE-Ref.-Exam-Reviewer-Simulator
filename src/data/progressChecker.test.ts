@@ -8,6 +8,9 @@ import {
   computeTopicStats,
   daysUntil,
   emptyStore,
+  setAreaNote,
+  setExamDate,
+  setSetNote,
   setItemCount,
   setItemDifficulty,
   setProgressFor,
@@ -164,4 +167,37 @@ test('overall totals sum the areas and count completed topics', () => {
   assert.equal(overall.answered, 0);
   assert.equal(overall.topicsComplete, 0);
   assert.equal(overall.topicsTotal, REVIEW_TOPICS.length);
+});
+
+test('the board exam date is stored, replaced and cleared', () => {
+  const now = new Date(2026, 11, 2);
+  let store = emptyStore();
+  assert.equal(store.examDate, undefined);
+
+  store = setExamDate(store, '2027-04-12');
+  assert.equal(store.examDate, '2027-04-12');
+  assert.equal(daysUntil(store.examDate, now), 131);
+
+  store = setExamDate(store, '2027-04-19');
+  assert.equal(store.examDate, '2027-04-19');
+
+  store = setExamDate(store, null);
+  assert.equal(store.examDate, undefined);
+  // Clearing the date must not disturb the rest of the ledger.
+  assert.equal(store.topicDeadlines.algebra, undefined);
+});
+
+test('notes are kept per area and per set, and a cleared note stops existing', () => {
+  let store = emptyStore();
+  store = setAreaNote(store, 'MSTC', 'Weak on surveying.');
+  store = setSetNote(store, 'algebra-intro', 'Redo the odd items.');
+
+  assert.equal(store.areaNotes?.MSTC, 'Weak on surveying.');
+  assert.equal(store.setNotes?.['algebra-intro'], 'Redo the odd items.');
+  // Notes live on their own keys, not on the item ledger.
+  assert.deepEqual(store.sets, {});
+
+  store = setAreaNote(store, 'MSTC', '   ');
+  assert.equal(store.areaNotes?.MSTC, undefined);
+  assert.equal(store.setNotes?.['algebra-intro'], 'Redo the odd items.');
 });

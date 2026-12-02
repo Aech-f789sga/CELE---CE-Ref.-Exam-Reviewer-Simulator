@@ -126,6 +126,21 @@ export interface ProgressStore {
    * a reviewee whether they are ahead or behind.
    */
   topicStartedAt: Record<string, string>;
+  /**
+   * The board exam itself, as `YYYY-MM-DD`. Everything else here is about
+   * keeping up with the handout; this is the date the handout is *for*, so it
+   * is what turns "12 items a day" into "12 items a day, and you finish with
+   * four days to spare".
+   */
+  examDate?: string;
+  /**
+   * Free text, keyed by area id and by problem-set id. Deliberately not per
+   * item: a note about item 14 is a marginal annotation on paper, while a note
+   * about a set is "this one is heavy on integration" — the thing a reviewee
+   * actually needs when deciding what to open tonight.
+   */
+  areaNotes?: Record<string, string>;
+  setNotes?: Record<string, string>;
 }
 
 const STORAGE_PREFIX = 'ce_progress_checker_v1';
@@ -156,6 +171,12 @@ export function loadProgress(ownerId?: string | null): ProgressStore {
         parsed.topicStartedAt && typeof parsed.topicStartedAt === 'object'
           ? parsed.topicStartedAt
           : {},
+      ...(typeof parsed.examDate === 'string' && parsed.examDate
+        ? { examDate: parsed.examDate }
+        : {}),
+      areaNotes:
+        parsed.areaNotes && typeof parsed.areaNotes === 'object' ? parsed.areaNotes : {},
+      setNotes: parsed.setNotes && typeof parsed.setNotes === 'object' ? parsed.setNotes : {},
     };
   } catch {
     return emptyStore();
@@ -439,6 +460,43 @@ export function setItemCount(
       Object.entries(set.difficulty).filter(([item]) => Number(item) >= 1 && Number(item) <= itemCount)
     ),
   }));
+}
+
+/**
+ * Notes are stored without empty keys. A cleared note should stop existing,
+ * otherwise every area and every set would accumulate `""` entries that make
+ * the stored document look like it holds far more than it does.
+ */
+function withNote(
+  store: ProgressStore,
+  field: 'areaNotes' | 'setNotes',
+  key: string,
+  text: string
+): ProgressStore {
+  const notes = { ...(store[field] ?? {}) };
+  const trimmed = text.trim();
+  if (trimmed) {
+    notes[key] = text;
+  } else {
+    delete notes[key];
+  }
+  return { ...store, [field]: notes };
+}
+
+export function setAreaNote(store: ProgressStore, areaId: ReviewAreaId, text: string): ProgressStore {
+  return withNote(store, 'areaNotes', areaId, text);
+}
+
+export function setSetNote(store: ProgressStore, setId: string, text: string): ProgressStore {
+  return withNote(store, 'setNotes', setId, text);
+}
+
+export function setExamDate(store: ProgressStore, date: string | null): ProgressStore {
+  if (!date) {
+    const { examDate: _dropped, ...rest } = store;
+    return rest;
+  }
+  return { ...store, examDate: date };
 }
 
 export function setTopicDeadline(
