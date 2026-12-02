@@ -1,7 +1,6 @@
 import React from 'react';
 import { SubjectArea } from '../types/exam';
 import {
-  GraduationCap,
   BookOpen,
   BarChart3,
   Clock,
@@ -135,15 +134,11 @@ export const Navbar: React.FC<NavbarProps> = ({
               }}
               className="flex items-center space-x-3 text-left group cursor-pointer focus:outline-none"
             >
-              <div
-                className="w-10 h-10 rounded-xl flex items-center justify-center transition-all shadow-md group-hover:scale-105"
-                style={{
-                  backgroundColor: themeConfig.accent,
-                  color: themeConfig.accentText,
-                }}
-              >
-                <GraduationCap className="w-6 h-6" />
-              </div>
+              <img
+                src="/pice-logo.png"
+                alt="CE Board Exam Logo"
+                className="w-10 h-10 object-contain transition-transform duration-200 group-hover:scale-105 drop-shadow-sm shrink-0"
+              />
               <div className="flex items-center space-x-2">
                 <span
                   className="font-arnie text-[15px] font-bold tracking-tight transition-colors whitespace-nowrap"

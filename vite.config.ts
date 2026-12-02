@@ -54,6 +54,7 @@ export default defineConfig({
     VitePWA({
       registerType: 'prompt',
       includeAssets: [
+        'pice-logo.png',
         'favicon.svg',
         'apple-touch-icon.png',
         'pwa-192x192.png',

@@ -57,6 +57,8 @@ import {
   type ProblemSetDef,
   type ProgressStore,
   type ReviewAreaId,
+  type ReviewTopic,
+  type TopicStats,
 } from '../data/progressChecker';
 
 const DIFFICULTY_COLOR: Record<Difficulty, string> = {
@@ -870,6 +872,178 @@ function SetDetail({
   );
 }
 
+interface TopicSectionProps {
+  topic: ReviewTopic;
+  sets: ProblemSetDef[];
+  stats: TopicStats;
+  store: ProgressStore;
+  palette: Palette;
+  today: string;
+  editing: DragPayload | null;
+  dragging: DragPayload | null;
+  startDrag: (payload: DragPayload) => (e: ReactPointerEvent<Element>) => void;
+  setEditing: (next: DragPayload | null) => void;
+  commitName: (kind: DragPayload['kind'], id: string, name: string) => void;
+  setOpenSetId: (id: string) => void;
+  onDeadlineChange: (deadline: string | null) => void;
+  onAddSet: () => void;
+}
+
+function TopicSection({
+  topic,
+  sets,
+  stats,
+  store,
+  palette,
+  today,
+  editing,
+  dragging,
+  startDrag,
+  setEditing,
+  commitName,
+  setOpenSetId,
+  onDeadlineChange,
+  onAddSet,
+}: TopicSectionProps) {
+  const behind = stats.paceDelta !== null && stats.paceDelta < 0;
+  const topicDragging = dragging?.kind === 'topic' && dragging.id === topic.id;
+
+  return (
+    <div
+      data-drag-kind="topic"
+      data-drag-id={topic.id}
+      className="relative group/topic rounded-2xl"
+      style={topicDragging ? { pointerEvents: 'none', opacity: 0.7 } : undefined}
+    >
+      <div className="flex flex-wrap items-center gap-2.5 mb-2.5">
+        <button
+          type="button"
+          onPointerDown={startDrag({ kind: 'topic', id: topic.id })}
+          aria-label={`Reorder ${topic.name}`}
+          title="Hold and drag to reorder"
+          className="p-1 rounded-md opacity-40 group-hover/topic:opacity-100 focus-visible:opacity-100 transition-opacity cursor-grab active:cursor-grabbing"
+          style={{ color: palette.muted, touchAction: 'none' }}
+        >
+          <GripVertical className="w-4 h-4" />
+        </button>
+
+        <InlineName
+          name={topic.name}
+          editing={editing?.kind === 'topic' && editing.id === topic.id}
+          onStart={() => setEditing({ kind: 'topic', id: topic.id })}
+          onCommit={(next) => commitName('topic', topic.id, next)}
+          onCancel={() => setEditing(null)}
+          className="text-lg font-bold"
+          style={{ color: palette.text }}
+          inputClassName="w-56 rounded-lg border px-2 py-1 text-lg font-bold"
+          inputStyle={{
+            borderColor: palette.accent,
+            backgroundColor: palette.subtle,
+            color: palette.text,
+          }}
+        />
+        <span
+          className="font-tech-mono tabular-nums text-base"
+          style={{ color: palette.muted }}
+        >
+          {stats.answered}/{stats.totalItems}
+        </span>
+        {stats.isComplete && (
+          <span
+            className="text-[0.7rem] font-bold px-1.5 py-0.5 rounded"
+            style={{ backgroundColor: 'rgba(16,185,129,0.15)', color: '#10b981' }}
+          >
+            DONE
+          </span>
+        )}
+        {stats.isOverdue && (
+          <span
+            className="text-[0.7rem] font-bold px-1.5 py-0.5 rounded"
+            style={{ backgroundColor: 'rgba(244,63,94,0.15)', color: '#f43f5e' }}
+          >
+            OVERDUE
+          </span>
+        )}
+      </div>
+
+      <div className="grid gap-3 grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5">
+        {sets.map((def) => (
+          <SetCard
+            key={def.id}
+            def={def}
+            store={store}
+            palette={palette}
+            onOpen={() => setOpenSetId(def.id)}
+            editing={editing?.kind === 'set' && editing.id === def.id}
+            onStartRename={() => setEditing({ kind: 'set', id: def.id })}
+            onCommitName={(next) => commitName('set', def.id, next)}
+            onCancelRename={() => setEditing(null)}
+            dragHandle={startDrag({ kind: 'set', id: def.id })}
+            dragging={dragging?.kind === 'set' && dragging.id === def.id}
+          />
+        ))}
+
+        <button
+          type="button"
+          onClick={onAddSet}
+          className="rounded-2xl border border-dashed flex flex-col items-center justify-center gap-1.5 min-h-[8.5rem] text-sm font-bold cursor-pointer transition-colors"
+          style={{ borderColor: palette.border, color: palette.muted }}
+        >
+          <Plus className="w-5 h-5" />
+          Add set
+        </button>
+
+        <div className="col-span-2 sm:col-span-1 self-center justify-self-start flex flex-wrap items-center gap-2.5">
+          <input
+            type="date"
+            value={stats.deadline ?? ''}
+            min={today}
+            onChange={(e) => onDeadlineChange(e.target.value || null)}
+            className="w-[11.5rem] px-3 py-2 rounded-lg border text-base font-mono"
+            style={{
+              borderColor: palette.border,
+              backgroundColor: palette.subtle,
+              color: palette.text,
+            }}
+            aria-label={`Deadline for ${topic.name}`}
+          />
+          {stats.deadline ? (
+            <span className="flex items-center gap-2 whitespace-nowrap">
+              <span
+                className="font-tech-mono tabular-nums text-base font-bold"
+                style={{ color: stats.isOverdue ? '#f43f5e' : palette.text }}
+              >
+                {stats.daysLeft !== null && stats.daysLeft > 0
+                  ? `${stats.daysLeft}d`
+                  : stats.daysLeft === 0
+                  ? 'today'
+                  : `${Math.abs(stats.daysLeft ?? 0)}d late`}
+              </span>
+              <span
+                className="inline-flex items-baseline gap-0.5 rounded-lg px-2.5 py-1 font-tech-mono tabular-nums font-bold"
+                style={{
+                  backgroundColor: behind
+                    ? 'rgba(244,63,94,0.14)'
+                    : `${palette.accent}26`,
+                  color: behind ? '#f43f5e' : palette.accent,
+                }}
+                title="Suggested problems per day"
+              >
+                <span className="text-2xl leading-none">
+                  {stats.perDay === 0 ? 'done' : stats.perDay}
+                </span>
+                {stats.perDay !== 0 && (
+                  <span className="text-[0.8rem]">/day</span>
+                )}
+              </span>
+            </span>
+          ) : null}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function ProgressChecker() {
   const { themeConfig } = useTheme();
   const { user, profile, isAdmin } = useAuth();
@@ -1340,156 +1514,25 @@ export function ProgressChecker() {
 
           {/* Topics, each with its problem sets as cards */}
           <div className="space-y-4">
-            {topicsForArea(area, curriculum.topics).map((topic) => {
-              const stats = statsFor(topic.id);
-              const behind = stats.paceDelta !== null && stats.paceDelta < 0;
-              const topicDragging = dragging?.kind === 'topic' && dragging.id === topic.id;
-              return (
-                <div
-                  key={topic.id}
-                  data-drag-kind="topic"
-                  data-drag-id={topic.id}
-                  className="relative group/topic rounded-2xl"
-                  style={topicDragging ? { pointerEvents: 'none', opacity: 0.7 } : undefined}
-                >
-                  <div className="flex flex-wrap items-center gap-2.5 mb-2.5">
-                    <button
-                      type="button"
-                      onPointerDown={startDrag({ kind: 'topic', id: topic.id })}
-                      aria-label={`Reorder ${topic.name}`}
-                      title="Hold and drag to reorder"
-                      className="p-1 rounded-md opacity-40 group-hover/topic:opacity-100 focus-visible:opacity-100 transition-opacity cursor-grab active:cursor-grabbing"
-                      style={{ color: palette.muted, touchAction: 'none' }}
-                    >
-                      <GripVertical className="w-4 h-4" />
-                    </button>
-
-                    <InlineName
-                      name={topic.name}
-                      editing={editing?.kind === 'topic' && editing.id === topic.id}
-                      onStart={() => setEditing({ kind: 'topic', id: topic.id })}
-                      onCommit={(next) => commitName('topic', topic.id, next)}
-                      onCancel={() => setEditing(null)}
-                      className="text-lg font-bold"
-                      style={{ color: palette.text }}
-                      inputClassName="w-56 rounded-lg border px-2 py-1 text-lg font-bold"
-                      inputStyle={{
-                        borderColor: palette.accent,
-                        backgroundColor: palette.subtle,
-                        color: palette.text,
-                      }}
-                    />
-                    <span
-                      className="font-tech-mono tabular-nums text-base"
-                      style={{ color: palette.muted }}
-                    >
-                      {stats.answered}/{stats.totalItems}
-                    </span>
-                    {stats.isComplete && (
-                      <span
-                        className="text-[0.7rem] font-bold px-1.5 py-0.5 rounded"
-                        style={{ backgroundColor: 'rgba(16,185,129,0.15)', color: '#10b981' }}
-                      >
-                        DONE
-                      </span>
-                    )}
-                    {stats.isOverdue && (
-                      <span
-                        className="text-[0.7rem] font-bold px-1.5 py-0.5 rounded"
-                        style={{ backgroundColor: 'rgba(244,63,94,0.15)', color: '#f43f5e' }}
-                      >
-                        OVERDUE
-                      </span>
-                    )}
-
-                    {/* Fixed widths, not content widths: "12d" and "today" are
-                        different lengths, and sizing to content would slide the
-                        date input left and right from one topic to the next.
-                        A fixed column keeps every row's date on one line. */}
-                    {/* One line, vertically centred on the input. The days and
-                        per-day used to stack in a narrow column, which made them
-                        read as a superscript hanging off the date field. Fixed
-                        widths keep every topic's date on the same vertical line. */}
-                    <div className="flex items-center gap-2.5 ml-auto shrink-0">
-                      <input
-                        type="date"
-                        value={stats.deadline ?? ''}
-                        min={today}
-                        onChange={(e) => setStore(setTopicDeadline(store, topic.id, e.target.value || null))}
-                        className="w-[11.5rem] px-3 py-2 rounded-lg border text-base font-mono"
-                        style={{
-                          borderColor: palette.border,
-                          backgroundColor: palette.subtle,
-                          color: palette.text,
-                        }}
-                        aria-label={`Deadline for ${topic.name}`}
-                      />
-                      <span className="w-44 flex items-center justify-end gap-2 whitespace-nowrap">
-                        {stats.deadline ? (
-                          <>
-                            <span
-                              className="font-tech-mono tabular-nums text-base font-bold"
-                              style={{ color: stats.isOverdue ? '#f43f5e' : palette.text }}
-                            >
-                              {stats.daysLeft !== null && stats.daysLeft > 0
-                                ? `${stats.daysLeft}d`
-                                : stats.daysLeft === 0
-                                ? 'today'
-                                : `${Math.abs(stats.daysLeft ?? 0)}d late`}
-                            </span>
-                            <span
-                              className="inline-flex items-baseline gap-0.5 rounded-lg px-2.5 py-1 font-tech-mono tabular-nums font-bold"
-                              style={{
-                                backgroundColor: behind
-                                  ? 'rgba(244,63,94,0.14)'
-                                  : `${palette.accent}26`,
-                                color: behind ? '#f43f5e' : palette.accent,
-                              }}
-                              title="Suggested problems per day"
-                            >
-                              <span className="text-2xl leading-none">
-                                {stats.perDay === 0 ? 'done' : stats.perDay}
-                              </span>
-                              {stats.perDay !== 0 && (
-                                <span className="text-[0.8rem]">/day</span>
-                              )}
-                            </span>
-                          </>
-                        ) : null}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="grid gap-3 grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5">
-                    {setsForTopic(topic.id, curriculum.sets).map((def) => (
-                      <SetCard
-                        key={def.id}
-                        def={def}
-                        store={store}
-                        palette={palette}
-                        onOpen={() => setOpenSetId(def.id)}
-                        editing={editing?.kind === 'set' && editing.id === def.id}
-                        onStartRename={() => setEditing({ kind: 'set', id: def.id })}
-                        onCommitName={(next) => commitName('set', def.id, next)}
-                        onCancelRename={() => setEditing(null)}
-                        dragHandle={startDrag({ kind: 'set', id: def.id })}
-                        dragging={dragging?.kind === 'set' && dragging.id === def.id}
-                      />
-                    ))}
-
-                    <button
-                      type="button"
-                      onClick={() => handleAddSet(topic.id)}
-                      className="rounded-2xl border border-dashed flex flex-col items-center justify-center gap-1.5 min-h-[8.5rem] text-sm font-bold cursor-pointer transition-colors"
-                      style={{ borderColor: palette.border, color: palette.muted }}
-                    >
-                      <Plus className="w-5 h-5" />
-                      Add set
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
+            {topicsForArea(area, curriculum.topics).map((topic) => (
+              <TopicSection
+                key={topic.id}
+                topic={topic}
+                sets={setsForTopic(topic.id, curriculum.sets)}
+                stats={statsFor(topic.id)}
+                store={store}
+                palette={palette}
+                today={today}
+                editing={editing}
+                dragging={dragging}
+                startDrag={startDrag}
+                setEditing={setEditing}
+                commitName={commitName}
+                setOpenSetId={setOpenSetId}
+                onDeadlineChange={(deadline) => setStore(setTopicDeadline(store, topic.id, deadline))}
+                onAddSet={() => handleAddSet(topic.id)}
+              />
+            ))}
 
             <button
               type="button"

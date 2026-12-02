@@ -179,7 +179,7 @@ export const PerformanceReview: React.FC<PerformanceReviewProps> = ({
                 if (onOpenDonation) onOpenDonation();
                 else window.dispatchEvent(new CustomEvent('open-admin-donation'));
               }}
-              className="flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-blue-500/15 hover:bg-blue-500/25 border border-blue-500/40 text-blue-300 hover:text-white text-xs font-bold transition-all hover:scale-[1.02] cursor-pointer shadow-sm"
+              className="flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-blue-500/15 hover:bg-blue-500/25 border border-blue-500/40 text-blue-300 text-xs font-bold transition-all hover:scale-[1.02] cursor-pointer shadow-sm"
               title="Admin Donation & Platform Support (GCash / InstaPay)"
             >
               <Heart className="w-3.5 h-3.5 text-rose-400 fill-rose-500/30" />
@@ -344,14 +344,24 @@ export const PerformanceReview: React.FC<PerformanceReviewProps> = ({
               return (
                 <div
                   key={cycle.cycleNumber}
+                  data-themed-card="true"
                   className={`rounded-2xl border-2 p-6 shadow-xl transition-all relative overflow-hidden bg-slate-900/90 ${
                     cycle.isComplete
                       ? cycle.isPassed
-                        ? 'border-emerald-500/50 bg-gradient-to-br from-slate-900 via-slate-900 to-emerald-950/20'
-                        : 'border-rose-500/50 bg-gradient-to-br from-slate-900 via-slate-900 to-rose-950/20'
+                        ? 'border-emerald-500/50'
+                        : 'border-rose-500/50'
                       : 'border-slate-800 bg-slate-900/80'
                   }`}
                 >
+                  {cycle.isComplete && (
+                    <div
+                      aria-hidden="true"
+                      className={`pointer-events-none absolute inset-0 bg-gradient-to-br from-transparent via-transparent ${
+                        cycle.isPassed ? 'to-emerald-500/10' : 'to-rose-500/10'
+                      }`}
+                    />
+                  )}
+                  <div className="relative z-10">
                   {/* Cycle Header */}
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-800 gap-3">
                     <div className="flex items-center space-x-3">
@@ -582,6 +592,7 @@ export const PerformanceReview: React.FC<PerformanceReviewProps> = ({
                         <div>Min Area: ≥ 50.00%</div>
                       </div>
                     </div>
+                  </div>
                   </div>
                 </div>
               );

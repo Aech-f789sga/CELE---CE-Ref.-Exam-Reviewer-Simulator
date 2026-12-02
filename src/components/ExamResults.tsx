@@ -273,13 +273,26 @@ export const ExamResults: React.FC<ExamResultsProps> = ({
   return (
     <div className="max-w-5xl mx-auto space-y-8 pb-24">
       {/* Scorecard Hero */}
-      <div className={`rounded-3xl p-6 sm:p-8 border-2 shadow-2xl relative overflow-hidden bg-blueprint-grid ${
-        !scoreKnown
-          ? 'bg-gradient-to-br from-slate-950 via-slate-900 to-amber-950/40 border-amber-500/40'
-          : isSubjectPassed
-            ? 'bg-gradient-to-br from-slate-950 via-slate-900 to-emerald-950/40 border-emerald-500/40'
-            : 'bg-gradient-to-br from-slate-950 via-slate-900 to-rose-950/40 border-rose-500/40'
-      }`}>
+      <div
+        data-themed-card="true"
+        className={`rounded-3xl p-6 sm:p-8 border-2 shadow-2xl relative overflow-hidden bg-blueprint-grid bg-slate-900/95 ${
+          !scoreKnown
+            ? 'border-amber-500/40'
+            : isSubjectPassed
+              ? 'border-emerald-500/40'
+              : 'border-rose-500/40'
+        }`}
+      >
+        <div
+          aria-hidden="true"
+          className={`pointer-events-none absolute inset-0 bg-gradient-to-br from-transparent via-transparent ${
+            !scoreKnown
+              ? 'to-amber-500/10'
+              : isSubjectPassed
+                ? 'to-emerald-500/10'
+                : 'to-rose-500/10'
+          }`}
+        />
         <div className="relative z-10 flex flex-col md:flex-row items-center justify-between gap-6">
           <div className="space-y-3 text-center md:text-left">
             <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-slate-900 border border-slate-700 text-xs font-semibold">
@@ -499,8 +512,9 @@ export const ExamResults: React.FC<ExamResultsProps> = ({
       </div>
 
       {/* EXAM SCRATCHPAD & ROUGH CALCULATIONS RECORD */}
-      <div className="bg-gradient-to-r from-slate-900 via-slate-900/95 to-cyan-950/40 border border-slate-800 rounded-2xl p-5 shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="flex items-center space-x-3.5">
+      <div data-themed-card="true" className="bg-slate-900/95 border border-slate-800 rounded-2xl p-5 shadow-xl relative overflow-hidden flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-gradient-to-r from-transparent via-transparent to-cyan-500/10" />
+        <div className="relative z-10 flex items-center space-x-3.5">
           <div className="w-10 h-10 rounded-xl bg-cyan-500/20 text-cyan-400 flex items-center justify-center border border-cyan-500/30 shrink-0">
             <PenTool className="w-5 h-5" />
           </div>
@@ -520,7 +534,7 @@ export const ExamResults: React.FC<ExamResultsProps> = ({
         </div>
 
         {/* Action Buttons */}
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+        <div className="relative z-10 flex flex-wrap items-center gap-2.5 shrink-0">
           <button
             type="button"
             onClick={() => setIsScratchpadOpen(true)}
