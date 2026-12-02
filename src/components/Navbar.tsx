@@ -25,7 +25,6 @@ import {
   MessageSquare,
   Inbox,
   Lock,
-  ClipboardCheck,
 } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
@@ -33,8 +32,8 @@ import { Cube3D } from './Cube3D';
 import { PWAInstallButton } from './PWAInstallButton';
 
 interface NavbarProps {
-  currentTab: 'setup' | 'leaderboard' | 'announcements' | 'performance' | 'admin' | 'scratchpad' | 'flashcards' | 'live' | 'progress';
-  setCurrentTab: (tab: 'setup' | 'leaderboard' | 'announcements' | 'performance' | 'admin' | 'scratchpad' | 'flashcards' | 'live' | 'progress') => void;
+  currentTab: 'setup' | 'leaderboard' | 'announcements' | 'performance' | 'admin' | 'scratchpad' | 'flashcards' | 'live';
+  setCurrentTab: (tab: 'setup' | 'leaderboard' | 'announcements' | 'performance' | 'admin' | 'scratchpad' | 'flashcards' | 'live') => void;
   activeSubject: SubjectArea;
   onSubjectChange?: (subject: SubjectArea) => void;
   isExamRunning: boolean;
@@ -73,7 +72,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   const [mobileNavOpen, setMobileNavOpen] = React.useState(false);
 
   const navItems: {
-    id: 'setup' | 'leaderboard' | 'announcements' | 'performance' | 'scratchpad' | 'flashcards' | 'admin' | 'progress';
+    id: 'setup' | 'leaderboard' | 'announcements' | 'performance' | 'scratchpad' | 'flashcards' | 'admin';
     label: string;
     icon: React.ComponentType<{ className?: string }>;
     hint?: string;
@@ -82,7 +81,6 @@ export const Navbar: React.FC<NavbarProps> = ({
     { id: 'leaderboard', label: 'Leaderboard', icon: Trophy },
     { id: 'announcements', label: 'Announcements', icon: Megaphone },
     { id: 'performance', label: 'Performance', icon: BarChart3 },
-    { id: 'progress', label: 'Progress', icon: ClipboardCheck },
     { id: 'scratchpad', label: 'Scratchpads', icon: PenTool },
     { id: 'flashcards', label: 'Formula Cards', icon: Layers },
     ...(isAdmin ? [{ id: 'admin' as const, label: 'Admin', icon: ShieldCheck }] : []),
@@ -264,23 +262,6 @@ export const Navbar: React.FC<NavbarProps> = ({
                 >
                   <BarChart3 className="w-4 h-4" />
                   <span>Performance</span>
-                </button>
-
-                <button
-                  data-tour="tab-progress"
-                  data-active={currentTab === 'progress'}
-                  onClick={() => setCurrentTab('progress')}
-                  title="Progress Checker — topics, problem sets and deadlines"
-                  className={`flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all whitespace-nowrap cursor-pointer ${
-                    currentTab === 'progress' ? 'shadow-md font-semibold' : 'hover:opacity-80'
-                  }`}
-                  style={{
-                    backgroundColor: currentTab === 'progress' ? themeConfig.accent : 'transparent',
-                    color: currentTab === 'progress' ? themeConfig.accentText : themeConfig.textSecondary,
-                  }}
-                >
-                  <ClipboardCheck className="w-4 h-4" />
-                  <span>Progress</span>
                 </button>
 
                 <button
