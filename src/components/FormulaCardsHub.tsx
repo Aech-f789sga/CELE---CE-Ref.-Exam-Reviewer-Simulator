@@ -1688,15 +1688,7 @@ export const FormulaCardsHub: React.FC<FormulaCardsHubProps> = ({ onOpenDonation
   const { user, profile, openAuthModal } = useAuth();
   const activeUser = profile || user;
 
-  const [tab, setTab] = useState<Tab>(() => {
-    try {
-      const saved = loadCardsActivity(activeUser?.uid).activeTab;
-      if (saved && ['deck', 'quiz', 'glossary'].includes(saved)) {
-        return saved as Tab;
-      }
-    } catch {}
-    return 'deck';
-  });
+  const [tab, setTab] = useState<Tab>('quiz');
 
   const handleTabChange = (nextTab: Tab) => {
     setTab(nextTab);
@@ -1753,8 +1745,8 @@ export const FormulaCardsHub: React.FC<FormulaCardsHubProps> = ({ onOpenDonation
   }, [tick]);
 
   const tabs: { id: Tab; label: string; icon: React.ReactNode; badge?: string }[] = [
-    { id: 'deck', label: 'Formula Deck', icon: <Layers className="h-3.5 w-3.5" />, badge: deck ? String(deck.cards.length) : undefined },
     { id: 'quiz', label: 'Term Quiz', icon: <HelpCircle className="h-3.5 w-3.5" />, badge: book ? String(book.items.length) : undefined },
+    { id: 'deck', label: 'Formula Deck', icon: <Layers className="h-3.5 w-3.5" />, badge: deck ? String(deck.cards.length) : undefined },
     { id: 'glossary', label: 'Glossary', icon: <BookOpen className="h-3.5 w-3.5" /> },
   ];
 

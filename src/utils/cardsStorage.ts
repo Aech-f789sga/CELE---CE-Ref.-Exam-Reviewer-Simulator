@@ -43,7 +43,7 @@ function keyFor(uid?: string): string {
 
 function defaultActivity(): CardsActivity {
   return {
-    activeTab: 'deck',
+    activeTab: 'quiz',
     quizMode: 'mcq',
     deckActivity: {
       cat: 'all',
