@@ -2,6 +2,21 @@
   "note": "Release notes shown in the update prompt and the What's new panel. Newest first. Edit this file only — src/data/changelog.ts imports it and re-fetches it from the network so a stale tab can name the build it is about to receive.",
   "releases": [
     {
+      "version": "1.19.1",
+      "date": "2026-12-02",
+      "title": "Topic deadline reads on one line",
+      "changes": [
+        {
+          "kind": "fixed",
+          "text": "The days-left and per-day figures were stacked in a narrow column beside the date, which made them look like a superscript hanging off the field. They now sit on one line, vertically centred with the date, at body size."
+        },
+        {
+          "kind": "changed",
+          "text": "Topic names and their item counts grew a step, and the date field is taller with larger text."
+        }
+      ]
+    },
+    {
       "version": "1.19.0",
       "date": "2026-12-02",
       "title": "Vellum Drafting Sheet is now the default",

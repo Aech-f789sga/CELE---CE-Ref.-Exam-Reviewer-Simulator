@@ -980,12 +980,12 @@ export function ProgressChecker() {
               const behind = stats.paceDelta !== null && stats.paceDelta < 0;
               return (
                 <div key={topic.id}>
-                  <div className="flex flex-wrap items-center gap-2 mb-2">
-                    <h2 className="text-base font-bold" style={{ color: palette.text }}>
+                  <div className="flex flex-wrap items-center gap-2.5 mb-2.5">
+                    <h2 className="text-lg font-bold" style={{ color: palette.text }}>
                       {topic.name}
                     </h2>
                     <span
-                      className="font-tech-mono tabular-nums text-[0.8rem]"
+                      className="font-tech-mono tabular-nums text-base"
                       style={{ color: palette.muted }}
                     >
                       {stats.answered}/{stats.totalItems}
@@ -1011,13 +1011,17 @@ export function ProgressChecker() {
                         different lengths, and sizing to content would slide the
                         date input left and right from one topic to the next.
                         A fixed column keeps every row's date on one line. */}
-                    <div className="flex items-center gap-2 ml-auto shrink-0">
+                    {/* One line, vertically centred on the input. The days and
+                        per-day used to stack in a narrow column, which made them
+                        read as a superscript hanging off the date field. Fixed
+                        widths keep every topic's date on the same vertical line. */}
+                    <div className="flex items-center gap-2.5 ml-auto shrink-0">
                       <input
                         type="date"
                         value={stats.deadline ?? ''}
                         min={today}
                         onChange={(e) => setStore(setTopicDeadline(store, topic.id, e.target.value || null))}
-                        className="w-[11.5rem] px-2.5 py-1.5 rounded-lg border text-sm font-mono"
+                        className="w-[11.5rem] px-3 py-2 rounded-lg border text-base font-mono"
                         style={{
                           borderColor: palette.border,
                           backgroundColor: palette.subtle,
@@ -1025,11 +1029,11 @@ export function ProgressChecker() {
                         }}
                         aria-label={`Deadline for ${topic.name}`}
                       />
-                      <div className="w-24 text-right leading-tight">
-                        {stats.deadline && (
+                      <span className="w-36 flex items-center justify-end gap-2 whitespace-nowrap">
+                        {stats.deadline ? (
                           <>
                             <span
-                              className="block font-tech-mono tabular-nums text-sm font-bold"
+                              className="font-tech-mono tabular-nums text-base font-bold"
                               style={{ color: stats.isOverdue ? '#f43f5e' : palette.text }}
                             >
                               {stats.daysLeft !== null && stats.daysLeft > 0
@@ -1039,14 +1043,14 @@ export function ProgressChecker() {
                                 : `${Math.abs(stats.daysLeft ?? 0)}d late`}
                             </span>
                             <span
-                              className="block font-tech-mono tabular-nums text-[0.8rem]"
+                              className="font-tech-mono tabular-nums text-base"
                               style={{ color: behind ? '#f43f5e' : palette.muted }}
                             >
                               {stats.perDay === 0 ? 'done' : `${stats.perDay}/day`}
                             </span>
                           </>
-                        )}
-                      </div>
+                        ) : null}
+                      </span>
                     </div>
                   </div>
 
