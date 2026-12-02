@@ -298,3 +298,132 @@ export function computeDailyTrend(
     maxY: Math.max(4, maxY),
   };
 }
+
+export type DeadlineUrgencyKind = 'overdue' | 'due_today' | 'critical' | 'upcoming';
+
+export interface DeadlineCountdown {
+  daysLeft: number;
+  urgency: DeadlineUrgencyKind;
+  /** Primary short badge label, e.g. "7d left", "Due today", "2d overdue". */
+  primaryLabel: string;
+  /** Live ticking sub-label counting down hours/minutes/seconds to deadline end-of-day. */
+  liveDetail: string;
+  /** Formatted deadline calendar label, e.g. "Dec 9". */
+  dateLabel: string;
+}
+
+export interface UrgentDeadlineTopic {
+  topic: ReviewTopic;
+  stats: TopicStats;
+  deadline: string;
+  countdown: DeadlineCountdown;
+}
+
+function pad2(n: number): string {
+  return String(Math.max(0, Math.floor(n))).padStart(2, '0');
+}
+
+/**
+ * Formats a calendar deadline (`YYYY-MM-DD`) into a day-level countdown badge
+ * (`7d left` -> `1d left` -> `Due today` -> `Xd overdue`) plus a live clock
+ * countdown (`Xd Xh Xm` or `HH:MM:SS` on the final day) until 23:59:59 local time.
+ */
+export function formatDeadlineCountdown(
+  deadline: string,
+  now: Date = new Date()
+): DeadlineCountdown | null {
+  const daysLeft = daysUntil(deadline, now);
+  if (daysLeft === null) return null;
+  const targetStart = parseIsoDate(deadline);
+  if (!targetStart) return null;
+
+  const dateLabel = `${MONTH_NAMES[targetStart.getMonth()]} ${targetStart.getDate()}`;
+  const endOfDeadlineDay = new Date(
+    targetStart.getFullYear(),
+    targetStart.getMonth(),
+    targetStart.getDate(),
+    23,
+    59,
+    59,
+    999
+  );
+  const diffMs = endOfDeadlineDay.getTime() - now.getTime();
+
+  if (daysLeft < 0 || diffMs <= 0) {
+    const overdueDays = Math.max(1, Math.abs(daysLeft));
+    return {
+      daysLeft,
+      urgency: 'overdue',
+      primaryLabel: `${overdueDays}d overdue`,
+      liveDetail: `Past due (${dateLabel})`,
+      dateLabel,
+    };
+  }
+
+  const totalSec = Math.max(0, Math.floor(diffMs / 1000));
+  const d = Math.floor(totalSec / 86400);
+  const h = Math.floor((totalSec % 86400) / 3600);
+  const m = Math.floor((totalSec % 3600) / 60);
+  const s = totalSec % 60;
+
+  if (daysLeft === 0) {
+    return {
+      daysLeft,
+      urgency: 'due_today',
+      primaryLabel: 'Due today',
+      liveDetail: `${pad2(h)}:${pad2(m)}:${pad2(s)} left today`,
+      dateLabel,
+    };
+  }
+
+  const urgency: DeadlineUrgencyKind = daysLeft <= 2 ? 'critical' : 'upcoming';
+  const liveDetail =
+    d > 0 ? `${d}d ${pad2(h)}h ${pad2(m)}m left` : `${pad2(h)}:${pad2(m)}:${pad2(s)} left`;
+
+  return {
+    daysLeft,
+    urgency,
+    primaryLabel: `${daysLeft}d left`,
+    liveDetail,
+    dateLabel,
+  };
+}
+
+/**
+ * Returns incomplete topics whose deadline is within `windowDays` (default 7 days,
+ * including overdue and due-today topics), sorted from nearest/most urgent deadline
+ * to furthest.
+ */
+export function getUrgentDeadlineTopics(
+  topics: ReviewTopic[],
+  statsMap: Record<string, TopicStats>,
+  windowDays = 7,
+  now: Date = new Date()
+): UrgentDeadlineTopic[] {
+  const urgent: UrgentDeadlineTopic[] = [];
+
+  for (const topic of topics) {
+    const stats = statsMap[topic.id];
+    if (!stats || !stats.deadline || stats.isComplete) continue;
+    const countdown = formatDeadlineCountdown(stats.deadline, now);
+    if (!countdown || countdown.daysLeft > windowDays) continue;
+    urgent.push({
+      topic,
+      stats,
+      deadline: stats.deadline,
+      countdown,
+    });
+  }
+
+  urgent.sort((a, b) => {
+    if (a.countdown.daysLeft !== b.countdown.daysLeft) {
+      return a.countdown.daysLeft - b.countdown.daysLeft;
+    }
+    const perDayDiff = (b.stats.perDay ?? 0) - (a.stats.perDay ?? 0);
+    if (perDayDiff !== 0) return perDayDiff;
+    return b.stats.remaining - a.stats.remaining;
+  });
+
+  return urgent;
+}
+

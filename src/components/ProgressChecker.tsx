@@ -636,6 +636,7 @@ interface TopicSectionProps {
   setOpenSetId: (id: string) => void;
   onDeadlineChange: (deadline: string | null) => void;
   onAddSet: () => void;
+  highlighted?: boolean;
 }
 
 function TopicSection({
@@ -653,20 +654,27 @@ function TopicSection({
   setOpenSetId,
   onDeadlineChange,
   onAddSet,
+  highlighted = false,
 }: TopicSectionProps) {
   const behind = stats.paceDelta !== null && stats.paceDelta < 0;
   const topicDragging = dragging?.kind === 'topic' && dragging.id === topic.id;
   const areaAccent = AREA_ACCENTS[topic.area];
   const statusMeta = classifyTopicStatus(stats);
+  const urgentSoon =
+    stats.daysLeft !== null && stats.daysLeft <= 7 && !stats.isComplete;
 
   return (
     <div
       data-drag-kind="topic"
       data-drag-id={topic.id}
-      className="relative group/topic rounded-2xl border p-4"
+      data-topic-id={topic.id}
+      data-priority-highlighted={highlighted ? 'true' : undefined}
+      className="relative group/topic rounded-2xl border p-4 transition-shadow duration-300"
       style={{
+        scrollMarginTop: '96px',
         backgroundColor: palette.card,
-        borderColor: palette.border,
+        borderColor: highlighted ? palette.accent : palette.border,
+        ...(highlighted ? { boxShadow: `0 0 0 2px ${palette.accent}` } : {}),
         ...(topicDragging ? { pointerEvents: 'none', opacity: 0.7 } : {}),
       }}
     >
@@ -769,7 +777,13 @@ function TopicSection({
             <span className="flex items-center gap-2 whitespace-nowrap min-w-0">
               <span
                 className="font-tech-mono tabular-nums text-sm font-bold"
-                style={{ color: stats.isOverdue ? '#f43f5e' : palette.text }}
+                style={{
+                  color: stats.isOverdue || (urgentSoon && (stats.daysLeft ?? 99) <= 2)
+                    ? '#f43f5e'
+                    : urgentSoon
+                    ? '#d97706'
+                    : palette.text,
+                }}
               >
                 {stats.daysLeft !== null && stats.daysLeft > 0
                   ? `${stats.daysLeft}d`
@@ -796,7 +810,15 @@ function TopicSection({
   );
 }
 
-export function ProgressChecker() {
+export interface ProgressCheckerProps {
+  focusTopicId?: string | null;
+  onFocusTopicHandled?: () => void;
+}
+
+export function ProgressChecker({
+  focusTopicId = null,
+  onFocusTopicHandled,
+}: ProgressCheckerProps = {}) {
   const { themeConfig } = useTheme();
   const { user, profile, isAdmin } = useAuth();
   const ownerId = profile?.uid || user?.uid || null;
@@ -806,6 +828,7 @@ export function ProgressChecker() {
   const [openSetId, setOpenSetId] = useState<string | null>(null);
   const [editing, setEditing] = useState<DragPayload | null>(null);
   const [notesTarget, setNotesTarget] = useState<NotesTarget | null>(null);
+  const [highlightedTopicId, setHighlightedTopicId] = useState<string | null>(null);
 
   const loadedFor = useRef<string | null>(ownerId);
   useEffect(() => {
@@ -831,6 +854,36 @@ export function ProgressChecker() {
 
   const curriculum = useMemo(() => resolveCurriculum(store, isAdmin), [store, isAdmin]);
   const today = todayKey();
+
+  useEffect(() => {
+    if (!focusTopicId) return;
+    const match = curriculum.topics.find((t) => t.id === focusTopicId);
+    if (!match) {
+      onFocusTopicHandled?.();
+      return;
+    }
+    if (area !== 'all' && area !== match.area) {
+      setArea('all');
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      const targetEl = document.querySelector<HTMLElement>(
+        `[data-topic-id="${CSS.escape(focusTopicId)}"]`
+      );
+      if (targetEl) {
+        targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+      setHighlightedTopicId(focusTopicId);
+      onFocusTopicHandled?.();
+    }, 60);
+    return () => window.clearTimeout(timer);
+  }, [focusTopicId, area, curriculum.topics, onFocusTopicHandled]);
+
+  useEffect(() => {
+    if (!highlightedTopicId) return;
+    const timer = window.setTimeout(() => setHighlightedTopicId(null), 2600);
+    return () => window.clearTimeout(timer);
+  }, [highlightedTopicId]);
 
   const statsMap = useMemo(() => {
     const map: Record<string, TopicStats> = {};
@@ -1226,6 +1279,7 @@ export function ProgressChecker() {
                       setStore(setTopicDeadline(store, topic.id, deadline))
                     }
                     onAddSet={() => handleAddSet(topic.id)}
+                    highlighted={highlightedTopicId === topic.id}
                   />
                 ))}
 

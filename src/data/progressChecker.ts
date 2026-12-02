@@ -337,9 +337,18 @@ export function loadProgress(ownerId?: string | null): ProgressStore {
   }
 }
 
+export const PROGRESS_UPDATED_EVENT = 'ce-progress-store-updated';
+
 export function saveProgress(ownerId: string | null | undefined, store: ProgressStore): void {
   try {
     localStorage.setItem(storageKey(ownerId), JSON.stringify(store));
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent(PROGRESS_UPDATED_EVENT, {
+          detail: { ownerId: ownerId || null, store },
+        })
+      );
+    }
   } catch {
     // A full or blocked quota must not break the screen; the in-memory state
     // still works for this session.

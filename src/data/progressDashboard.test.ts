@@ -4,6 +4,8 @@ import {
   AREA_ACCENTS,
   classifyTopicStatus,
   computeDailyTrend,
+  formatDeadlineCountdown,
+  getUrgentDeadlineTopics,
 } from './progressDashboard';
 import {
   emptyStore,
@@ -104,4 +106,54 @@ test('computeDailyTrend falls back to exam date pace when no topic deadlines are
   assert.equal(trend.todayTarget, 4);
   assert.equal(trend.todaySolved, 0);
   assert.equal(trend.todayDelta, -4);
+});
+
+test('formatDeadlineCountdown counts down days and live hours/minutes/seconds', () => {
+  const morning = new Date(2026, 11, 2, 10, 0, 0);
+  const sevenDays = formatDeadlineCountdown('2026-12-09', morning);
+  assert.ok(sevenDays);
+  assert.equal(sevenDays.daysLeft, 7);
+  assert.equal(sevenDays.urgency, 'upcoming');
+  assert.equal(sevenDays.primaryLabel, '7d left');
+  assert.equal(sevenDays.liveDetail, '7d 13h 59m left');
+  assert.equal(sevenDays.dateLabel, 'Dec 9');
+
+  const dueToday = formatDeadlineCountdown('2026-12-02', new Date(2026, 11, 2, 22, 30, 15));
+  assert.ok(dueToday);
+  assert.equal(dueToday.daysLeft, 0);
+  assert.equal(dueToday.urgency, 'due_today');
+  assert.equal(dueToday.primaryLabel, 'Due today');
+  assert.equal(dueToday.liveDetail, '01:29:44 left today');
+
+  const overdue = formatDeadlineCountdown('2026-11-30', morning);
+  assert.ok(overdue);
+  assert.equal(overdue.urgency, 'overdue');
+  assert.equal(overdue.primaryLabel, '2d overdue');
+});
+
+test('getUrgentDeadlineTopics filters <=7d incomplete topics and sorts nearest deadline first', () => {
+  const now = new Date(2026, 11, 2, 9, 0, 0);
+  const topics = [
+    { id: 't-far', name: 'Surveying', area: 'MSTC' as const },
+    { id: 't-six', name: 'Algebra', area: 'MSTC' as const },
+    { id: 't-done', name: 'Hydraulics', area: 'HPGE' as const },
+    { id: 't-one', name: 'Statics', area: 'PSAD' as const },
+    { id: 't-overdue', name: 'Steel', area: 'PSAD' as const },
+  ];
+  const statsMap: Record<string, TopicStats> = {
+    't-far': makeStats({ topicId: 't-far', deadline: '2026-12-10', daysLeft: 8, perDay: 3 }),
+    't-six': makeStats({ topicId: 't-six', deadline: '2026-12-08', daysLeft: 6, perDay: 4 }),
+    't-done': makeStats({ topicId: 't-done', deadline: '2026-12-03', daysLeft: 1, isComplete: true, remaining: 0, answered: 20 }),
+    't-one': makeStats({ topicId: 't-one', deadline: '2026-12-03', daysLeft: 1, perDay: 10 }),
+    't-overdue': makeStats({ topicId: 't-overdue', deadline: '2026-12-01', daysLeft: -1, isOverdue: true, perDay: 20 }),
+  };
+
+  const urgent = getUrgentDeadlineTopics(topics, statsMap, 7, now);
+  assert.deepEqual(
+    urgent.map((u) => u.topic.id),
+    ['t-overdue', 't-one', 't-six']
+  );
+  assert.equal(urgent[0].countdown.primaryLabel, '1d overdue');
+  assert.equal(urgent[1].countdown.primaryLabel, '1d left');
+  assert.equal(urgent[2].countdown.primaryLabel, '6d left');
 });

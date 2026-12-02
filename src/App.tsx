@@ -71,6 +71,7 @@ import { useParticleTheme, PARTICLE_COLOR_PRESETS } from './context/ParticleThem
 import { ScratchpadHub } from './components/ScratchpadHub';
 import { FormulaCardsHub } from './components/FormulaCardsHub';
 import { ProgressChecker } from './components/ProgressChecker';
+import { DeadlinePriorityBubble } from './components/progress/DeadlinePriorityBubble';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { syncExamScratchpadRecord } from './utils/scratchpadStorage';
 import { useUserActivityTracker } from './hooks/useUserActivityTracker';
@@ -158,6 +159,7 @@ function MainApp() {
   }, [currentTab]);
 
   const [selectedScratchpadId, setSelectedScratchpadId] = useState<string | undefined>(undefined);
+  const [progressFocusTopicId, setProgressFocusTopicId] = useState<string | null>(null);
   const [isThemeModalOpen, setIsThemeModalOpen] = useState<boolean>(false);
   const [isTourOpen, setIsTourOpen] = useState<boolean>(false);
   const [isContactAdminOpen, setIsContactAdminOpen] = useState<boolean>(false);
@@ -1090,7 +1092,12 @@ function MainApp() {
                 <FormulaCardsHub onOpenDonation={handleOpenDonation} />
               )}
 
-              {currentTab === 'progress' && <ProgressChecker />}
+              {currentTab === 'progress' && (
+                <ProgressChecker
+                  focusTopicId={progressFocusTopicId}
+                  onFocusTopicHandled={() => setProgressFocusTopicId(null)}
+                />
+              )}
 
               {currentTab === 'admin' && isAdmin && (
                 <AdminPanel
@@ -1103,6 +1110,16 @@ function MainApp() {
             </>
           )}
         </main>
+
+        {currentTab !== 'live' && !isExamRunning && !isExamFinished && (
+          <DeadlinePriorityBubble
+            isOnProgressTab={currentTab === 'progress'}
+            onSelectTopic={(topic) => {
+              setCurrentTab('progress');
+              setProgressFocusTopicId(topic.id);
+            }}
+          />
+        )}
 
         {/* Authentication Modal */}
         <AuthModal />
