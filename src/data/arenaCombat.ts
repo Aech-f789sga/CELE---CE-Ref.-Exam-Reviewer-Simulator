@@ -717,6 +717,7 @@ export function advanceArenaRound(
   totalQuestions: number,
   now = Date.now()
 ): ArenaBattleState {
+  if (state.status !== 'live') return state;
   const nextIndex = state.roundIndex + 1;
   if (nextIndex >= totalQuestions || state.red.hp <= 0 || state.blue.hp <= 0) {
     const winner: ArenaTeam =

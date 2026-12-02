@@ -96,7 +96,6 @@ export const ArenaBattleStage: React.FC<ArenaBattleStageProps> = ({
   const prevRedHp = useRef(arenaState.red.hp);
   const prevBlueHp = useRef(arenaState.blue.hp);
   const prevLogId = useRef<string | null>(arenaState.logs[0]?.id ?? null);
-  const advancingRef = useRef<number | null>(null);
   const botActedRounds = useRef<Set<string>>(new Set());
 
   const questions = useMemo(() => resolveRoomQuestions(room), [room]);
@@ -196,34 +195,87 @@ export const ArenaBattleStage: React.FC<ArenaBattleStageProps> = ({
     Math.ceil(arenaState.roundDurationSec - effectiveElapsedSec)
   );
 
-  // Host advances round after a round is claimed (1.8s hit beat) OR when round clock expires
+  const roundClaimed = arenaState.roundClaimedBy !== null;
+  const clockExpired = roundRemainingSec <= 0;
+  const currentRoundIndex = arenaState.roundIndex;
+
+  // Advance round after a win or STALEMATE (both teams missed).
+  // Kept strictly free of `roundRemainingSec` and `questions` array refs so 250ms ticks never cancel the advance timer.
   useEffect(() => {
-    if (!isHost || arenaState.status !== 'live' || !questions) return;
-    if (advancingRef.current === arenaState.roundIndex) return;
-
-    if (arenaState.roundClaimedBy) {
-      advancingRef.current = arenaState.roundIndex;
-      const timer = window.setTimeout(() => {
-        void advanceArenaRoundTx(room.code, questions.length).finally(() => {
-          advancingRef.current = null;
-        });
-      }, 1800);
-      return () => window.clearTimeout(timer);
+    if (arenaState.status !== 'live' || totalQuestions <= 0 || !roundClaimed) {
+      return;
     }
 
-    if (roundRemainingSec <= 0) {
-      advancingRef.current = arenaState.roundIndex;
-      void advanceArenaRoundTx(room.code, questions.length).finally(() => {
-        advancingRef.current = null;
-      });
-    }
+    let cancelled = false;
+    let inFlight = false;
+    const tryAdvance = () => {
+      if (cancelled || inFlight) return;
+      inFlight = true;
+      void advanceArenaRoundTx(room.code, totalQuestions, currentRoundIndex).finally(
+        () => {
+          inFlight = false;
+        }
+      );
+    };
+
+    const initialDelayMs = isHost ? 1500 : 4500;
+    const startTimer = window.setTimeout(tryAdvance, initialDelayMs);
+    const retryTimer = window.setInterval(tryAdvance, 2500);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(startTimer);
+      window.clearInterval(retryTimer);
+    };
   }, [
     isHost,
     arenaState.status,
-    arenaState.roundClaimedBy,
-    arenaState.roundIndex,
-    roundRemainingSec,
-    questions,
+    roundClaimed,
+    currentRoundIndex,
+    totalQuestions,
+    room.code,
+  ]);
+
+  // Advance round when the round clock expires without any claim
+  useEffect(() => {
+    if (
+      arenaState.status !== 'live' ||
+      totalQuestions <= 0 ||
+      roundClaimed ||
+      !clockExpired
+    ) {
+      return;
+    }
+
+    let cancelled = false;
+    let inFlight = false;
+    const tryAdvance = () => {
+      if (cancelled || inFlight) return;
+      inFlight = true;
+      void advanceArenaRoundTx(room.code, totalQuestions, currentRoundIndex).finally(
+        () => {
+          inFlight = false;
+        }
+      );
+    };
+
+    const startTimer = isHost
+      ? window.setTimeout(tryAdvance, 0)
+      : window.setTimeout(tryAdvance, 3000);
+    const retryTimer = window.setInterval(tryAdvance, 2500);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(startTimer);
+      window.clearInterval(retryTimer);
+    };
+  }, [
+    isHost,
+    arenaState.status,
+    roundClaimed,
+    clockExpired,
+    currentRoundIndex,
+    totalQuestions,
     room.code,
   ]);
 

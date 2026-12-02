@@ -31,6 +31,7 @@ import {
   rollHolyBlessingSkills,
 } from './arenaRankings';
 import {
+  advanceArenaRound,
   createTeamState,
   resolveAnswerSubmission,
   resolveSkillCast,
@@ -481,4 +482,80 @@ test('Firestore serialization & liveRoom completion: no undefined fields and hos
     }),
     true
   );
+});
+
+test('arenaCombat: both teams missed sets STALEMATE and advanceArenaRound moves cleanly to next round or finished', () => {
+  const redPlayer = createBotCombatPlayer('red', 0, 'Veteran');
+  const bluePlayer = createBotCombatPlayer('blue', 0, 'Veteran');
+
+  const initialState: ArenaBattleState = {
+    status: 'live',
+    teamSizeCap: 1,
+    allowBots: false,
+    botCountPerTeam: 0,
+    botDifficulty: 'Veteran',
+    appraisalEndsAt: 1_700_000_000_000,
+    winnerTeam: null,
+    roundDurationSec: 45,
+    roundIndex: 0,
+    roundStartedAt: 1_700_000_000_000,
+    roundClaimedBy: null,
+    roundClaimedTeam: null,
+    roundSummaryText: null,
+    red: createTeamState([redPlayer]),
+    blue: createTeamState([bluePlayer]),
+    players: {
+      [redPlayer.uid]: redPlayer,
+      [bluePlayer.uid]: bluePlayer,
+    },
+    logs: [],
+    updatedAt: 1_700_000_000_000,
+  };
+
+  const q = TOPIC_QUESTIONS[0];
+  const wrongChoice =
+    q.options.map((o) => o.label).find((l) => l !== q.correctAnswer) ?? 'Z';
+
+  // Red misses first -> armed counter, not stalemate yet
+  const afterRedMiss = resolveAnswerSubmission(
+    initialState,
+    redPlayer.uid,
+    wrongChoice,
+    q,
+    1_700_000_002_000
+  );
+  assert.equal(afterRedMiss.outcome, 'wrong');
+  assert.equal(afterRedMiss.nextState.roundClaimedBy, null);
+  assert.equal(afterRedMiss.nextState.red.lockedOutRound, 0);
+
+  // Blue misses second -> both locked out -> STALEMATE
+  const afterBlueMiss = resolveAnswerSubmission(
+    afterRedMiss.nextState,
+    bluePlayer.uid,
+    wrongChoice,
+    q,
+    1_700_000_004_000
+  );
+  assert.equal(afterBlueMiss.outcome, 'wrong');
+  assert.equal(afterBlueMiss.nextState.roundClaimedBy, 'STALEMATE');
+  assert.match(afterBlueMiss.nextState.roundSummaryText ?? '', /Both teams missed/);
+
+  // Advance round from STALEMATE to round 2 (roundIndex 1)
+  const round2 = advanceArenaRound(afterBlueMiss.nextState, 5, 1_700_000_006_000);
+  assert.equal(round2.status, 'live');
+  assert.equal(round2.roundIndex, 1);
+  assert.equal(round2.roundClaimedBy, null);
+  assert.equal(round2.roundSummaryText, null);
+  assert.equal(round2.red.lockedOutRound, null);
+  assert.equal(round2.blue.lockedOutRound, null);
+  assert.ok(round2.players[redPlayer.uid].mp >= redPlayer.mp);
+
+  // Advancing on the final question transitions cleanly to finished
+  const finalRoundState: ArenaBattleState = {
+    ...afterBlueMiss.nextState,
+    roundIndex: 4,
+  };
+  const finishedState = advanceArenaRound(finalRoundState, 5, 1_700_000_020_000);
+  assert.equal(finishedState.status, 'finished');
+  assert.equal(advanceArenaRound(finishedState, 5, 1_700_000_025_000), finishedState);
 });

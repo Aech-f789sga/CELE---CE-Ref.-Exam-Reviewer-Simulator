@@ -198,7 +198,7 @@ function LiveSessionBody({ onExit, locked = false }: Props) {
             isHost={live.room.hostId === uid}
             arenaState={live.arenaState}
           />
-        ) : live.room.phase === 'live' ? (
+        ) : live.room.phase === 'live' && live.arenaState.status !== 'finished' ? (
           <ArenaBattleStage
             room={live.room}
             arenaState={live.arenaState}

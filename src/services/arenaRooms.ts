@@ -503,7 +503,8 @@ export async function castArenaSkill(
 
 export async function advanceArenaRoundTx(
   code: string,
-  totalQuestions: number
+  totalQuestions: number,
+  expectedRoundIndex?: number
 ): Promise<void> {
   const normalized = code.trim().toUpperCase();
   const ref = arenaDocRef(normalized);
@@ -513,6 +514,13 @@ export async function advanceArenaRoundTx(
     const snap = await tx.get(ref);
     if (!snap.exists()) return;
     const cur = snap.data() as ArenaBattleState;
+    if (cur.status !== 'live') return;
+    if (
+      typeof expectedRoundIndex === 'number' &&
+      cur.roundIndex !== expectedRoundIndex
+    ) {
+      return;
+    }
     const next = advanceArenaRound(cur, totalQuestions, Date.now());
     matchFinished = next.status === 'finished';
     tx.set(ref, next);
