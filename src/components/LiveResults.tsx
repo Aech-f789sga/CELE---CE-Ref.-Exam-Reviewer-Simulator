@@ -134,7 +134,7 @@ export function LiveResults({ room, players, answers, reactions, uid, onExit }: 
       uid,
       name: me?.name ?? 'Someone',
       gifId: gif.url ? gif.id : `${gif.id}:${mood}`,
-      url: gif.url || undefined,
+      ...(gif.url ? { url: gif.url } : {}),
       at: new Date().toISOString(),
     }).catch((e) => console.error('Reaction did not send:', e));
   };

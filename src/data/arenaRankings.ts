@@ -189,8 +189,8 @@ export function buildAppraisalSnapshot(
   return {
     uid: profile.uid,
     name: profile.displayName,
-    isBot: extras?.isBot,
-    botDifficulty: extras?.botDifficulty,
+    ...(extras?.isBot !== undefined ? { isBot: extras.isBot } : {}),
+    ...(extras?.botDifficulty !== undefined ? { botDifficulty: extras.botDifficulty } : {}),
     team,
     speciesId: profile.speciesId,
     roleId: profile.roleId,

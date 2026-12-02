@@ -21,6 +21,7 @@ import {
 import {
   BLESSING_ALIGNMENT_WEIGHTS,
   BLESSING_RARITY_WEIGHTS,
+  buildAppraisalSnapshot,
   computeAppraisalStats,
   computeGuildRank,
   createDefaultAdventurerProfile,
@@ -34,7 +35,9 @@ import {
   resolveAnswerSubmission,
   resolveSkillCast,
 } from './arenaCombat';
+import { shouldCloseLiveRoom, type LivePlayer } from './liveRoom';
 import { normalizeLoadedProfile } from '../services/arenaProfile';
+import { createInitialArenaBattleState } from '../services/arenaRooms';
 import type { ArenaBattleState, SkillRarity } from './arenaTypes';
 
 test('topicBanks: every topic has keyed or pending items and drill planning sums cleanly', () => {
@@ -375,4 +378,107 @@ test('arenaCombat: wrong answer locks team & boosts counter; deflect/bounce miti
   );
   assert.equal(skillRes.error, undefined);
   assert.ok(skillRes.nextState.blue.glitchedUntil > 5000);
+});
+
+function findUndefinedPaths(val: unknown, prefix = ''): string[] {
+  if (val === undefined) return [prefix || '<root>'];
+  if (val === null || typeof val !== 'object') return [];
+  if (Array.isArray(val)) {
+    return val.flatMap((item, idx) => findUndefinedPaths(item, `${prefix}[${idx}]`));
+  }
+  const paths: string[] = [];
+  for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
+    const nextPrefix = prefix ? `${prefix}.${k}` : k;
+    paths.push(...findUndefinedPaths(v, nextPrefix));
+  }
+  return paths;
+}
+
+test('Firestore serialization & liveRoom completion: no undefined fields and host/player finish transitions cleanly', () => {
+  const host = {
+    ...createDefaultAdventurerProfile('host_uid', 'Host Player', 'mage', 'elf'),
+    hasSelectedBuild: true,
+    hasReceivedBlessing: true,
+    unlockedSkills: { sig_power_common: 1 },
+    equippedSkillIds: ['sig_power_common'],
+  };
+
+  const humanSnap = buildAppraisalSnapshot(host, 'red');
+  assert.deepEqual(findUndefinedPaths(humanSnap), []);
+
+  const initialArena = createInitialArenaBattleState(host, 2, true);
+  assert.deepEqual(findUndefinedPaths(initialArena), []);
+
+  const now = 1_700_000_000_000;
+  const fresh = new Date(now - 5_000).toISOString();
+  const stale = new Date(now - 180_000).toISOString();
+
+  const players: LivePlayer[] = [
+    { uid: 'h1', name: 'Host', isHost: true, joinedAt: fresh, lastSeenAt: fresh, finishedAt: fresh },
+    { uid: 'p2', name: 'Guest', isHost: false, joinedAt: fresh, lastSeenAt: fresh },
+  ];
+
+  // Host finished, Guest still working, time remaining -> stay open
+  assert.equal(
+    shouldCloseLiveRoom({
+      phase: 'live',
+      uid: 'h1',
+      hostId: 'h1',
+      players,
+      durationSeconds: 1800,
+      remainingSeconds: 500,
+      now,
+    }),
+    false
+  );
+
+  // Both finished -> host closes room even after host already submitted
+  const allDone: LivePlayer[] = [
+    players[0],
+    { ...players[1], finishedAt: fresh },
+  ];
+  assert.equal(
+    shouldCloseLiveRoom({
+      phase: 'live',
+      uid: 'h1',
+      hostId: 'h1',
+      players: allDone,
+      durationSeconds: 1800,
+      remainingSeconds: 500,
+      now,
+    }),
+    true
+  );
+
+  // Clock hits 0 -> host closes room even after host already submitted
+  assert.equal(
+    shouldCloseLiveRoom({
+      phase: 'live',
+      uid: 'h1',
+      hostId: 'h1',
+      players,
+      durationSeconds: 1800,
+      remainingSeconds: 0,
+      now,
+    }),
+    true
+  );
+
+  // Host disconnected/went stale -> remaining active finished guest closes room so nobody gets stuck
+  const hostGonePlayers: LivePlayer[] = [
+    { uid: 'h1', name: 'Host', isHost: true, joinedAt: stale, lastSeenAt: stale },
+    { uid: 'p2', name: 'Guest', isHost: false, joinedAt: fresh, lastSeenAt: fresh, finishedAt: fresh },
+  ];
+  assert.equal(
+    shouldCloseLiveRoom({
+      phase: 'live',
+      uid: 'p2',
+      hostId: 'h1',
+      players: hostGonePlayers,
+      durationSeconds: 1800,
+      remainingSeconds: 500,
+      now,
+    }),
+    true
+  );
 });

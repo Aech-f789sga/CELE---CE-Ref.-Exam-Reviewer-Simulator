@@ -40,6 +40,7 @@ import { resolveRoomQuestions } from '../data/livePaper';
 import {
   isPlayerStale,
   secondsRemaining,
+  shouldCloseLiveRoom,
   tallyVotes,
   type AnswerVotes,
   type LivePlayer,
@@ -98,34 +99,47 @@ export function LiveExam({ room, players, answers, uid, onExit }: Props) {
       if (submitted || !questions) return;
       setSubmitted(true);
       const summary = summariseScore(questions, mine);
-      void markFinished(room.code, uid, {
-        correct: summary.correct,
-        answeredCount: Object.keys(mine).length,
-      }).catch((e) => console.error('Could not record the finish:', e));
+      const myPlayer = players.find((p) => p.uid === uid);
+      void markFinished(
+        room.code,
+        uid,
+        {
+          correct: summary.correct,
+          answeredCount: Object.keys(mine).length,
+        },
+        myPlayer?.name ?? (isHost ? room.hostName : 'Player'),
+        isHost
+      ).catch((e) => console.error('Could not record the finish:', e));
       if (reason === 'time') {
         console.info('Clock expired; paper submitted.');
       }
     },
-    [submitted, questions, mine, room.code, uid]
+    [submitted, questions, mine, players, room.code, room.hostName, uid, isHost]
   );
 
   useEffect(() => {
     if (room.config.durationSeconds > 0 && remaining === 0 && !submitted) submit('time');
   }, [remaining, submitted, room.config.durationSeconds, submit]);
 
-  /* ---- host closes the room --------------------------------------------- */
+  /* ---- close the room when everyone is done or clock runs out ----------- */
 
   useEffect(() => {
-    if (!isHost || submitted || room.phase !== 'live' || finishing.current) return;
-    const everyoneDone = active.length > 0 && active.every((p) => Boolean(p.finishedAt));
-    const timeUp = room.config.durationSeconds > 0 && remaining === 0;
-    if (!everyoneDone && !timeUp) return;
+    if (finishing.current) return;
+    const readyToClose = shouldCloseLiveRoom({
+      phase: room.phase,
+      uid,
+      hostId: room.hostId,
+      players,
+      durationSeconds: room.config.durationSeconds,
+      remainingSeconds: remaining,
+    });
+    if (!readyToClose) return;
     finishing.current = true;
     void finishRoom(room.code).catch((e) => {
       finishing.current = false;
       console.error('Could not close the room:', e);
     });
-  }, [isHost, submitted, room.phase, room.code, active, remaining, room.config.durationSeconds]);
+  }, [room.phase, room.code, room.hostId, room.config.durationSeconds, uid, players, remaining]);
 
   /* ---- answering --------------------------------------------------------- */
 
@@ -167,20 +181,31 @@ export function LiveExam({ room, players, answers, uid, onExit }: Props) {
 
   if (submitted) {
     const done = active.filter((p) => Boolean(p.finishedAt)).length;
+    const handleForceFinish = () => {
+      if (finishing.current) return;
+      finishing.current = true;
+      void finishRoom(room.code).catch((e) => {
+        finishing.current = false;
+        console.error('Could not close the room:', e);
+      });
+    };
+
     return (
       <Shell onExit={onExit}>
         <div className="rounded-3xl border border-slate-800 bg-slate-900/70 p-8 text-center">
           <CheckCircle2 className="mx-auto h-9 w-9 text-emerald-400" />
           <h3 className="mt-3 font-arnie text-lg font-bold text-white">
-            {coop ? 'You are done — the team is not' : 'Paper submitted'}
+            {coop ? 'You are done — waiting for the room' : 'Paper submitted'}
           </h3>
           <p className="mx-auto mt-1.5 max-w-sm text-[12.5px] leading-relaxed text-slate-400">
             {coop
-              ? 'Your answers are in. The result appears once the room closes.'
+              ? 'Your answers are in. The result appears once everyone finishes or the room closes.'
               : 'Waiting for everyone else to finish before the comparison.'}
           </p>
           <p className="mt-4 font-tech-mono text-[11.5px] text-slate-500">
-            {done} of {active.length} finished
+            {active.length > 0
+              ? `${done} of ${active.length} finished`
+              : 'Finalizing submission…'}
           </p>
           <div className="mt-4 flex flex-wrap justify-center gap-1.5">
             {active.map((p) => (
@@ -196,6 +221,15 @@ export function LiveExam({ room, players, answers, uid, onExit }: Props) {
               </span>
             ))}
           </div>
+          {isHost && (
+            <button
+              type="button"
+              onClick={handleForceFinish}
+              className="mt-5 inline-flex items-center gap-1.5 rounded-xl border border-amber-500/50 bg-amber-500/15 px-4 py-2 text-[11.5px] font-bold text-amber-200 transition-colors hover:bg-amber-500/25 cursor-pointer"
+            >
+              Close room &amp; show results now
+            </button>
+          )}
         </div>
       </Shell>
     );

@@ -145,19 +145,50 @@ export async function castVote(
   await setDoc(answerRef, { [uid]: label }, { merge: true });
 }
 
+export async function touchPlayerHeartbeat(code: string, uid: string): Promise<void> {
+  const roomCode = code.trim().toUpperCase();
+  try {
+    await updateDoc(doc(db, 'liveRooms', roomCode, 'players', uid), {
+      lastSeenAt: new Date().toISOString(),
+    });
+  } catch {
+    /* ignore if player doc not yet created or already removed */
+  }
+}
+
 export async function markFinished(
   code: string,
   uid: string,
-  stats: { correct: number; answeredCount: number }
+  stats: { correct: number; answeredCount: number },
+  fallbackName = 'Player',
+  isHost = false
 ): Promise<void> {
   const roomCode = code.trim().toUpperCase();
   const now = new Date().toISOString();
-  await updateDoc(doc(db, 'liveRooms', roomCode, 'players', uid), {
-    finishedAt: now,
-    lastSeenAt: now,
-    correct: stats.correct,
-    answeredCount: stats.answeredCount,
-  });
+  const ref = doc(db, 'liveRooms', roomCode, 'players', uid);
+  try {
+    await updateDoc(ref, {
+      finishedAt: now,
+      lastSeenAt: now,
+      correct: stats.correct,
+      answeredCount: stats.answeredCount,
+    });
+  } catch {
+    await setDoc(
+      ref,
+      {
+        uid,
+        name: fallbackName,
+        isHost,
+        joinedAt: now,
+        lastSeenAt: now,
+        finishedAt: now,
+        correct: stats.correct,
+        answeredCount: stats.answeredCount,
+      },
+      { merge: true }
+    );
+  }
 }
 
 export async function finishRoom(code: string): Promise<void> {

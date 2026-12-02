@@ -15,8 +15,9 @@ import type {
 } from '../data/liveRoom';
 import type { ArenaBattleState } from '../data/arenaTypes';
 import { subscribeArenaState } from '../services/arenaRooms';
+import { touchPlayerHeartbeat } from '../services/liveRooms';
 
-export function useLiveRoom(code: string | null | undefined, _uid?: string) {
+export function useLiveRoom(code: string | null | undefined, uid?: string) {
   const [room, setRoom] = useState<LiveRoom | null>(null);
   const [players, setPlayers] = useState<LivePlayer[]>([]);
   const [answers, setAnswers] = useState<AnswerVotes>({});
@@ -61,7 +62,8 @@ export function useLiveRoom(code: string | null | undefined, _uid?: string) {
         }
         setLoading(false);
       },
-      () => {
+      (err) => {
+        console.error('Room snapshot error:', err);
         setLoading(false);
       }
     );
@@ -71,7 +73,9 @@ export function useLiveRoom(code: string | null | undefined, _uid?: string) {
       (snap) => {
         setPlayers(snap.docs.map((d) => d.data() as LivePlayer));
       },
-      () => undefined
+      (err) => {
+        console.error('Players snapshot error:', err);
+      }
     );
 
     const unsubAnswers = onSnapshot(
@@ -83,7 +87,9 @@ export function useLiveRoom(code: string | null | undefined, _uid?: string) {
         });
         setAnswers(next);
       },
-      () => undefined
+      (err) => {
+        console.error('Answers snapshot error:', err);
+      }
     );
 
     const unsubReactions = onSnapshot(
@@ -96,7 +102,9 @@ export function useLiveRoom(code: string | null | undefined, _uid?: string) {
           }))
         );
       },
-      () => undefined
+      (err) => {
+        console.error('Reactions snapshot error:', err);
+      }
     );
 
     const unsubArena = subscribeArenaState(roomCode, setArenaState);
@@ -109,6 +117,16 @@ export function useLiveRoom(code: string | null | undefined, _uid?: string) {
       unsubArena();
     };
   }, [code]);
+
+  // Keep player heartbeat fresh so active participants never go stale after 90s
+  useEffect(() => {
+    if (!code || !uid) return;
+    void touchPlayerHeartbeat(code, uid);
+    const timer = window.setInterval(() => {
+      void touchPlayerHeartbeat(code, uid);
+    }, 25000);
+    return () => window.clearInterval(timer);
+  }, [code, uid]);
 
   return { room, players, answers, reactions, arenaState, loading, gone };
 }

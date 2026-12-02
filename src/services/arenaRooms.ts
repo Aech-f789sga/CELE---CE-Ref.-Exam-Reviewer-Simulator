@@ -189,9 +189,47 @@ export async function joinOrSyncArenaPlayer(
         appraisal,
       };
 
-      const nextPlayers = { ...cur.players, [profile.uid]: nextPlayer };
+      // Rebuild lobby bots & team HP pools cleanly when in lobby so joining players replace excess bots and update team HP
+      let nextPlayers: Record<string, ArenaCombatPlayerState> = {
+        ...cur.players,
+        [profile.uid]: nextPlayer,
+      };
+      let nextRed = cur.red;
+      let nextBlue = cur.blue;
+
+      if (cur.status === 'lobby') {
+        const humanOnly: Record<string, ArenaCombatPlayerState> = {};
+        for (const [id, p] of Object.entries(nextPlayers)) {
+          if (!p.isBot) humanOnly[id] = p;
+        }
+        nextPlayers = humanOnly;
+
+        if (cur.allowBots) {
+          const redCount = Object.values(nextPlayers).filter((p) => p.team === 'red').length;
+          const blueCount = Object.values(nextPlayers).filter((p) => p.team === 'blue').length;
+          const redBotsNeeded = Math.max(0, cur.teamSizeCap - redCount);
+          const blueBotsNeeded = Math.max(0, cur.teamSizeCap - blueCount);
+
+          for (let i = 0; i < redBotsNeeded; i++) {
+            const bot = createBotCombatPlayer('red', i, cur.botDifficulty);
+            nextPlayers[bot.uid] = bot;
+          }
+          for (let i = 0; i < blueBotsNeeded; i++) {
+            const bot = createBotCombatPlayer('blue', i, cur.botDifficulty);
+            nextPlayers[bot.uid] = bot;
+          }
+        }
+
+        const redMembers = Object.values(nextPlayers).filter((p) => p.team === 'red');
+        const blueMembers = Object.values(nextPlayers).filter((p) => p.team === 'blue');
+        nextRed = createTeamState(redMembers);
+        nextBlue = createTeamState(blueMembers);
+      }
+
       tx.set(ref, {
         ...cur,
+        red: nextRed,
+        blue: nextBlue,
         players: nextPlayers,
         updatedAt: Date.now(),
       });

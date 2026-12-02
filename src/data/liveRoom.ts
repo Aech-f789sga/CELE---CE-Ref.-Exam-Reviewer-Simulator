@@ -344,6 +344,35 @@ export function isPlayerStale(player: Pick<LivePlayer, 'lastSeenAt'>, now = Date
   return now - at > PLAYER_STALE_MS;
 }
 
+/**
+ * True when the local player should transition the live room to `finished`.
+ * Normally the host closes the room once every active player has submitted (or
+ * the shared clock expires). If the host disconnected/went stale mid-sitting,
+ * an active finished player may close the room so participants are not stuck.
+ */
+export function shouldCloseLiveRoom(params: {
+  phase: RoomPhase;
+  uid: string;
+  hostId: string;
+  players: LivePlayer[];
+  durationSeconds: number;
+  remainingSeconds: number;
+  now?: number;
+}): boolean {
+  if (params.phase !== 'live') return false;
+  const now = params.now ?? Date.now();
+  const active = params.players.filter((p) => !isPlayerStale(p, now));
+  const isHost = params.uid === params.hostId;
+  const hostIsActive = active.some((p) => p.uid === params.hostId);
+  const me = active.find((p) => p.uid === params.uid);
+
+  if (!isHost && (hostIsActive || !me?.finishedAt)) return false;
+
+  const everyoneDone = active.length > 0 && active.every((p) => Boolean(p.finishedAt));
+  const timeUp = params.durationSeconds > 0 && params.remainingSeconds === 0;
+  return everyoneDone || timeUp;
+}
+
 /** Seconds left on the shared clock, never negative. Zero means untimed. */
 export function secondsRemaining(room: Pick<LiveRoom, 'endsAt'>, now = Date.now()): number {
   if (!room.endsAt) return 0;

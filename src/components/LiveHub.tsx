@@ -146,7 +146,7 @@ export function LiveHub({ onJoined, onExit, adventurerProfile, onOpenSanctum }: 
   const canCreate =
     !busy &&
     Boolean(uid) &&
-    (mode !== 'arena' || !needsSanctumAwakening) &&
+    (mode !== 'arena' || (Boolean(adventurerProfile) && !needsSanctumAwakening)) &&
     (config.kind === 'drill' ? config.surprise || config.topicIds.length > 0 : true) &&
     drawCount > 0;
 
@@ -167,7 +167,14 @@ export function LiveHub({ onJoined, onExit, adventurerProfile, onOpenSanctum }: 
       }
       onJoined(created, room);
     } catch (e) {
-      setError(e instanceof RoomError ? e.message : 'Could not create the room.');
+      console.error('Could not create room:', e);
+      if (e instanceof RoomError) {
+        setError(e.message);
+      } else if (e instanceof Error && e.message) {
+        setError(`Could not create the room: ${e.message}`);
+      } else {
+        setError('Could not create the room.');
+      }
     } finally {
       setBusy(false);
     }
@@ -198,6 +205,7 @@ export function LiveHub({ onJoined, onExit, adventurerProfile, onOpenSanctum }: 
       }
       onJoined(normalised, room);
     } catch (e) {
+      console.error('Could not join room:', e);
       setError(e instanceof RoomError ? e.message : 'Could not join that room.');
     } finally {
       setBusy(false);
