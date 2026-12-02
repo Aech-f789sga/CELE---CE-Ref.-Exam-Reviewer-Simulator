@@ -2,6 +2,21 @@
   "note": "Release notes shown in the update prompt and the What's new panel. Newest first. Edit this file only — src/data/changelog.ts imports it and re-fetches it from the network so a stale tab can name the build it is about to receive.",
   "releases": [
     {
+      "version": "1.17.2",
+      "date": "2026-12-02",
+      "title": "Progress Checker fills the screen",
+      "changes": [
+        {
+          "kind": "fixed",
+          "text": "The panel was capped at 1152px and centred, leaving a wide desktop mostly empty. It now uses the full width up to 1800px, with a fourth chart for pace alongside progress and difficulty."
+        },
+        {
+          "kind": "changed",
+          "text": "Layout reflows by device: KPI tiles are two across on phones and four from tablet up, charts go one, two then three across, and problem-set cards run two on phones, three on tablets, four on laptops and five on wide monitors. Type scales up with them."
+        }
+      ]
+    },
+    {
       "version": "1.17.1",
       "date": "2026-12-02",
       "title": "Progress Checker laid out as a dashboard",

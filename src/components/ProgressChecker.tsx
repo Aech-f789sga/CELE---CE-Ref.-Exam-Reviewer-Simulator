@@ -167,16 +167,16 @@ function Kpi({
         borderColor: alert ? 'rgba(244,63,94,0.45)' : palette.border,
       }}
     >
-      <p className="text-[10px] uppercase tracking-wider font-semibold" style={{ color: palette.muted }}>
+      <p className="text-[11px] uppercase tracking-wider font-semibold" style={{ color: palette.muted }}>
         {label}
       </p>
       <p
-        className="font-tech-mono tabular-nums text-xl font-bold leading-tight mt-0.5"
+        className="font-tech-mono tabular-nums text-2xl font-bold leading-tight mt-0.5"
         style={{ color: palette.text }}
       >
         {value}
       </p>
-      <p className="text-[10px] mt-0.5" style={{ color: alert ? '#f43f5e' : palette.muted }}>
+      <p className="text-[11px] mt-0.5" style={{ color: alert ? '#f43f5e' : palette.muted }}>
         {sub}
       </p>
     </div>
@@ -219,7 +219,7 @@ function SetCard({
       </div>
 
       <div className="px-3 pb-3 pt-2">
-        <p className="text-[11px] font-bold truncate" style={{ color: palette.text }}>
+        <p className="text-[12px] font-bold truncate" style={{ color: palette.text }}>
           {def.label}
         </p>
         <p className="font-mono text-[9px] truncate" style={{ color: palette.muted }}>
@@ -227,7 +227,7 @@ function SetCard({
         </p>
 
         <p
-          className="font-tech-mono tabular-nums text-lg font-bold leading-tight mt-1"
+          className="font-tech-mono tabular-nums text-xl font-bold leading-tight mt-1"
           style={{ color: palette.text }}
         >
           {stats.answered}
@@ -510,14 +510,14 @@ export function ProgressChecker() {
     : null;
 
   return (
-    <div className="max-w-6xl mx-auto pb-16 space-y-5">
+    <div className="w-full max-w-[1800px] mx-auto pb-16 space-y-5">
       {/* Title + area switch */}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="font-arnie text-xl font-bold" style={{ color: palette.text }}>
+          <h1 className="font-arnie text-2xl font-bold" style={{ color: palette.text }}>
             Progress Checker
           </h1>
-          <p className="text-[11px] mt-0.5" style={{ color: palette.muted }}>
+          <p className="text-xs mt-0.5" style={{ color: palette.muted }}>
             {overall.answered}/{overall.totalItems} items · {overall.percent}% complete
           </p>
         </div>
@@ -529,7 +529,7 @@ export function ProgressChecker() {
                 key={id}
                 type="button"
                 onClick={() => setArea(id)}
-                className="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer"
+                className="px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer"
                 style={{
                   backgroundColor: active ? palette.accent : 'transparent',
                   color: active ? palette.accentText : palette.muted,
@@ -544,7 +544,7 @@ export function ProgressChecker() {
 
       {area === 'all' ? (
         /* Overview: one card per area, each a donut and a count. */
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {REVIEW_AREAS.map((a) => {
             const ids = REVIEW_TOPICS.filter((t) => t.area === a.id).map((t) => t.id);
             const stats = computeOverall(store, ids);
@@ -566,7 +566,7 @@ export function ProgressChecker() {
                 >
                   {a.short} · {ids.length} topics
                 </p>
-                <div className="flex items-center gap-4 mt-3">
+                <div className="flex items-center justify-between gap-4 mt-3">
                   <Donut
                     segments={[
                       { value: stats.answered, color: palette.accent },
@@ -583,8 +583,8 @@ export function ProgressChecker() {
                       {stats.percent}%
                     </span>
                   </Donut>
-                  <div className="space-y-1">
-                    <p className="font-tech-mono tabular-nums text-[11px]" style={{ color: palette.text }}>
+                  <div className="space-y-1 text-right">
+                    <p className="font-tech-mono tabular-nums text-xs" style={{ color: palette.text }}>
                       {stats.answered}/{stats.totalItems}
                     </p>
                     <p className="text-[10px]" style={{ color: palette.muted }}>
@@ -603,19 +603,25 @@ export function ProgressChecker() {
         </div>
       ) : (
         <>
-          {/* Area KPIs, progress and difficulty */}
+          {/* KPI row — full width, the shape of the reference dashboard. */}
           {(() => {
             const ids = topicsForArea(area).map((t) => t.id);
             const stats = computeOverall(store, ids);
             const flagged =
               stats.difficulties.easy + stats.difficulties.medium + stats.difficulties.hard;
+            const topicStats = topicsForArea(area).map((t) => computeTopicStats(t.id, store));
+            const planned = topicStats.filter((t) => t.deadline);
+            const onTrack = planned.filter((t) => !t.isOverdue && (t.paceDelta ?? 0) >= 0).length;
+            const behind = planned.length - onTrack;
+            const unplanned = topicStats.length - planned.length;
+
             return (
               <>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   <Kpi
                     label="Answered"
                     value={`${stats.answered}`}
-                    sub={`of ${stats.totalItems}`}
+                    sub={`of ${stats.totalItems} items`}
                     palette={palette}
                   />
                   <Kpi label="Remaining" value={`${stats.remaining}`} sub="items left" palette={palette} />
@@ -634,7 +640,8 @@ export function ProgressChecker() {
                   />
                 </div>
 
-                <div className="grid gap-3 sm:grid-cols-2">
+                {/* Charts row */}
+                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                   <div
                     data-themed-card="true"
                     className="rounded-2xl border p-4 flex items-center gap-5"
@@ -648,27 +655,27 @@ export function ProgressChecker() {
                       track={palette.track}
                     >
                       <span
-                        className="font-tech-mono tabular-nums text-xl font-bold"
+                        className="font-tech-mono tabular-nums text-2xl font-bold"
                         style={{ color: palette.text }}
                       >
                         {stats.percent}%
                       </span>
-                      <span className="text-[9px]" style={{ color: palette.muted }}>
+                      <span className="text-[10px]" style={{ color: palette.muted }}>
                         done
                       </span>
                     </Donut>
                     <div className="min-w-0">
-                      <p className="text-[11px] font-bold" style={{ color: palette.text }}>
+                      <p className="text-xs font-bold" style={{ color: palette.text }}>
                         Area progress
                       </p>
                       <p
-                        className="font-tech-mono tabular-nums text-[10px] mt-1"
+                        className="font-tech-mono tabular-nums text-[11px] mt-1"
                         style={{ color: palette.muted }}
                       >
                         {stats.answered} answered · {stats.remaining} left
                       </p>
                       <p
-                        className="font-tech-mono tabular-nums text-[10px]"
+                        className="font-tech-mono tabular-nums text-[11px]"
                         style={{ color: palette.muted }}
                       >
                         {stats.topicsComplete}/{stats.topicsTotal} topics finished
@@ -689,17 +696,17 @@ export function ProgressChecker() {
                       track={palette.track}
                     >
                       <span
-                        className="font-tech-mono tabular-nums text-xl font-bold"
+                        className="font-tech-mono tabular-nums text-2xl font-bold"
                         style={{ color: palette.text }}
                       >
                         {flagged}
                       </span>
-                      <span className="text-[9px]" style={{ color: palette.muted }}>
+                      <span className="text-[10px]" style={{ color: palette.muted }}>
                         flagged
                       </span>
                     </Donut>
-                    <div className="min-w-0 flex-1 space-y-1.5">
-                      <p className="text-[11px] font-bold" style={{ color: palette.text }}>
+                    <div className="min-w-0 flex-1 space-y-2">
+                      <p className="text-xs font-bold" style={{ color: palette.text }}>
                         Difficulty
                       </p>
                       {DIFFICULTIES.map((level) => {
@@ -711,7 +718,7 @@ export function ProgressChecker() {
                               className="w-1.5 h-1.5 rounded-full shrink-0"
                               style={{ backgroundColor: DIFFICULTY_COLOR[level] }}
                             />
-                            <span className="text-[10px] w-12" style={{ color: palette.muted }}>
+                            <span className="text-[11px] w-14" style={{ color: palette.muted }}>
                               {DIFFICULTY_LABEL[level]}
                             </span>
                             <div className="flex-1">
@@ -719,11 +726,11 @@ export function ProgressChecker() {
                                 percent={share}
                                 color={DIFFICULTY_COLOR[level]}
                                 track={palette.track}
-                                height={4}
+                                height={5}
                               />
                             </div>
                             <span
-                              className="font-tech-mono tabular-nums text-[10px] w-7 text-right"
+                              className="font-tech-mono tabular-nums text-[11px] w-8 text-right"
                               style={{ color: palette.muted }}
                             >
                               {share}%
@@ -731,6 +738,65 @@ export function ProgressChecker() {
                           </div>
                         );
                       })}
+                    </div>
+                  </div>
+
+                  {/* Pace: only topics that carry a deadline can be judged. */}
+                  <div
+                    data-themed-card="true"
+                    className="rounded-2xl border p-4 flex items-center gap-5 sm:col-span-2 xl:col-span-1"
+                    style={{ backgroundColor: palette.card, borderColor: palette.border }}
+                  >
+                    <Donut
+                      segments={[
+                        { value: onTrack, color: '#10b981' },
+                        { value: behind, color: '#f43f5e' },
+                      ]}
+                      track={palette.track}
+                    >
+                      <span
+                        className="font-tech-mono tabular-nums text-2xl font-bold"
+                        style={{ color: palette.text }}
+                      >
+                        {planned.length}
+                      </span>
+                      <span className="text-[10px]" style={{ color: palette.muted }}>
+                        planned
+                      </span>
+                    </Donut>
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <p className="text-xs font-bold" style={{ color: palette.text }}>
+                        Pace
+                      </p>
+                      {planned.length === 0 ? (
+                        <p className="text-[11px]" style={{ color: palette.muted }}>
+                          No deadlines set
+                        </p>
+                      ) : (
+                        <>
+                          <p className="flex items-center gap-1.5 text-[11px]" style={{ color: palette.muted }}>
+                            <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: '#10b981' }} />
+                            On track
+                            <span className="ml-auto font-tech-mono tabular-nums" style={{ color: palette.text }}>
+                              {onTrack}
+                            </span>
+                          </p>
+                          <p className="flex items-center gap-1.5 text-[11px]" style={{ color: palette.muted }}>
+                            <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: '#f43f5e' }} />
+                            Behind
+                            <span className="ml-auto font-tech-mono tabular-nums" style={{ color: palette.text }}>
+                              {behind}
+                            </span>
+                          </p>
+                        </>
+                      )}
+                      <p className="flex items-center gap-1.5 text-[11px]" style={{ color: palette.muted }}>
+                        <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: palette.track }} />
+                        No deadline
+                        <span className="ml-auto font-tech-mono tabular-nums" style={{ color: palette.text }}>
+                          {unplanned}
+                        </span>
+                      </p>
                     </div>
                   </div>
                 </div>
@@ -746,7 +812,7 @@ export function ProgressChecker() {
               return (
                 <div key={topic.id}>
                   <div className="flex flex-wrap items-center gap-2 mb-2">
-                    <h2 className="text-[12px] font-bold" style={{ color: palette.text }}>
+                    <h2 className="text-sm font-bold" style={{ color: palette.text }}>
                       {topic.name}
                     </h2>
                     <span
@@ -809,7 +875,7 @@ export function ProgressChecker() {
                     </div>
                   </div>
 
-                  <div className="grid gap-2.5 grid-cols-2 sm:grid-cols-3 lg:grid-cols-4">
+                  <div className="grid gap-2.5 grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5">
                     {setsForTopic(topic.id).map((def) => (
                       <SetCard
                         key={def.id}
