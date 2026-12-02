@@ -2,6 +2,21 @@
   "note": "Release notes shown in the update prompt and the What's new panel. Newest first. Edit this file only — src/data/changelog.ts imports it and re-fetches it from the network so a stale tab can name the build it is about to receive.",
   "releases": [
     {
+      "version": "1.17.3",
+      "date": "2026-12-02",
+      "title": "Bigger Progress Checker that follows your font setting",
+      "changes": [
+        {
+          "kind": "fixed",
+          "text": "Every size in the panel was a fixed pixel value, so the Typography font-size setting changed the rest of the app and left this screen behind. All 38 sizes are now rem-based and scale with it, and the panel inherits your chosen font family rather than naming one."
+        },
+        {
+          "kind": "changed",
+          "text": "Everything moved up a step: KPI values and ring centres to 30px, set counts to 24px, card titles and topic headings to 14–16px, and the item table to 14px. Cards, rings and padding grew with them."
+        }
+      ]
+    },
+    {
       "version": "1.17.2",
       "date": "2026-12-02",
       "title": "Progress Checker fills the screen",
