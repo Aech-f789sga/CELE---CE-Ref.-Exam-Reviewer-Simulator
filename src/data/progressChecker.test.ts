@@ -26,7 +26,7 @@ test('taxonomy covers every topic and area from the handout', () => {
   for (const topic of REVIEW_TOPICS) {
     assert.ok(setsForTopic(topic.id).length > 0, `topic ${topic.id} has no problem set`);
   }
-  assert.equal(PROBLEM_SETS.filter((s) => s.code).length, 11);
+  assert.equal(PROBLEM_SETS.length, 22);
 });
 
 test('a fresh topic totals the default item counts of its sets', () => {

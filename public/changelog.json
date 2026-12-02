@@ -2,6 +2,21 @@
   "note": "Release notes shown in the update prompt and the What's new panel. Newest first. Edit this file only — src/data/changelog.ts imports it and re-fetches it from the network so a stale tab can name the build it is about to receive.",
   "releases": [
     {
+      "version": "1.19.2",
+      "date": "2026-12-02",
+      "title": "Problem sets no longer show file passwords",
+      "changes": [
+        {
+          "kind": "improved",
+          "text": "The PW codes under each problem set title (MSTC8794, HPGE5146 and the rest) were the passwords for the handout files, not something to study from. They are gone from the set cards and from the set detail header."
+        },
+        {
+          "kind": "changed",
+          "text": "The set detail header now reads as plain progress — \"12/20 answered · 60%\" — instead of leading with a code."
+        }
+      ]
+    },
+    {
       "version": "1.19.1",
       "date": "2026-12-02",
       "title": "Topic deadline reads on one line",

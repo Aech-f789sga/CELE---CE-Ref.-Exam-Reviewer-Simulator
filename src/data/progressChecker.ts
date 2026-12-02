@@ -9,9 +9,8 @@
  * This module is the notebook, in data form. It is deliberately **independent
  * of the question bank**: the items here are the printed problems a reviewee is
  * working through, not the app's own items, so marking item 14 of a set says
- * nothing about whether question 14 exists. Keeping the two apart means a
- * problem set can carry a review-centre code (PW: MSTC8794) that the bank has
- * never heard of, and that adding a set never requires a new question.
+ * nothing about whether question 14 exists. Keeping the two apart means adding
+ * a set never requires a new question.
  *
  * Everything is local. A progress ledger is personal and small, it has no
  * leaderboard, and storing it in Firestore would mean a rules change and a
@@ -66,38 +65,32 @@ export interface ProblemSetDef {
   id: string;
   topicId: string;
   label: string;
-  /** Review-centre code printed under the title, e.g. `PW: MSTC8794`. */
-  code?: string;
   /** Starting item count. The reviewee can change it; this is only a default. */
   defaultItems: number;
 }
 
-/**
- * The sets the handout names, plus a drill for every topic it does not cover.
- * Where the handout prints a code it is kept verbatim — those are how a
- * reviewee finds the paper again.
- */
+/** The sets the handout names, plus a drill for every topic it does not cover. */
 export const PROBLEM_SETS: ProblemSetDef[] = [
-  { id: 'algebra-intro', topicId: 'algebra', label: 'Intro to B. Math', code: 'MSTC8794', defaultItems: 20 },
-  { id: 'algebra-basic', topicId: 'algebra', label: 'Basic Math', code: 'MSTC5927', defaultItems: 20 },
+  { id: 'algebra-intro', topicId: 'algebra', label: 'Intro to B. Math', defaultItems: 20 },
+  { id: 'algebra-basic', topicId: 'algebra', label: 'Basic Math', defaultItems: 20 },
   { id: 'trigonometry-drill', topicId: 'trigonometry', label: 'Trigonometry', defaultItems: 20 },
   { id: 'geometry-drill', topicId: 'geometry', label: 'Geometry', defaultItems: 20 },
-  { id: 'calculus-intro', topicId: 'calculus', label: 'Intro to Calculus', code: 'MSTC7893', defaultItems: 20 },
-  { id: 'calculus-main', topicId: 'calculus', label: 'Calculus', code: 'MSTC6255', defaultItems: 20 },
+  { id: 'calculus-intro', topicId: 'calculus', label: 'Intro to Calculus', defaultItems: 20 },
+  { id: 'calculus-main', topicId: 'calculus', label: 'Calculus', defaultItems: 20 },
   { id: 'surveying-drill', topicId: 'surveying', label: 'Surveying', defaultItems: 20 },
-  { id: 'physics-drill', topicId: 'physics', label: 'Physics', code: 'MSTC9924', defaultItems: 20 },
+  { id: 'physics-drill', topicId: 'physics', label: 'Physics', defaultItems: 20 },
   { id: 'transpo-drill', topicId: 'transpo', label: 'Transportation', defaultItems: 20 },
-  { id: 'probstat-drill', topicId: 'probstat', label: 'ProbaStat', code: 'MSTC6284', defaultItems: 20 },
+  { id: 'probstat-drill', topicId: 'probstat', label: 'ProbaStat', defaultItems: 20 },
   { id: 'highway-drill', topicId: 'highway', label: 'Highway Engg', defaultItems: 20 },
   { id: 'enggeco-drill', topicId: 'enggeco', label: 'Engineering Economics', defaultItems: 20 },
   { id: 'construction-drill', topicId: 'construction', label: 'Construction Engg', defaultItems: 20 },
-  { id: 'fluid-drill', topicId: 'fluid', label: 'Fluid Mech', code: 'HPGE5146', defaultItems: 20 },
+  { id: 'fluid-drill', topicId: 'fluid', label: 'Fluid Mech', defaultItems: 20 },
   { id: 'soil-drill', topicId: 'soil', label: 'Soil Mechanics', defaultItems: 20 },
-  { id: 'hydraulics-drill', topicId: 'hydraulics', label: 'Hydraulics', code: 'HPGE5853', defaultItems: 20 },
+  { id: 'hydraulics-drill', topicId: 'hydraulics', label: 'Hydraulics', defaultItems: 20 },
   { id: 'geotech-drill', topicId: 'geotech', label: 'Geotech Engg', defaultItems: 20 },
-  { id: 'statics-drill', topicId: 'statics', label: 'Statics', code: 'PSAD5594', defaultItems: 20 },
-  { id: 'som-drill', topicId: 'som', label: 'Strength', code: 'PSAD8269', defaultItems: 20 },
-  { id: 'tos-drill', topicId: 'tos', label: 'Theory', code: 'PSAD5418', defaultItems: 20 },
+  { id: 'statics-drill', topicId: 'statics', label: 'Statics', defaultItems: 20 },
+  { id: 'som-drill', topicId: 'som', label: 'Strength', defaultItems: 20 },
+  { id: 'tos-drill', topicId: 'tos', label: 'Theory', defaultItems: 20 },
   { id: 'rcd-drill', topicId: 'rcd', label: 'Reinforced Concrete', defaultItems: 20 },
   { id: 'steel-drill', topicId: 'steel', label: 'Steel Design', defaultItems: 20 },
 ];

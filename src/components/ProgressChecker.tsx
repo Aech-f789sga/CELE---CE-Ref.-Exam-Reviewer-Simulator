@@ -341,12 +341,9 @@ function SetCard({
         <p className="text-base font-bold truncate" style={{ color: palette.text }}>
           {def.label}
         </p>
-        <p className="font-mono text-[0.7rem] truncate" style={{ color: palette.muted }}>
-          {def.code ? `PW: ${def.code}` : 'practice set'}
-        </p>
 
         <p
-          className="font-tech-mono tabular-nums text-2xl font-bold leading-tight mt-1"
+          className="font-tech-mono tabular-nums text-2xl font-bold leading-tight mt-2"
           style={{ color: palette.text }}
         >
           {stats.answered}
@@ -425,7 +422,7 @@ function SetDetail({
               {def.label}
             </p>
             <p className="font-mono text-[0.8rem]" style={{ color: palette.muted }}>
-              {def.code ? `PW: ${def.code}` : 'practice set'} · {stats.answered}/{stats.total} · {stats.percent}%
+              {stats.answered}/{stats.total} answered · {stats.percent}%
             </p>
           </div>
           <button
