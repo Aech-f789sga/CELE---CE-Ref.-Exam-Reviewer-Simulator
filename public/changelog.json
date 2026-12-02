@@ -2,6 +2,25 @@
   "note": "Release notes shown in the update prompt and the What's new panel. Newest first. Edit this file only — src/data/changelog.ts imports it and re-fetches it from the network so a stale tab can name the build it is about to receive.",
   "releases": [
     {
+      "version": "1.21.0",
+      "date": "2026-12-02",
+      "title": "Notes open in their own document",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Area and problem-set notes now open in a full document window instead of a small text box. It has a Word-like toolbar: bold, italic, underline, strikethrough, heading, bullet and numbered lists, alignment, undo and redo, and clear formatting. Ctrl+B, Ctrl+I and Ctrl+U work as you would expect, and the footer counts words and characters."
+        },
+        {
+          "kind": "changed",
+          "text": "The note cards show a one-line preview and an Open notes button, so a page of notes is no longer a stack of empty boxes."
+        },
+        {
+          "kind": "fixed",
+          "text": "Formatting is saved with the note and survives a reload, but the stored HTML is filtered through an allowlist first — pasted markup cannot run inside your notes. Notes written in the old plain text box still open unchanged."
+        }
+      ]
+    },
+    {
       "version": "1.20.1",
       "date": "2026-12-02",
       "title": "Problems per day, at a glance",

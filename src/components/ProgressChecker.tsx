@@ -25,6 +25,7 @@ import {
 import { CalendarDays, Check, FileText, GripVertical, Pencil, Plus, StickyNote, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
+import { NotesEditor, notePreview } from './NotesEditor';
 import {
   DIFFICULTIES,
   REVIEW_AREAS,
@@ -71,6 +72,7 @@ const DIFFICULTY_LABEL: Record<Difficulty, string> = {
 };
 
 type DragPayload = { kind: 'topic' | 'set'; id: string };
+type NotesTarget = { kind: 'area' | 'set'; id: string };
 
 /**
  * Press-and-hold reordering for the topic list and the set grid.
@@ -631,15 +633,19 @@ function SetDetail({
   palette,
   onClose,
   onChange,
+  onOpenNotes,
 }: {
   def: ProblemSetDef;
   store: ProgressStore;
   palette: Palette;
   onClose: () => void;
   onChange: (next: ProgressStore) => void;
+  onOpenNotes: () => void;
 }) {
   const set = setProgressFor(store, def);
   const stats = computeSetStats(def, store);
+  const note = store.setNotes?.[def.id] ?? '';
+  const preview = notePreview(note);
   const items = Array.from({ length: set.itemCount }, (_, i) => i + 1);
 
   return (
@@ -706,23 +712,26 @@ function SetDetail({
 
           <Bar percent={stats.percent} color={palette.accent} track={palette.track} height={7} />
 
-          <div>
-            <label className="text-sm font-bold" style={{ color: palette.text }} htmlFor={`set-note-${def.id}`}>
-              Note
-            </label>
-            <textarea
-              id={`set-note-${def.id}`}
-              value={store.setNotes?.[def.id] ?? ''}
-              onChange={(e) => onChange(setSetNote(store, def.id, e.target.value))}
-              rows={2}
-              placeholder="What this set is like — heavy on integration, redo the odd numbers, and so on."
-              className="mt-1.5 w-full rounded-xl border px-3 py-2 text-sm resize-y"
-              style={{
-                borderColor: palette.border,
-                backgroundColor: palette.subtle,
-                color: palette.text,
-              }}
-            />
+          <div
+            className="flex items-center justify-between gap-3 rounded-xl border px-3 py-2.5"
+            style={{ borderColor: palette.border, backgroundColor: palette.subtle }}
+          >
+            <div className="min-w-0">
+              <p className="text-sm font-bold" style={{ color: palette.text }}>
+                Notes
+              </p>
+              <p className="text-[0.8rem] truncate" style={{ color: palette.muted }}>
+                {preview || 'No notes yet — open the document to write.'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onOpenNotes}
+              className="px-3 py-1.5 rounded-lg border text-sm font-bold cursor-pointer shrink-0"
+              style={{ borderColor: palette.border, color: palette.accent }}
+            >
+              Open notes
+            </button>
           </div>
 
           {items.length === 0 ? (
@@ -870,6 +879,7 @@ export function ProgressChecker() {
   const [area, setArea] = useState<ReviewAreaId | 'all'>('all');
   const [openSetId, setOpenSetId] = useState<string | null>(null);
   const [editing, setEditing] = useState<DragPayload | null>(null);
+  const [notesTarget, setNotesTarget] = useState<NotesTarget | null>(null);
 
   /*
    * Load on identity change, save on every other change. Without the guard the
@@ -949,6 +959,35 @@ export function ProgressChecker() {
     setStore(next);
     setEditing({ kind: 'set', id: set.id });
   };
+
+  const saveNote = (html: string) => {
+    if (!notesTarget) return;
+    setStore((prev) =>
+      notesTarget.kind === 'area'
+        ? setAreaNote(prev, notesTarget.id as ReviewAreaId, html)
+        : setSetNote(prev, notesTarget.id, html)
+    );
+    setNotesTarget(null);
+  };
+
+  const openSetNotes = (setId: string) => {
+    setOpenSetId(null);
+    setNotesTarget({ kind: 'set', id: setId });
+  };
+
+  const activeNote = notesTarget
+    ? notesTarget.kind === 'area'
+      ? {
+          title: `Notes — ${notesTarget.id}`,
+          subtitle: 'Area notes · saved on this device',
+          value: store.areaNotes?.[notesTarget.id] ?? '',
+        }
+      : {
+          title: `Notes — ${curriculum.sets.find((s) => s.id === notesTarget.id)?.label ?? 'Probset'}`,
+          subtitle: 'Problem set notes · saved on this device',
+          value: store.setNotes?.[notesTarget.id] ?? '',
+        }
+    : null;
 
   return (
     <div className="w-full max-w-[1800px] mx-auto pb-16 space-y-5">
@@ -1272,28 +1311,31 @@ export function ProgressChecker() {
             );
           })()}
 
-          {/* Area note — one per area, not per item. */}
+          {/* Area note — one per area, opened in its own document window. */}
           <div
             data-themed-card="true"
             className="rounded-2xl border p-4"
             style={{ backgroundColor: palette.card, borderColor: palette.border }}
           >
-            <label className="text-sm font-bold" style={{ color: palette.text }} htmlFor={`area-note-${area}`}>
-              Notes
-            </label>
-            <textarea
-              id={`area-note-${area}`}
-              value={store.areaNotes?.[area] ?? ''}
-              onChange={(e) => setStore(setAreaNote(store, area, e.target.value))}
-              rows={2}
-              placeholder="Weak topics, review-centre schedule, anything worth remembering about this area."
-              className="mt-2 w-full rounded-xl border px-3 py-2 text-sm resize-y"
-              style={{
-                borderColor: palette.border,
-                backgroundColor: palette.subtle,
-                color: palette.text,
-              }}
-            />
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-sm font-bold" style={{ color: palette.text }}>
+                  Notes
+                </p>
+                <p className="text-[0.8rem] truncate" style={{ color: palette.muted }}>
+                  {notePreview(store.areaNotes?.[area] ?? '') ||
+                    'Weak topics, review-centre schedule, anything worth remembering about this area.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setNotesTarget({ kind: 'area', id: area })}
+                className="px-3 py-1.5 rounded-lg border text-sm font-bold cursor-pointer shrink-0"
+                style={{ borderColor: palette.border, color: palette.accent }}
+              >
+                Open notes
+              </button>
+            </div>
           </div>
 
           {/* Topics, each with its problem sets as cards */}
@@ -1474,6 +1516,19 @@ export function ProgressChecker() {
           palette={palette}
           onClose={() => setOpenSetId(null)}
           onChange={setStore}
+          onOpenNotes={() => openSetNotes(openDef.id)}
+        />
+      )}
+
+      {notesTarget && activeNote && (
+        <NotesEditor
+          key={`${notesTarget.kind}-${notesTarget.id}`}
+          title={activeNote.title}
+          subtitle={activeNote.subtitle}
+          value={activeNote.value}
+          palette={palette}
+          onSave={saveNote}
+          onClose={() => setNotesTarget(null)}
         />
       )}
     </div>
