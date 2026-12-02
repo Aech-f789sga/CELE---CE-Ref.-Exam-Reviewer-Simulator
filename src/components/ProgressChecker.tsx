@@ -906,11 +906,17 @@ export function ProgressChecker() {
 
   const statsFor = (topicId: string) => computeTopicStats(topicId, store, undefined, curriculum.sets);
   const overall = useMemo(
-    () => computeOverall(store, undefined, undefined, curriculum.sets),
+    () =>
+      computeOverall(
+        store,
+        curriculum.topics.map((t) => t.id),
+        undefined,
+        curriculum.sets
+      ),
     [store, curriculum]
   );
   const today = todayKey();
-
+  const plannedCount = curriculum.topics.filter((t) => Boolean(store.topicDeadlines[t.id])).length;
   const openDef = openSetId ? curriculum.sets.find((d) => d.id === openSetId) ?? null : null;
 
   const { dragging, startDrag } = useReorder((dragged, over) => {
@@ -956,6 +962,31 @@ export function ProgressChecker() {
             {overall.answered}/{overall.totalItems} items · {overall.percent}% complete
           </p>
         </div>
+
+        {/* The one number a reviewee actually plans their evening around. */}
+        <div
+          className="flex items-center gap-2.5 rounded-xl border px-3.5 py-2"
+          style={{
+            borderColor: `${palette.accent}80`,
+            backgroundColor: `${palette.accent}14`,
+          }}
+        >
+          <CalendarDays className="w-4 h-4 shrink-0" style={{ color: palette.accent }} aria-hidden />
+          <span className="text-sm font-semibold whitespace-nowrap" style={{ color: palette.muted }}>
+            Total probs per day
+          </span>
+          <span
+            className="font-tech-mono tabular-nums text-2xl font-bold leading-none"
+            style={{ color: palette.accent }}
+            aria-label={`${overall.dueToday} problems per day across all topics`}
+          >
+            {overall.dueToday}
+          </span>
+          <span className="text-sm whitespace-nowrap" style={{ color: palette.muted }}>
+            {plannedCount} topic{plannedCount === 1 ? '' : 's'}
+          </span>
+        </div>
+
         <div className="flex items-center gap-1 rounded-xl border p-1" style={{ borderColor: palette.border }}>
           {(['all', ...REVIEW_AREAS.map((a) => a.id)] as const).map((id) => {
             const active = area === id;
@@ -1351,7 +1382,7 @@ export function ProgressChecker() {
                         }}
                         aria-label={`Deadline for ${topic.name}`}
                       />
-                      <span className="w-36 flex items-center justify-end gap-2 whitespace-nowrap">
+                      <span className="w-44 flex items-center justify-end gap-2 whitespace-nowrap">
                         {stats.deadline ? (
                           <>
                             <span
@@ -1365,10 +1396,21 @@ export function ProgressChecker() {
                                 : `${Math.abs(stats.daysLeft ?? 0)}d late`}
                             </span>
                             <span
-                              className="font-tech-mono tabular-nums text-base"
-                              style={{ color: behind ? '#f43f5e' : palette.muted }}
+                              className="inline-flex items-baseline gap-0.5 rounded-lg px-2.5 py-1 font-tech-mono tabular-nums font-bold"
+                              style={{
+                                backgroundColor: behind
+                                  ? 'rgba(244,63,94,0.14)'
+                                  : `${palette.accent}26`,
+                                color: behind ? '#f43f5e' : palette.accent,
+                              }}
+                              title="Suggested problems per day"
                             >
-                              {stats.perDay === 0 ? 'done' : `${stats.perDay}/day`}
+                              <span className="text-2xl leading-none">
+                                {stats.perDay === 0 ? 'done' : stats.perDay}
+                              </span>
+                              {stats.perDay !== 0 && (
+                                <span className="text-[0.8rem]">/day</span>
+                              )}
                             </span>
                           </>
                         ) : null}

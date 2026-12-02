@@ -2,6 +2,25 @@
   "note": "Release notes shown in the update prompt and the What's new panel. Newest first. Edit this file only — src/data/changelog.ts imports it and re-fetches it from the network so a stale tab can name the build it is about to receive.",
   "releases": [
     {
+      "version": "1.20.1",
+      "date": "2026-12-02",
+      "title": "Problems per day, at a glance",
+      "changes": [
+        {
+          "kind": "improved",
+          "text": "The suggested per-day figure beside a topic's deadline is now a large highlighted badge, so it reads as the number to plan around. Days left stays next to it at its old size, and falling behind turns the badge red."
+        },
+        {
+          "kind": "new",
+          "text": "A Total probs per day badge sits at the top and adds up what every topic with a deadline asks for, along with how many topics are on a plan."
+        },
+        {
+          "kind": "fixed",
+          "text": "The header totals were still counting the administrator's topic ids, which showed zeros once a reviewee renamed or added their own topics. They now follow the list actually on screen."
+        }
+      ]
+    },
+    {
       "version": "1.20.0",
       "date": "2026-12-02",
       "title": "Your own topic list, built by you",

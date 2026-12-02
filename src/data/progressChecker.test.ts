@@ -368,3 +368,20 @@ test('a reviewee who already has progress keeps the taxonomy their ticks point a
   assert.equal(curriculum.topics.length, REVIEW_TOPICS.length);
   assert.equal(curriculum.topics.find((t) => t.id === 'algebra')?.name, 'Algebra');
 });
+
+test('total per day adds the suggested pace across the whole custom curriculum', () => {
+  const now = new Date(2026, 11, 2);
+  let store = emptyStore();
+  const curriculum = resolveCurriculum(store, false);
+  const topicIds = curriculum.topics.map((t) => t.id);
+
+  store = setItemCount(store, setsForTopic('ut-mstc', curriculum.sets)[0], 10);
+  store = setItemCount(store, setsForTopic('ut-hpge', curriculum.sets)[0], 20);
+  store = setTopicDeadline(store, 'ut-mstc', '2026-12-04', now);
+  store = setTopicDeadline(store, 'ut-hpge', '2026-12-04', now);
+
+  const overall = computeOverall(store, topicIds, now, curriculum.sets);
+  assert.equal(overall.topicsTotal, 3);
+  // Two days left: 10/2 + 20/2, and the third topic has no deadline.
+  assert.equal(overall.dueToday, 15);
+});
