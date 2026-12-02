@@ -2,6 +2,33 @@
   "note": "Release notes shown in the update prompt and the What's new panel. Newest first. Edit this file only — src/data/changelog.ts imports it and re-fetches it from the network so a stale tab can name the build it is about to receive.",
   "releases": [
     {
+      "version": "1.20.0",
+      "date": "2026-12-02",
+      "title": "Your own topic list, built by you",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "The Progress Checker no longer hands you someone else's curriculum. Each area starts with a single Topic holding a single Probset, and you add the rest as your review centre is laid out."
+        },
+        {
+          "kind": "new",
+          "text": "Click a topic name, or the pencil on a set, to rename it. Click Add topic or Add set to add one — the name is selected for you to type over."
+        },
+        {
+          "kind": "new",
+          "text": "Hold the grip handle on a topic or a set and drag to reorder. Topics move within their area and sets within their topic, so a set can never end up filed under a different subject."
+        },
+        {
+          "kind": "changed",
+          "text": "Problem sets start with zero items. Enter how many the handout actually has and the item list appears; nothing is assumed for you."
+        },
+        {
+          "kind": "fixed",
+          "text": "Existing accounts keep the list their ticks already point at, and the administrator's own topic and set names are left exactly as written."
+        }
+      ]
+    },
+    {
       "version": "1.19.2",
       "date": "2026-12-02",
       "title": "Problem sets no longer show file passwords",

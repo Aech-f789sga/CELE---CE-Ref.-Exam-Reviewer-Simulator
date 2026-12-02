@@ -13,19 +13,33 @@
  * still reads under the light themes. The only fixed colours are the three
  * difficulty hues, which are semantic.
  */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { CalendarDays, Check, FileText, StickyNote, X } from 'lucide-react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from 'react';
+import { CalendarDays, Check, FileText, GripVertical, Pencil, Plus, StickyNote, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import {
   DIFFICULTIES,
   REVIEW_AREAS,
-  REVIEW_TOPICS,
+  addSet,
+  addTopic,
   computeOverall,
   computeSetStats,
   computeTopicStats,
   daysUntil,
   loadProgress,
+  moveSet,
+  moveTopic,
+  renameSet,
+  renameTopic,
+  resolveCurriculum,
   saveProgress,
   setAreaNote,
   setExamDate,
@@ -55,6 +69,150 @@ const DIFFICULTY_LABEL: Record<Difficulty, string> = {
   medium: 'Medium',
   hard: 'Hard',
 };
+
+type DragPayload = { kind: 'topic' | 'set'; id: string };
+
+/**
+ * Press-and-hold reordering for the topic list and the set grid.
+ *
+ * A press becomes a drag after 160 ms, or as soon as the pointer travels far
+ * enough that it cannot have been a click. While dragging, the drop target is
+ * whatever sits under the pointer; the dragged element is taken out of
+ * hit-testing with `pointer-events: none`, which is what keeps it from
+ * reporting itself as its own target and settling the list instead of making
+ * it oscillate.
+ */
+function useReorder(onMove: (dragged: DragPayload, over: DragPayload) => void) {
+  const [pressed, setPressed] = useState<DragPayload | null>(null);
+  const [dragging, setDragging] = useState<DragPayload | null>(null);
+  const origin = useRef({ x: 0, y: 0 });
+  const moveRef = useRef(onMove);
+  moveRef.current = onMove;
+
+  const startDrag = (payload: DragPayload) => (event: ReactPointerEvent) => {
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    event.preventDefault();
+    origin.current = { x: event.clientX, y: event.clientY };
+    setPressed(payload);
+  };
+
+  useEffect(() => {
+    if (!pressed) return;
+    const promote = () => {
+      setDragging(pressed);
+      setPressed(null);
+    };
+    const timer = window.setTimeout(promote, 160);
+    const onPointerMove = (event: PointerEvent) => {
+      if (Math.hypot(event.clientX - origin.current.x, event.clientY - origin.current.y) <= 6) {
+        return;
+      }
+      window.clearTimeout(timer);
+      promote();
+    };
+    const cancel = () => {
+      window.clearTimeout(timer);
+      setPressed(null);
+    };
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', cancel);
+    window.addEventListener('pointercancel', cancel);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', cancel);
+      window.removeEventListener('pointercancel', cancel);
+    };
+  }, [pressed]);
+
+  useEffect(() => {
+    if (!dragging) return;
+    const previousCursor = document.body.style.cursor;
+    document.body.style.cursor = 'grabbing';
+
+    const onPointerMove = (event: PointerEvent) => {
+      const under = document.elementFromPoint(event.clientX, event.clientY);
+      const over = (under as HTMLElement | null)?.closest?.(
+        `[data-drag-kind="${dragging.kind}"]`
+      ) as HTMLElement | null;
+      if (!over) return;
+      const id = over.dataset.dragId;
+      if (!id || id === dragging.id) return;
+      moveRef.current(dragging, { kind: dragging.kind, id });
+    };
+    const stop = () => setDragging(null);
+
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', stop);
+    window.addEventListener('pointercancel', stop);
+    return () => {
+      document.body.style.cursor = previousCursor;
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', stop);
+      window.removeEventListener('pointercancel', stop);
+    };
+  }, [dragging]);
+
+  return { dragging, startDrag };
+}
+
+/** A name that turns into a field when clicked, and back into text on Enter. */
+function InlineName({
+  name,
+  editing,
+  onStart,
+  onCommit,
+  onCancel,
+  className,
+  style,
+  inputClassName,
+  inputStyle,
+}: {
+  name: string;
+  editing: boolean;
+  onStart: () => void;
+  onCommit: (next: string) => void;
+  onCancel: () => void;
+  className?: string;
+  style?: CSSProperties;
+  inputClassName?: string;
+  inputStyle?: CSSProperties;
+}) {
+  const [draft, setDraft] = useState(name);
+  useEffect(() => {
+    if (editing) setDraft(name);
+  }, [editing, name]);
+
+  if (!editing) {
+    return (
+      <button
+        type="button"
+        onClick={onStart}
+        title="Click to rename"
+        className={`${className ?? ''} cursor-pointer text-left decoration-dotted underline-offset-4 hover:underline`}
+        style={style}
+      >
+        {name}
+      </button>
+    );
+  }
+
+  return (
+    <input
+      autoFocus
+      value={draft}
+      onChange={(event) => setDraft(event.target.value)}
+      onBlur={() => onCommit(draft)}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') onCommit(draft);
+        if (event.key === 'Escape') onCancel();
+      }}
+      aria-label="Name"
+      className={inputClassName}
+      style={inputStyle}
+    />
+  );
+}
 
 interface Palette {
   text: string;
@@ -302,32 +460,55 @@ function ExamCountdown({
   );
 }
 
-/** One problem set, as a KPI card: icon tab, name, count, bar, difficulty dots. */
+/**
+ * One problem set, as a KPI card: icon tab, name, count, bar, difficulty dots.
+ *
+ * Renaming swaps the card for a div instead of nesting an input inside the
+ * button — a field inside a button is invalid, and its clicks would open the
+ * set underneath. The grip and pencil sit outside the button for the same
+ * reason, and stay faintly visible so they can be found on a touch screen.
+ */
 function SetCard({
   def,
   store,
   palette,
   onOpen,
+  editing,
+  onStartRename,
+  onCommitName,
+  onCancelRename,
+  dragHandle,
+  dragging,
 }: {
   def: ProblemSetDef;
   store: ProgressStore;
   palette: Palette;
   onOpen: () => void;
+  editing: boolean;
+  onStartRename: () => void;
+  onCommitName: (next: string) => void;
+  onCancelRename: () => void;
+  dragHandle: (event: ReactPointerEvent) => void;
+  dragging: boolean;
 }) {
   const stats = computeSetStats(def, store);
-  const done = stats.remaining === 0;
+  const done = stats.total > 0 && stats.remaining === 0;
+  const [draft, setDraft] = useState(def.label);
 
-  return (
-    <button
-      type="button"
-      data-themed-card="true"
-      onClick={onOpen}
-      className="text-left rounded-2xl border overflow-hidden transition-all hover:-translate-y-0.5 cursor-pointer"
-      style={{
-        backgroundColor: palette.card,
-        borderColor: done ? 'rgba(16,185,129,0.5)' : palette.border,
-      }}
-    >
+  useEffect(() => {
+    if (editing) setDraft(def.label);
+  }, [editing, def.label]);
+
+  const shellClass = `w-full text-left rounded-2xl border overflow-hidden transition-all ${
+    editing ? '' : 'hover:-translate-y-0.5 cursor-pointer'
+  }`;
+  const shellStyle = {
+    backgroundColor: palette.card,
+    borderColor: done ? 'rgba(16,185,129,0.5)' : palette.border,
+  };
+
+  const content = (
+    <>
       <div className="flex items-center justify-center py-2" style={{ backgroundColor: `${palette.accent}1f` }}>
         <span
           className="w-8 h-8 rounded-lg flex items-center justify-center"
@@ -338,9 +519,25 @@ function SetCard({
       </div>
 
       <div className="px-3.5 pb-3.5 pt-2.5">
-        <p className="text-base font-bold truncate" style={{ color: palette.text }}>
-          {def.label}
-        </p>
+        {editing ? (
+          <input
+            autoFocus
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            onBlur={() => onCommitName(draft)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') onCommitName(draft);
+              if (event.key === 'Escape') onCancelRename();
+            }}
+            aria-label="Problem set name"
+            className="w-full rounded-lg border px-2 py-1 text-base font-bold"
+            style={{ borderColor: palette.accent, backgroundColor: palette.subtle, color: palette.text }}
+          />
+        ) : (
+          <p className="text-base font-bold truncate" style={{ color: palette.text }}>
+            {def.label}
+          </p>
+        )}
 
         <p
           className="font-tech-mono tabular-nums text-2xl font-bold leading-tight mt-2"
@@ -375,12 +572,55 @@ function SetCard({
               <StickyNote className="w-3 h-3" style={{ color: palette.accent }} aria-hidden />
             )}
             <span className="font-tech-mono tabular-nums text-[0.7rem]" style={{ color: palette.muted }}>
-              {stats.percent}%
+              {stats.total === 0 ? 'set items' : `${stats.percent}%`}
             </span>
           </span>
         </div>
       </div>
-    </button>
+    </>
+  );
+
+  return (
+    <div
+      data-drag-kind="set"
+      data-drag-id={def.id}
+      className="relative group"
+      style={dragging ? { pointerEvents: 'none', opacity: 0.7 } : undefined}
+    >
+      {editing ? (
+        <div className={shellClass} style={shellStyle}>
+          {content}
+        </div>
+      ) : (
+        <button type="button" data-themed-card="true" onClick={onOpen} className={shellClass} style={shellStyle}>
+          {content}
+        </button>
+      )}
+
+      <button
+        type="button"
+        onPointerDown={dragHandle}
+        aria-label={`Reorder ${def.label}`}
+        title="Hold and drag to reorder"
+        className="absolute top-1.5 left-1.5 z-10 p-1 rounded-md opacity-40 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity cursor-grab active:cursor-grabbing"
+        style={{ color: palette.accent, backgroundColor: `${palette.accent}26`, touchAction: 'none' }}
+      >
+        <GripVertical className="w-3.5 h-3.5" />
+      </button>
+
+      {!editing && (
+        <button
+          type="button"
+          onClick={onStartRename}
+          aria-label={`Rename ${def.label}`}
+          title="Rename"
+          className="absolute top-1.5 right-1.5 z-10 p-1 rounded-md opacity-40 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity cursor-pointer"
+          style={{ color: palette.accent, backgroundColor: `${palette.accent}26` }}
+        >
+          <Pencil className="w-3.5 h-3.5" />
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -443,7 +683,7 @@ function SetDetail({
             </label>
             <input
               type="number"
-              min={1}
+              min={0}
               max={500}
               value={set.itemCount}
               onChange={(e) => onChange(setItemCount(store, def, Number(e.target.value)))}
@@ -485,6 +725,19 @@ function SetDetail({
             />
           </div>
 
+          {items.length === 0 ? (
+            <div
+              className="rounded-xl border border-dashed px-4 py-8 text-center"
+              style={{ borderColor: palette.border }}
+            >
+              <p className="text-sm font-bold" style={{ color: palette.text }}>
+                No items yet
+              </p>
+              <p className="text-[0.8rem] mt-1" style={{ color: palette.muted }}>
+                Set how many items this set has above — the list appears as soon as you do.
+              </p>
+            </div>
+          ) : (
           <div className="max-h-[52vh] overflow-y-auto rounded-xl border" style={{ borderColor: palette.border }}>
             <table className="w-full text-sm">
               <thead
@@ -562,6 +815,7 @@ function SetDetail({
               </tbody>
             </table>
           </div>
+          )}
 
           <div className="flex items-center justify-between">
             <button
@@ -609,12 +863,13 @@ function SetDetail({
 
 export function ProgressChecker() {
   const { themeConfig } = useTheme();
-  const { user, profile } = useAuth();
+  const { user, profile, isAdmin } = useAuth();
   const ownerId = profile?.uid || user?.uid || null;
 
   const [store, setStore] = useState<ProgressStore>(() => loadProgress(ownerId));
   const [area, setArea] = useState<ReviewAreaId | 'all'>('all');
   const [openSetId, setOpenSetId] = useState<string | null>(null);
+  const [editing, setEditing] = useState<DragPayload | null>(null);
 
   /*
    * Load on identity change, save on every other change. Without the guard the
@@ -642,12 +897,52 @@ export function ProgressChecker() {
     track: themeConfig.border,
   };
 
-  const overall = useMemo(() => computeOverall(store), [store]);
+  /*
+   * The list in force: the administrator's own, untouched, unless they edit it;
+   * everyone else's seed of one Topic per area. Derived every render rather
+   * than stored, so a reviewee who never edits anything writes nothing down.
+   */
+  const curriculum = useMemo(() => resolveCurriculum(store, isAdmin), [store, isAdmin]);
+
+  const statsFor = (topicId: string) => computeTopicStats(topicId, store, undefined, curriculum.sets);
+  const overall = useMemo(
+    () => computeOverall(store, undefined, undefined, curriculum.sets),
+    [store, curriculum]
+  );
   const today = todayKey();
 
-  const openDef = openSetId
-    ? REVIEW_TOPICS.flatMap((t) => setsForTopic(t.id)).find((d) => d.id === openSetId) ?? null
-    : null;
+  const openDef = openSetId ? curriculum.sets.find((d) => d.id === openSetId) ?? null : null;
+
+  const { dragging, startDrag } = useReorder((dragged, over) => {
+    setStore((prev) => {
+      const current = resolveCurriculum(prev, isAdmin);
+      return dragged.kind === 'topic'
+        ? moveTopic(prev, current, dragged.id, over.id)
+        : moveSet(prev, current, dragged.id, over.id);
+    });
+  });
+
+  const commitName = (kind: DragPayload['kind'], id: string, name: string) => {
+    setStore((prev) => {
+      const current = resolveCurriculum(prev, isAdmin);
+      return kind === 'topic'
+        ? renameTopic(prev, current, id, name)
+        : renameSet(prev, current, id, name);
+    });
+    setEditing(null);
+  };
+
+  const handleAddTopic = (areaId: ReviewAreaId) => {
+    const { store: next, topic } = addTopic(store, curriculum, areaId);
+    setStore(next);
+    setEditing({ kind: 'topic', id: topic.id });
+  };
+
+  const handleAddSet = (topicId: string) => {
+    const { store: next, set } = addSet(store, curriculum, topicId);
+    setStore(next);
+    setEditing({ kind: 'set', id: set.id });
+  };
 
   return (
     <div className="w-full max-w-[1800px] mx-auto pb-16 space-y-5">
@@ -688,8 +983,8 @@ export function ProgressChecker() {
         /* Overview: one card per area, each a donut and a count. */
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {REVIEW_AREAS.map((a) => {
-            const ids = REVIEW_TOPICS.filter((t) => t.area === a.id).map((t) => t.id);
-            const stats = computeOverall(store, ids);
+            const ids = curriculum.topics.filter((t) => t.area === a.id).map((t) => t.id);
+            const stats = computeOverall(store, ids, undefined, curriculum.sets);
             return (
               <button
                 key={a.id}
@@ -747,11 +1042,11 @@ export function ProgressChecker() {
         <>
           {/* KPI row — full width, the shape of the reference dashboard. */}
           {(() => {
-            const ids = topicsForArea(area).map((t) => t.id);
-            const stats = computeOverall(store, ids);
+            const ids = topicsForArea(area, curriculum.topics).map((t) => t.id);
+            const stats = computeOverall(store, ids, undefined, curriculum.sets);
             const flagged =
               stats.difficulties.easy + stats.difficulties.medium + stats.difficulties.hard;
-            const topicStats = topicsForArea(area).map((t) => computeTopicStats(t.id, store));
+            const topicStats = topicsForArea(area, curriculum.topics).map((t) => statsFor(t.id));
             const planned = topicStats.filter((t) => t.deadline);
             const onTrack = planned.filter((t) => !t.isOverdue && (t.paceDelta ?? 0) >= 0).length;
             const behind = planned.length - onTrack;
@@ -972,15 +1267,45 @@ export function ProgressChecker() {
 
           {/* Topics, each with its problem sets as cards */}
           <div className="space-y-4">
-            {topicsForArea(area).map((topic) => {
-              const stats = computeTopicStats(topic.id, store);
+            {topicsForArea(area, curriculum.topics).map((topic) => {
+              const stats = statsFor(topic.id);
               const behind = stats.paceDelta !== null && stats.paceDelta < 0;
+              const topicDragging = dragging?.kind === 'topic' && dragging.id === topic.id;
               return (
-                <div key={topic.id}>
+                <div
+                  key={topic.id}
+                  data-drag-kind="topic"
+                  data-drag-id={topic.id}
+                  className="relative group/topic rounded-2xl"
+                  style={topicDragging ? { pointerEvents: 'none', opacity: 0.7 } : undefined}
+                >
                   <div className="flex flex-wrap items-center gap-2.5 mb-2.5">
-                    <h2 className="text-lg font-bold" style={{ color: palette.text }}>
-                      {topic.name}
-                    </h2>
+                    <button
+                      type="button"
+                      onPointerDown={startDrag({ kind: 'topic', id: topic.id })}
+                      aria-label={`Reorder ${topic.name}`}
+                      title="Hold and drag to reorder"
+                      className="p-1 rounded-md opacity-40 group-hover/topic:opacity-100 focus-visible:opacity-100 transition-opacity cursor-grab active:cursor-grabbing"
+                      style={{ color: palette.muted, touchAction: 'none' }}
+                    >
+                      <GripVertical className="w-4 h-4" />
+                    </button>
+
+                    <InlineName
+                      name={topic.name}
+                      editing={editing?.kind === 'topic' && editing.id === topic.id}
+                      onStart={() => setEditing({ kind: 'topic', id: topic.id })}
+                      onCommit={(next) => commitName('topic', topic.id, next)}
+                      onCancel={() => setEditing(null)}
+                      className="text-lg font-bold"
+                      style={{ color: palette.text }}
+                      inputClassName="w-56 rounded-lg border px-2 py-1 text-lg font-bold"
+                      inputStyle={{
+                        borderColor: palette.accent,
+                        backgroundColor: palette.subtle,
+                        color: palette.text,
+                      }}
+                    />
                     <span
                       className="font-tech-mono tabular-nums text-base"
                       style={{ color: palette.muted }}
@@ -1052,19 +1377,45 @@ export function ProgressChecker() {
                   </div>
 
                   <div className="grid gap-3 grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5">
-                    {setsForTopic(topic.id).map((def) => (
+                    {setsForTopic(topic.id, curriculum.sets).map((def) => (
                       <SetCard
                         key={def.id}
                         def={def}
                         store={store}
                         palette={palette}
                         onOpen={() => setOpenSetId(def.id)}
+                        editing={editing?.kind === 'set' && editing.id === def.id}
+                        onStartRename={() => setEditing({ kind: 'set', id: def.id })}
+                        onCommitName={(next) => commitName('set', def.id, next)}
+                        onCancelRename={() => setEditing(null)}
+                        dragHandle={startDrag({ kind: 'set', id: def.id })}
+                        dragging={dragging?.kind === 'set' && dragging.id === def.id}
                       />
                     ))}
+
+                    <button
+                      type="button"
+                      onClick={() => handleAddSet(topic.id)}
+                      className="rounded-2xl border border-dashed flex flex-col items-center justify-center gap-1.5 min-h-[8.5rem] text-sm font-bold cursor-pointer transition-colors"
+                      style={{ borderColor: palette.border, color: palette.muted }}
+                    >
+                      <Plus className="w-5 h-5" />
+                      Add set
+                    </button>
                   </div>
                 </div>
               );
             })}
+
+            <button
+              type="button"
+              onClick={() => handleAddTopic(area)}
+              className="w-full rounded-xl border border-dashed py-3 text-sm font-bold flex items-center justify-center gap-2 cursor-pointer transition-colors"
+              style={{ borderColor: palette.border, color: palette.muted }}
+            >
+              <Plus className="w-4 h-4" />
+              Add topic
+            </button>
           </div>
         </>
       )}

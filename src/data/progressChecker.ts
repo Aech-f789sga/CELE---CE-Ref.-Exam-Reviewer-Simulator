@@ -95,8 +95,77 @@ export const PROBLEM_SETS: ProblemSetDef[] = [
   { id: 'steel-drill', topicId: 'steel', label: 'Steel Design', defaultItems: 20 },
 ];
 
-export type Difficulty = 'easy' | 'medium' | 'hard';
+/**
+ * The list a reviewee actually works from.
+ *
+ * The tables above are the administrator's curriculum, written once and left
+ * alone. Everyone else starts from a blank one — a single "Topic" per area,
+ * each holding a single "Probset" — and renames, adds to and reorders it as
+ * their own review centre is laid out. Keeping the two apart is what lets a
+ * release change the administrator's names without touching a reviewee's.
+ */
+export interface Curriculum {
+  topics: ReviewTopic[];
+  sets: ProblemSetDef[];
+}
 
+/** The administrator's curriculum, unchanged, as a working copy. */
+export function staticCurriculum(): Curriculum {
+  return {
+    topics: REVIEW_TOPICS.map((topic) => ({ ...topic })),
+    sets: PROBLEM_SETS.map((set) => ({ ...set })),
+  };
+}
+
+/**
+ * One placeholder topic per area, each holding one placeholder set. Item counts
+ * start at zero: the handout's size is the reviewee's fact to enter, not one to
+ * assume on their behalf.
+ */
+export function seedUserCurriculum(): Curriculum {
+  const topics: ReviewTopic[] = REVIEW_AREAS.map((area) => ({
+    id: `ut-${area.id.toLowerCase()}`,
+    name: 'Topic',
+    area: area.id,
+  }));
+  const sets: ProblemSetDef[] = topics.map((topic) => ({
+    id: `us-${topic.id.slice(3)}`,
+    topicId: topic.id,
+    label: 'Probset',
+    defaultItems: 0,
+  }));
+  return { topics, sets };
+}
+
+/**
+ * Whether this ledger has anything in it. A reviewee who has been ticking
+ * items against the written taxonomy must keep seeing it: the seed uses new
+ * ids, so switching them over would hide every tick they have made. Only a
+ * genuinely empty ledger is offered the blank one.
+ */
+function hasHistory(store: ProgressStore): boolean {
+  return (
+    Object.keys(store.sets).length > 0 ||
+    Object.keys(store.topicDeadlines).length > 0 ||
+    Object.keys(store.areaNotes ?? {}).length > 0 ||
+    Object.keys(store.setNotes ?? {}).length > 0 ||
+    Boolean(store.examDate)
+  );
+}
+
+/**
+ * The curriculum in force for this ledger. A stored one wins. Otherwise the
+ * administrator keeps the hard-coded taxonomy, and so does any reviewee who
+ * already has progress in it; a reviewee starting fresh gets the blank seed.
+ * The administrator only gets a stored copy once they deliberately edit
+ * something, so no release can rename their topics out from under them.
+ */
+export function resolveCurriculum(store: ProgressStore, isAdmin: boolean): Curriculum {
+  if (store.curriculum) return store.curriculum;
+  return isAdmin || hasHistory(store) ? staticCurriculum() : seedUserCurriculum();
+}
+
+export type Difficulty = 'easy' | 'medium' | 'hard';
 export const DIFFICULTIES: Difficulty[] = ['easy', 'medium', 'hard'];
 
 /** One problem set's ledger. Item numbers are 1-based, as printed on paper. */
@@ -134,6 +203,12 @@ export interface ProgressStore {
    */
   areaNotes?: Record<string, string>;
   setNotes?: Record<string, string>;
+  /**
+   * The reviewee's own topic and set list, once they have touched it. Absent
+   * means "not customised": the administrator falls back to the static tables
+   * and everyone else to the blank seed, so a fresh install stores nothing.
+   */
+  curriculum?: Curriculum;
 }
 
 const STORAGE_PREFIX = 'ce_progress_checker_v1';
@@ -147,12 +222,50 @@ export const emptyStore = (): ProgressStore => ({
 
 const storageKey = (ownerId?: string | null) => `${STORAGE_PREFIX}_${ownerId || 'guest'}`;
 
+/**
+ * A stored curriculum is only trusted after a shape check: it is user-editable
+ * data, and one malformed entry would take the whole panel down. A set whose
+ * topic has gone is dropped rather than left dangling.
+ */
+function readCurriculum(raw: unknown): Curriculum | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const { topics, sets } = raw as { topics?: unknown; sets?: unknown };
+  if (!Array.isArray(topics) || !Array.isArray(sets)) return undefined;
+
+  const cleanTopics = topics.flatMap((entry): ReviewTopic[] => {
+    const topic = entry as Partial<ReviewTopic>;
+    if (!topic || typeof topic.id !== 'string' || typeof topic.name !== 'string') return [];
+    if (topic.area !== 'MSTC' && topic.area !== 'HPGE' && topic.area !== 'PSAD') return [];
+    return [{ id: topic.id, name: topic.name, area: topic.area }];
+  });
+
+  const known = new Set(cleanTopics.map((topic) => topic.id));
+  const cleanSets = sets.flatMap((entry): ProblemSetDef[] => {
+    const set = entry as Partial<ProblemSetDef>;
+    if (!set || typeof set.id !== 'string' || typeof set.label !== 'string') return [];
+    if (typeof set.topicId !== 'string' || !known.has(set.topicId)) return [];
+    const count = Number(set.defaultItems);
+    return [
+      {
+        id: set.id,
+        topicId: set.topicId,
+        label: set.label,
+        defaultItems: Number.isFinite(count) ? Math.max(0, Math.round(count)) : 0,
+      },
+    ];
+  });
+
+  if (cleanTopics.length === 0) return undefined;
+  return { topics: cleanTopics, sets: cleanSets };
+}
+
 export function loadProgress(ownerId?: string | null): ProgressStore {
   try {
     const raw = localStorage.getItem(storageKey(ownerId));
     if (!raw) return emptyStore();
     const parsed = JSON.parse(raw) as Partial<ProgressStore>;
     if (!parsed || parsed.version !== 1) return emptyStore();
+    const curriculum = readCurriculum(parsed.curriculum);
     return {
       version: 1,
       sets: parsed.sets && typeof parsed.sets === 'object' ? parsed.sets : {},
@@ -170,6 +283,7 @@ export function loadProgress(ownerId?: string | null): ProgressStore {
       areaNotes:
         parsed.areaNotes && typeof parsed.areaNotes === 'object' ? parsed.areaNotes : {},
       setNotes: parsed.setNotes && typeof parsed.setNotes === 'object' ? parsed.setNotes : {},
+      ...(curriculum ? { curriculum } : {}),
     };
   } catch {
     return emptyStore();
@@ -189,8 +303,11 @@ export function saveProgress(ownerId: string | null | undefined, store: Progress
 export function setProgressFor(store: ProgressStore, def: ProblemSetDef): SetProgress {
   const existing = store.sets[def.id];
   if (existing) {
+    // Zero is a real count here — a set whose size has not been entered yet —
+    // so the stored number wins whenever it is a number at all.
+    const stored = Number(existing.itemCount);
     return {
-      itemCount: Math.max(1, existing.itemCount || def.defaultItems),
+      itemCount: Number.isFinite(stored) ? Math.max(0, Math.round(stored)) : def.defaultItems,
       answered: Array.isArray(existing.answered) ? existing.answered : [],
       difficulty: existing.difficulty && typeof existing.difficulty === 'object' ? existing.difficulty : {},
     };
@@ -269,9 +386,10 @@ export interface TopicStats {
 export function computeTopicStats(
   topicId: string,
   store: ProgressStore,
-  now: Date = new Date()
+  now: Date = new Date(),
+  sets: ProblemSetDef[] = PROBLEM_SETS
 ): TopicStats {
-  const defs = PROBLEM_SETS.filter((s) => s.topicId === topicId);
+  const defs = sets.filter((s) => s.topicId === topicId);
   let totalItems = 0;
   let answered = 0;
   const difficulties: Record<Difficulty, number> = { easy: 0, medium: 0, hard: 0 };
@@ -348,7 +466,8 @@ export interface OverallStats {
 export function computeOverall(
   store: ProgressStore,
   topicIds: string[] = REVIEW_TOPICS.map((t) => t.id),
-  now: Date = new Date()
+  now: Date = new Date(),
+  sets: ProblemSetDef[] = PROBLEM_SETS
 ): OverallStats {
   const totals: OverallStats = {
     totalItems: 0,
@@ -363,7 +482,7 @@ export function computeOverall(
   };
 
   for (const topicId of topicIds) {
-    const stats = computeTopicStats(topicId, store, now);
+    const stats = computeTopicStats(topicId, store, now, sets);
     totals.totalItems += stats.totalItems;
     totals.answered += stats.answered;
     totals.remaining += stats.remaining;
@@ -377,12 +496,15 @@ export function computeOverall(
   return totals;
 }
 
-export function topicsForArea(area: ReviewAreaId | 'all'): ReviewTopic[] {
-  return area === 'all' ? REVIEW_TOPICS : REVIEW_TOPICS.filter((t) => t.area === area);
+export function topicsForArea(
+  area: ReviewAreaId | 'all',
+  topics: ReviewTopic[] = REVIEW_TOPICS
+): ReviewTopic[] {
+  return area === 'all' ? topics : topics.filter((t) => t.area === area);
 }
 
-export function setsForTopic(topicId: string): ProblemSetDef[] {
-  return PROBLEM_SETS.filter((s) => s.topicId === topicId);
+export function setsForTopic(topicId: string, sets: ProblemSetDef[] = PROBLEM_SETS): ProblemSetDef[] {
+  return sets.filter((s) => s.topicId === topicId);
 }
 
 /*
@@ -442,7 +564,7 @@ export function setItemCount(
   def: ProblemSetDef,
   count: number
 ): ProgressStore {
-  const itemCount = Math.min(500, Math.max(1, Math.round(count) || 1));
+  const itemCount = Math.min(500, Math.max(0, Math.round(count) || 0));
   return withSet(store, def, (set) => ({
     ...set,
     itemCount,
@@ -510,4 +632,127 @@ export function setTopicDeadline(
     delete topicStartedAt[topicId];
   }
   return { ...store, topicDeadlines, topicStartedAt };
+}
+
+/*
+ * Curriculum edits.
+ *
+ * Every one of these writes the whole curriculum down, because the seed is
+ * derived rather than stored: until the first edit there is nothing on disk to
+ * change. Writing on edit also means a reviewee who never renames anything
+ * carries no copy of a list they never touched.
+ */
+
+const withCurriculum = (store: ProgressStore, curriculum: Curriculum): ProgressStore => ({
+  ...store,
+  curriculum,
+});
+
+const nextId = (prefix: string, taken: string[]): string => {
+  let n = 1;
+  while (taken.includes(`${prefix}-${n}`)) n += 1;
+  return `${prefix}-${n}`;
+};
+
+export function renameTopic(
+  store: ProgressStore,
+  curriculum: Curriculum,
+  topicId: string,
+  name: string
+): ProgressStore {
+  const trimmed = name.trim();
+  if (!trimmed) return store;
+  return withCurriculum(store, {
+    ...curriculum,
+    topics: curriculum.topics.map((topic) =>
+      topic.id === topicId ? { ...topic, name: trimmed } : topic
+    ),
+  });
+}
+
+export function renameSet(
+  store: ProgressStore,
+  curriculum: Curriculum,
+  setId: string,
+  name: string
+): ProgressStore {
+  const trimmed = name.trim();
+  if (!trimmed) return store;
+  return withCurriculum(store, {
+    ...curriculum,
+    sets: curriculum.sets.map((set) => (set.id === setId ? { ...set, label: trimmed } : set)),
+  });
+}
+
+/** Appends a new topic to the end of its area, ready to be renamed. */
+export function addTopic(
+  store: ProgressStore,
+  curriculum: Curriculum,
+  area: ReviewAreaId
+): { store: ProgressStore; topic: ReviewTopic } {
+  const topic: ReviewTopic = {
+    id: nextId('ut', curriculum.topics.map((t) => t.id)),
+    name: 'Topic',
+    area,
+  };
+  return {
+    store: withCurriculum(store, { ...curriculum, topics: [...curriculum.topics, topic] }),
+    topic,
+  };
+}
+
+/** Appends a new set to the end of a topic, with no items until one is entered. */
+export function addSet(
+  store: ProgressStore,
+  curriculum: Curriculum,
+  topicId: string
+): { store: ProgressStore; set: ProblemSetDef } {
+  const set: ProblemSetDef = {
+    id: nextId('us', curriculum.sets.map((s) => s.id)),
+    topicId,
+    label: 'Probset',
+    defaultItems: 0,
+  };
+  return {
+    store: withCurriculum(store, { ...curriculum, sets: [...curriculum.sets, set] }),
+    set,
+  };
+}
+
+/**
+ * Drops one topic onto another's slot. Reordering is confined to a single
+ * area: a topic carries its area with it, and letting it cross areas would
+ * silently move every item under it to a different score.
+ */
+export function moveTopic(
+  store: ProgressStore,
+  curriculum: Curriculum,
+  topicId: string,
+  targetId: string
+): ProgressStore {
+  const topics = [...curriculum.topics];
+  const from = topics.findIndex((t) => t.id === topicId);
+  const to = topics.findIndex((t) => t.id === targetId);
+  if (from < 0 || to < 0 || from === to) return store;
+  if (topics[from].area !== topics[to].area) return store;
+  const [moved] = topics.splice(from, 1);
+  topics.splice(to, 0, moved);
+  return withCurriculum(store, { ...curriculum, topics });
+}
+
+/** Same, for a set inside one topic. Sets never cross topics. */
+export function moveSet(
+  store: ProgressStore,
+  curriculum: Curriculum,
+  setId: string,
+  targetId: string
+): ProgressStore {
+  const sets = [...curriculum.sets];
+  const from = sets.findIndex((s) => s.id === setId);
+  const to = sets.findIndex((s) => s.id === targetId);
+  if (from < 0 || to < 0 || from === to) return store;
+  if (sets[from].topicId !== sets[to].topicId) return store;
+  const [moved] = sets.splice(from, 1);
+  sets.splice(to, 0, moved);
+  return withCurriculum(store, { ...curriculum, sets });
 }

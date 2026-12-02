@@ -2,12 +2,20 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   PROBLEM_SETS,
+  REVIEW_AREAS,
   REVIEW_TOPICS,
+  addSet,
+  addTopic,
   computeOverall,
   computeSetStats,
   computeTopicStats,
   daysUntil,
   emptyStore,
+  moveSet,
+  moveTopic,
+  renameSet,
+  renameTopic,
+  resolveCurriculum,
   setAreaNote,
   setExamDate,
   setSetNote,
@@ -17,6 +25,7 @@ import {
   setTopicDeadline,
   setsForTopic,
   toggleAnswered,
+  topicsForArea,
 } from './progressChecker';
 
 const defFor = (topicId: string) => setsForTopic(topicId)[0];
@@ -200,4 +209,162 @@ test('notes are kept per area and per set, and a cleared note stops existing', (
   store = setAreaNote(store, 'MSTC', '   ');
   assert.equal(store.areaNotes?.MSTC, undefined);
   assert.equal(store.setNotes?.['algebra-intro'], 'Redo the odd items.');
+});
+
+/*
+ * Curriculum: the administrator keeps the written tables, a reviewee starts
+ * from one placeholder topic per area and builds their own list from there.
+ */
+
+test('a fresh reviewee gets one Topic per area, each with one Probset', () => {
+  const curriculum = resolveCurriculum(emptyStore(), false);
+  assert.equal(curriculum.topics.length, REVIEW_AREAS.length);
+  for (const area of REVIEW_AREAS) {
+    const topics = topicsForArea(area.id, curriculum.topics);
+    assert.equal(topics.length, 1);
+    assert.equal(topics[0].name, 'Topic');
+    const sets = setsForTopic(topics[0].id, curriculum.sets);
+    assert.equal(sets.length, 1);
+    assert.equal(sets[0].label, 'Probset');
+    // Nothing is assumed about the handout's size.
+    assert.equal(sets[0].defaultItems, 0);
+  }
+});
+
+test('the administrator keeps the written names until they edit them', () => {
+  const curriculum = resolveCurriculum(emptyStore(), true);
+  assert.equal(curriculum.topics.length, REVIEW_TOPICS.length);
+  assert.equal(curriculum.sets.length, PROBLEM_SETS.length);
+  assert.equal(curriculum.topics.find((t) => t.id === 'algebra')?.name, 'Algebra');
+});
+
+test('renaming one topic leaves the rest alone, and an empty name is ignored', () => {
+  let store = emptyStore();
+  let curriculum = resolveCurriculum(store, false);
+  const other = curriculum.topics.find((t) => t.id !== 'ut-mstc')?.name;
+
+  store = renameTopic(store, curriculum, 'ut-mstc', '  Algebra  ');
+  curriculum = resolveCurriculum(store, false);
+  assert.equal(curriculum.topics.find((t) => t.id === 'ut-mstc')?.name, 'Algebra');
+  assert.equal(curriculum.topics.find((t) => t.id !== 'ut-mstc')?.name, other);
+
+  const untouched = store;
+  store = renameTopic(store, curriculum, 'ut-mstc', '   ');
+  assert.equal(store, untouched);
+});
+
+test('a set can be renamed without touching its topic', () => {
+  let store = emptyStore();
+  let curriculum = resolveCurriculum(store, false);
+  const set = setsForTopic('ut-hpge', curriculum.sets)[0];
+
+  store = renameSet(store, curriculum, set.id, 'Fluid drills');
+  curriculum = resolveCurriculum(store, false);
+  assert.equal(setsForTopic('ut-hpge', curriculum.sets)[0].label, 'Fluid drills');
+  assert.equal(curriculum.topics.find((t) => t.id === 'ut-hpge')?.name, 'Topic');
+});
+
+test('a topic can be added to one area, with a unique id and no items assumed', () => {
+  let store = emptyStore();
+  let curriculum = resolveCurriculum(store, false);
+
+  const first = addTopic(store, curriculum, 'PSAD');
+  store = first.store;
+  curriculum = resolveCurriculum(store, false);
+  assert.equal(first.topic.name, 'Topic');
+  assert.equal(first.topic.area, 'PSAD');
+  assert.equal(topicsForArea('PSAD', curriculum.topics).length, 2);
+  assert.equal(topicsForArea('MSTC', curriculum.topics).length, 1);
+
+  const second = addTopic(store, curriculum, 'PSAD');
+  store = second.store;
+  curriculum = resolveCurriculum(store, false);
+  assert.notEqual(first.topic.id, second.topic.id);
+  assert.equal(topicsForArea('PSAD', curriculum.topics).length, 3);
+  // Appended, not inserted at the top.
+  assert.equal(topicsForArea('PSAD', curriculum.topics).at(-1)?.id, second.topic.id);
+});
+
+test('a set can be added to a topic and starts at zero items', () => {
+  let store = emptyStore();
+  let curriculum = resolveCurriculum(store, false);
+  const topicId = 'ut-mstc';
+
+  const added = addSet(store, curriculum, topicId);
+  store = added.store;
+  curriculum = resolveCurriculum(store, false);
+  assert.equal(added.set.defaultItems, 0);
+  assert.equal(added.set.label, 'Probset');
+  assert.equal(setsForTopic(topicId, curriculum.sets).length, 2);
+  assert.equal(setsForTopic(topicId, curriculum.sets).at(-1)?.id, added.set.id);
+  assert.equal(setsForTopic('ut-hpge', curriculum.sets).length, 1);
+});
+
+test('topics reorder inside their area and refuse to cross areas', () => {
+  let store = emptyStore();
+  let curriculum = resolveCurriculum(store, false);
+  const added = addTopic(store, curriculum, 'MSTC');
+  store = added.store;
+  curriculum = resolveCurriculum(store, false);
+
+  const order = topicsForArea('MSTC', curriculum.topics).map((t) => t.id);
+  store = moveTopic(store, curriculum, added.topic.id, order[0]);
+  curriculum = resolveCurriculum(store, false);
+  assert.deepEqual(
+    topicsForArea('MSTC', curriculum.topics).map((t) => t.id),
+    [added.topic.id, order[0]]
+  );
+
+  const before = store;
+  store = moveTopic(store, curriculum, added.topic.id, 'ut-hpge');
+  assert.equal(store, before);
+});
+
+test('sets reorder inside their topic and refuse to cross topics', () => {
+  let store = emptyStore();
+  let curriculum = resolveCurriculum(store, false);
+  const added = addSet(store, curriculum, 'ut-mstc');
+  store = added.store;
+  curriculum = resolveCurriculum(store, false);
+
+  const order = setsForTopic('ut-mstc', curriculum.sets).map((s) => s.id);
+  store = moveSet(store, curriculum, added.set.id, order[0]);
+  curriculum = resolveCurriculum(store, false);
+  assert.deepEqual(
+    setsForTopic('ut-mstc', curriculum.sets).map((s) => s.id),
+    [added.set.id, order[0]]
+  );
+
+  const otherSet = setsForTopic('ut-hpge', curriculum.sets)[0].id;
+  const before = store;
+  store = moveSet(store, curriculum, added.set.id, otherSet);
+  assert.equal(store, before);
+});
+
+test('a set with no items entered yet reports zero, not a divide-by-zero', () => {
+  let store = emptyStore();
+  let curriculum = resolveCurriculum(store, false);
+  const set = setsForTopic('ut-mstc', curriculum.sets)[0];
+
+  let stats = computeTopicStats('ut-mstc', store, undefined, curriculum.sets);
+  assert.equal(stats.totalItems, 0);
+  assert.equal(stats.answered, 0);
+  assert.equal(stats.percent, 0);
+  assert.equal(stats.isComplete, false);
+
+  store = setItemCount(store, set, 12);
+  stats = computeTopicStats('ut-mstc', store, undefined, curriculum.sets);
+  assert.equal(stats.totalItems, 12);
+
+  store = setItemCount(store, set, 0);
+  stats = computeTopicStats('ut-mstc', store, undefined, curriculum.sets);
+  assert.equal(stats.totalItems, 0);
+});
+
+test('a reviewee who already has progress keeps the taxonomy their ticks point at', () => {
+  let store = emptyStore();
+  store = toggleAnswered(store, PROBLEM_SETS[0], 1);
+  const curriculum = resolveCurriculum(store, false);
+  assert.equal(curriculum.topics.length, REVIEW_TOPICS.length);
+  assert.equal(curriculum.topics.find((t) => t.id === 'algebra')?.name, 'Algebra');
 });
