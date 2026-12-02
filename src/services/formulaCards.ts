@@ -1,7 +1,27 @@
-import { ENGINEEEYA_TERMS } from '../data/engineereyaTerms';
+/**
+ * formulaCards.ts
+ * -----------------------------------------------------------------------------
+ * Bridge to the `Aech-f789sga/ce-formula-cards` repository.
+ *
+ * The deck and the term book are fetched at runtime from the deployed copy of
+ * that repo (or straight from GitHub), so pushing to `ce-formula-cards` updates
+ * this simulator without rebuilding or redeploying it.
+ *
+ * Source order matters:
+ *   1. https://ce-cards.vercel.app           -> CDN, CORS *, always revalidated
+ *   2. raw.githubusercontent.com/.../main    -> instant after a push
+ *   3. cdn.jsdelivr.net/gh/...@main          -> last-resort CDN mirror
+ *
+ * The small bundled deck below (33 cards / 67 terms) is an OFFLINE FALLBACK
+ * only. It was previously the sole source, which is why the section reported
+ * "33 formula cards / 67 terms" and why Sync appeared to do nothing.
+ *
+ * Every successful payload is cached in localStorage and revalidated with a
+ * content hash, so the section still opens offline and a push is picked up on
+ * the next visit (no stale copy left behind).
+ */
 
-export const CARD_SITE = typeof window !== 'undefined' ? window.location.origin : '';
-export const SOURCES: string[] = [CARD_SITE];
+import { ENGINEEEYA_TERMS } from '../data/engineereyaTerms';
 
 export interface FormulaCard {
   id: string;
@@ -46,8 +66,41 @@ export interface CachedLoadResult<T> {
   data: T;
   base: string;
   at: number;
-  source: 'local' | 'cache' | 'cache-fallback';
+  source: 'local' | 'cache' | 'network' | 'cache-fallback';
 }
+
+/* -------------------------------------------------------------------------- */
+/* remote sources                                                             */
+/* -------------------------------------------------------------------------- */
+
+export const CARD_REPO = 'Aech-f789sga/ce-formula-cards';
+export const CARD_SITE = 'https://ce-cards.vercel.app';
+
+/** Ordered list of places the raw files can be read from. */
+export const SOURCES: string[] = [
+  CARD_SITE,
+  `https://raw.githubusercontent.com/${CARD_REPO}/main`,
+  `https://cdn.jsdelivr.net/gh/${CARD_REPO}@main`,
+];
+
+const CACHE_KEYS = {
+  deck: 'ce_fc_deck_v3',
+  terms: 'ce_fc_terms_v3',
+};
+
+/** Skip the network entirely if the cached copy is younger than this. */
+const REVALIDATE_AFTER_MS = 5 * 60 * 1000;
+
+interface CacheRecord<T> {
+  at: number;
+  base: string;
+  hash: string;
+  data: T;
+}
+
+/* -------------------------------------------------------------------------- */
+/* bundled fallback (offline only)                                            */
+/* -------------------------------------------------------------------------- */
 
 const DECK_CATEGORIES: Record<string, FormulaCategoryMeta> = {
   mstc: {
@@ -103,25 +156,103 @@ const BUNDLED_CARD_FILES: { file: string; cat: 'mstc' | 'hpge' | 'psad'; section
   { file: 'image_fc00ea9d.png', cat: 'psad', section: 'Steel Connections & Timber', title: 'Bolted/Welded Connections & Timber Design' },
 ];
 
-export function imageUrl(img: string, _base?: string): string {
-  if (!img) return '';
-  if (/^(https?:|data:|\/)/i.test(img)) return img;
-  return `/assets/aistudio/${img}`;
+/* -------------------------------------------------------------------------- */
+/* helpers                                                                    */
+/* -------------------------------------------------------------------------- */
+
+/** djb2 — cheap, stable content fingerprint used to detect a new push. */
+function hashText(input: string): string {
+  let h = 5381;
+  for (let i = 0; i < input.length; i += 1) {
+    h = ((h << 5) + h + input.charCodeAt(i)) | 0;
+  }
+  return `${(h >>> 0).toString(36)}.${input.length.toString(36)}`;
 }
 
-export function fallbackImageUrl(img: string, _currentBase?: string): string | null {
-  if (!img) return null;
-  if (img.startsWith('/assets/aistudio/')) return null;
-  return `/assets/aistudio/${img.replace(/^\/+/, '')}`;
+/**
+ * The repo files are plain scripts (`window.DECK = {...}`), not JSON, so pull
+ * the object literal out and parse that instead of evaluating remote code.
+ */
+function parseGlobal<T>(text: string): T {
+  const start = text.indexOf('{');
+  const end = text.lastIndexOf('}');
+  if (start < 0 || end <= start) throw new Error('Unexpected payload shape');
+  return JSON.parse(text.slice(start, end + 1)) as T;
 }
 
-export function formatSyncedAt(ts: number): string {
-  if (!ts) return 'Just now';
-  const diff = Math.max(0, Date.now() - ts);
-  if (diff < 60_000) return 'just now';
-  const mins = Math.floor(diff / 60_000);
-  if (mins < 60) return `${mins}m ago`;
-  return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+function readCache<T>(key: string): CacheRecord<T> | null {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as CacheRecord<T>;
+    if (!parsed || !parsed.data || typeof parsed.at !== 'number') return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function writeCache<T>(key: string, record: CacheRecord<T>): void {
+  try {
+    localStorage.setItem(key, JSON.stringify(record));
+  } catch {
+    /* quota or private mode — the in-memory copy still works */
+  }
+}
+
+/** Try each mirror in order until one returns a 200. */
+async function fetchFirst(file: string): Promise<{ text: string; base: string }> {
+  let lastError: unknown = null;
+  for (const base of SOURCES) {
+    try {
+      const res = await fetch(`${base}/${file}`, { cache: 'no-cache' });
+      if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+      const text = await res.text();
+      if (!text || text.length < 64) throw new Error('Empty payload');
+      return { text, base };
+    } catch (err) {
+      lastError = err;
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error('All mirrors failed');
+}
+
+/** Remote cards carry page/size metadata the UI does not use; keep the rest. */
+function normaliseDeck(raw: FormulaDeck): FormulaDeck {
+  const cards = (raw.cards ?? []).map((c) => ({
+    id: String(c.id),
+    title: c.title ?? '',
+    section: c.section ?? '',
+    cat: c.cat ?? '',
+    img: c.img ?? '',
+  }));
+  if (!cards.length) throw new Error('Deck payload had no cards');
+  return { categories: raw.categories ?? {}, cards };
+}
+
+function normaliseTermBook(raw: TermBook): TermBook {
+  const items = (raw.items ?? []).map((it, idx) => ({
+    i: typeof it.i === 'number' ? it.i : idx,
+    t: it.t ?? '',
+    d: it.d ?? '',
+    cat: it.cat ?? '',
+    sec: it.sec ?? '',
+    near: it.near,
+  }));
+  if (!items.length) throw new Error('Term payload had no items');
+
+  // Trust the printed category counts, but recompute so the chips can never
+  // advertise a number the list cannot actually fill.
+  const actual = new Map<string, number>();
+  for (const it of items) actual.set(it.cat, (actual.get(it.cat) ?? 0) + 1);
+
+  const cats = (raw.cats ?? []).map((c) => ({
+    id: c.id,
+    name: c.name,
+    count: actual.get(c.id) ?? c.count ?? 0,
+  }));
+
+  return { items, cats };
 }
 
 function buildLocalDeck(): FormulaDeck {
@@ -143,11 +274,7 @@ function buildTermBook(): TermBook {
   const items: TermItem[] = ENGINEEEYA_TERMS.map((term, idx) => {
     const catId = term.subject.toLowerCase();
     const catName =
-      term.subject === 'MSTC'
-        ? 'MSTC Terms'
-        : term.subject === 'HPGE'
-        ? 'HPGE Terms'
-        : 'PSAD Terms';
+      term.subject === 'MSTC' ? 'MSTC Terms' : term.subject === 'HPGE' ? 'HPGE Terms' : 'PSAD Terms';
 
     const existing = catCounts.get(catId);
     if (existing) {
@@ -165,7 +292,6 @@ function buildTermBook(): TermBook {
     };
   });
 
-  // Populate nearby indices from the same category for realistic MCQ distractors
   const byCat = new Map<string, number[]>();
   items.forEach((it) => {
     const arr = byCat.get(it.cat) ?? [];
@@ -178,38 +304,122 @@ function buildTermBook(): TermBook {
     it.near = siblings.filter((n) => n !== it.i).slice(0, 12);
   });
 
-  return {
-    items,
-    cats: Array.from(catCounts.values()),
-  };
+  return { items, cats: Array.from(catCounts.values()) };
 }
 
-export async function loadFormulaDeck(opts?: {
+async function loadResource<T>(
+  file: string,
+  key: string,
+  normalise: (raw: T) => T,
+  fallback: () => T,
+  force: boolean,
+  onCached?: (result: CachedLoadResult<T>) => void,
+): Promise<CachedLoadResult<T>> {
+  const cached = readCache<T>(key);
+
+  // Paint from cache first so the section never shows a spinner on a warm visit.
+  if (cached && onCached) {
+    onCached({ data: cached.data, base: cached.base, at: cached.at, source: 'cache' });
+  }
+
+  if (cached && !force && Date.now() - cached.at < REVALIDATE_AFTER_MS) {
+    return { data: cached.data, base: cached.base, at: cached.at, source: 'cache' };
+  }
+
+  try {
+    const { text, base } = await fetchFirst(file);
+    const hash = hashText(text);
+
+    // Same content as the cached copy: keep the parsed object, just bump the clock.
+    if (cached && cached.hash === hash) {
+      const at = Date.now();
+      writeCache(key, { ...cached, base, at });
+      return { data: cached.data, base, at, source: 'network' };
+    }
+
+    const data = normalise(parseGlobal<T>(text));
+    const at = Date.now();
+    writeCache(key, { at, base, hash, data });
+    return { data, base, at, source: 'network' };
+  } catch {
+    if (cached) {
+      return { data: cached.data, base: cached.base, at: cached.at, source: 'cache-fallback' };
+    }
+    // Nothing cached and nothing reachable: use the bundled set, and report it
+    // as a fallback so the header never claims a live sync it did not get.
+    return { data: fallback(), base: CARD_SITE, at: Date.now(), source: 'cache-fallback' };
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* public API                                                                 */
+/* -------------------------------------------------------------------------- */
+
+export function loadFormulaDeck(opts?: {
   force?: boolean;
   onCached?: (res: CachedLoadResult<FormulaDeck>) => void;
 }): Promise<CachedLoadResult<FormulaDeck>> {
-  const data = buildLocalDeck();
-  const result: CachedLoadResult<FormulaDeck> = {
-    data,
-    base: CARD_SITE,
-    at: Date.now(),
-    source: 'local',
-  };
-  opts?.onCached?.(result);
-  return result;
+  return loadResource<FormulaDeck>(
+    'data.js',
+    CACHE_KEYS.deck,
+    normaliseDeck,
+    buildLocalDeck,
+    Boolean(opts?.force),
+    opts?.onCached,
+  );
 }
 
-export async function loadTermBook(opts?: {
+export function loadTermBook(opts?: {
   force?: boolean;
   onCached?: (res: CachedLoadResult<TermBook>) => void;
 }): Promise<CachedLoadResult<TermBook>> {
-  const data = buildTermBook();
-  const result: CachedLoadResult<TermBook> = {
-    data,
-    base: CARD_SITE,
-    at: Date.now(),
-    source: 'local',
-  };
-  opts?.onCached?.(result);
-  return result;
+  return loadResource<TermBook>(
+    'terms.js',
+    CACHE_KEYS.terms,
+    normaliseTermBook,
+    buildTermBook,
+    Boolean(opts?.force),
+    opts?.onCached,
+  );
+}
+
+/** `assets/cards/p001_00.jpg` -> absolute URL on the given mirror. */
+export function imageUrl(img: string, base?: string): string {
+  if (!img) return '';
+  if (/^(https?:|data:|blob:)/i.test(img)) return img;
+  // Bundled fallback assets are served from this app's own origin.
+  if (img.startsWith('/')) return img;
+  const root = base || CARD_SITE;
+  return `${root}/${img.replace(/^\/+/, '')}`;
+}
+
+/** Mirror to try when an <img> fails (e.g. a card added a minute ago). */
+export function fallbackImageUrl(img: string, current?: string): string | null {
+  if (!img) return null;
+  if (/^(https?:|data:|blob:)/i.test(img) || img.startsWith('/')) return null;
+  const index = SOURCES.indexOf(current || CARD_SITE);
+  const next = SOURCES[(index < 0 ? 0 : index) + 1];
+  if (!next) return null;
+  return imageUrl(img, next);
+}
+
+/** Human label for the "synced from" pill. */
+export function sourceLabel(base: string): string {
+  if (base.includes('vercel.app')) return 'ce-cards.vercel.app';
+  if (base.includes('jsdelivr')) return 'jsDelivr';
+  if (base.includes('raw.githubusercontent')) return 'GitHub raw';
+  try {
+    return new URL(base).host;
+  } catch {
+    return base;
+  }
+}
+
+export function formatSyncedAt(ts: number): string {
+  if (!ts) return 'Just now';
+  const diff = Math.max(0, Date.now() - ts);
+  if (diff < 60_000) return 'just now';
+  const mins = Math.floor(diff / 60_000);
+  if (mins < 60) return `${mins}m ago`;
+  return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
