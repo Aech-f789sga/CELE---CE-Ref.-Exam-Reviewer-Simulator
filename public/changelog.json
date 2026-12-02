@@ -2,6 +2,48 @@
   "note": "Release notes shown in the update prompt and the What's new panel. Newest first. Edit this file only — src/data/changelog.ts imports it and re-fetches it from the network so a stale tab can name the build it is about to receive.",
   "releases": [
     {
+      "version": "1.17.1",
+      "date": "2026-12-02",
+      "title": "Progress Checker laid out as a dashboard",
+      "changes": [
+        {
+          "kind": "changed",
+          "text": "Each area now opens on a dashboard: four KPI tiles, a progress ring and a difficulty ring showing the easy/medium/hard split as shares. Below them every topic lists its problem sets as cards with the icon tab, count, bar and per-set difficulty dots."
+        },
+        {
+          "kind": "changed",
+          "text": "Opening a set shows its items as a table — one row per item, a three-dot difficulty selector and a Done/Open status — instead of a grid of numbered chips."
+        },
+        {
+          "kind": "new",
+          "text": "The All areas view is three cards, one per area, each with its own ring and remaining count, so the first screen answers which area is behind."
+        }
+      ]
+    },
+    {
+      "version": "1.17.0",
+      "date": "2026-12-02",
+      "title": "Progress Checker",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "A Progress tab for reviewees working through a review centre's handout: 3 areas, 20 topics, and 22 problem sets. Where the handout prints a code (PW: MSTC8794) it is kept, so a set is still findable on paper."
+        },
+        {
+          "kind": "new",
+          "text": "Every problem set takes its own item count, and each item can be ticked off or flagged Easy, Medium or Hard from a single mode switch. A topic is only finished when all of its sets are."
+        },
+        {
+          "kind": "new",
+          "text": "Set a deadline per topic to see the days left, the items still open and the number to do per day. Pace is measured from the day the deadline was set, so the panel can say how many items ahead or behind you are instead of only a percentage. Overdue topics ask for everything today rather than dividing by zero."
+        },
+        {
+          "kind": "new",
+          "text": "Summary tiles, a difficulty mix and per-area bars give the analytics. Progress is saved on the device per account; no Firestore rules changed."
+        }
+      ]
+    },
+    {
       "version": "1.16.1",
       "date": "2026-12-01",
       "title": "No announcement banner in the exam portal",

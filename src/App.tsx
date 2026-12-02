@@ -70,6 +70,7 @@ import { cyberdeckAudio } from './audio/cyberdeckAudio';
 import { useParticleTheme, PARTICLE_COLOR_PRESETS } from './context/ParticleThemeContext';
 import { ScratchpadHub } from './components/ScratchpadHub';
 import { FormulaCardsHub } from './components/FormulaCardsHub';
+import { ProgressChecker } from './components/ProgressChecker';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { syncExamScratchpadRecord } from './utils/scratchpadStorage';
 import { useUserActivityTracker } from './hooks/useUserActivityTracker';
@@ -135,12 +136,13 @@ function MainApp() {
     | 'scratchpad'
     | 'flashcards'
     | 'live'
+    | 'progress'
   >(() => {
     try {
       const saved = localStorage.getItem('ce_board_current_tab');
       if (
         saved &&
-        ['setup', 'leaderboard', 'announcements', 'performance', 'admin', 'scratchpad', 'flashcards', 'live'].includes(saved)
+        ['setup', 'leaderboard', 'announcements', 'performance', 'admin', 'scratchpad', 'flashcards', 'live', 'progress'].includes(saved)
       ) {
         return saved as any;
       }
@@ -1087,6 +1089,8 @@ function MainApp() {
               {currentTab === 'flashcards' && (
                 <FormulaCardsHub onOpenDonation={handleOpenDonation} />
               )}
+
+              {currentTab === 'progress' && <ProgressChecker />}
 
               {currentTab === 'admin' && isAdmin && (
                 <AdminPanel
