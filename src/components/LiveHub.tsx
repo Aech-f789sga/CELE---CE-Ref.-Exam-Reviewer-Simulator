@@ -46,9 +46,17 @@ import {
   type RoomMode,
   type RoomVisibility,
 } from '../data/liveRoom';
-import { availablePapers, expectedItemCount, playableTopics, topicIsUnkeyed } from '../data/livePaper';
+import {
+  availablePapers,
+  expectedItemCount,
+  playableTopics,
+  termBookReady,
+  termDecks,
+  topicIsUnkeyed,
+} from '../data/livePaper';
 import { TOPICS, topicCount } from '../data/topicBanks';
 import { ALL_MONTHS, ALL_YEARS } from '../data/questionBankManager';
+import { loadTermBook } from '../services/formulaCards';
 import type { ExamMonth, ReferenceSource, SubjectArea } from '../types/exam';
 
 interface Props {
@@ -73,6 +81,8 @@ function defaultConfig(): RoomConfig {
     kind: 'drill',
     topicIds: [],
     perTopic: 5,
+    termCats: [],
+    termCount: 15,
     subject: 'MSTC',
     year: 2024,
     month: 'May',
@@ -91,6 +101,8 @@ export function LiveHub({ onJoined, onExit, adventurerProfile, onOpenSanctum }: 
   const [mode, setMode] = useState<RoomMode>('arena');
   const [visibility, setVisibility] = useState<RoomVisibility>('private');
   const [config, setConfig] = useState<RoomConfig>(defaultConfig);
+  /** Definition decks for the term picker; empty until the book is loaded. */
+  const [decks, setDecks] = useState(() => termDecks());
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -138,6 +150,36 @@ export function LiveHub({ onJoined, onExit, adventurerProfile, onOpenSanctum }: 
         : [...cur.topicIds, id],
     }));
   };
+
+  const toggleTermCat = (id: string) => {
+    setConfig((cur) => ({
+      ...cur,
+      termCats: cur.termCats.includes(id)
+        ? cur.termCats.filter((c) => c !== id)
+        : [...cur.termCats, id],
+    }));
+  };
+
+  /*
+   * A term room needs the definition book, which lives in the same remote
+   * repository as the formula deck. The section usually loads it on its own
+   * visit, but a host who goes straight to Multiplayer has never been there, so
+   * selecting "Term quiz" pulls it once and fills the deck picker.
+   */
+  useEffect(() => {
+    if (config.kind !== 'terms') return;
+    let alive = true;
+    void loadTermBook()
+      .then(() => {
+        if (alive) setDecks(termDecks());
+      })
+      .catch(() => {
+        if (alive) setDecks(termDecks());
+      });
+    return () => {
+      alive = false;
+    };
+  }, [config.kind]);
 
   const needsSanctumAwakening = Boolean(
     adventurerProfile &&
@@ -429,7 +471,7 @@ export function LiveHub({ onJoined, onExit, adventurerProfile, onOpenSanctum }: 
             </div>
 
             <div className="mt-2 flex gap-1.5">
-              {(['drill', 'paper'] as const).map((k) => (
+              {(['drill', 'paper', 'terms'] as const).map((k) => (
                 <button
                   key={k}
                   type="button"
@@ -449,7 +491,7 @@ export function LiveHub({ onJoined, onExit, adventurerProfile, onOpenSanctum }: 
                         }
                   }
                 >
-                  {k === 'drill' ? 'By topics drill' : 'Board sitting'}
+                  {k === 'drill' ? 'By topics drill' : k === 'paper' ? 'Board sitting' : 'Term quiz'}
                 </button>
               ))}
             </div>
@@ -504,6 +546,76 @@ export function LiveHub({ onJoined, onExit, adventurerProfile, onOpenSanctum }: 
                     max={40}
                     value={config.perTopic}
                     onChange={(e) => patch({ perTopic: Math.max(1, Math.min(40, Number(e.target.value) || 1)) })}
+                    className="w-16 rounded-lg border px-2 py-1 text-[11.5px] focus:outline-none"
+                    style={{
+                      backgroundColor: themeConfig.bgCardSubtle,
+                      borderColor: themeConfig.border,
+                      color: themeConfig.textPrimary,
+                    }}
+                  />
+                </label>
+              </div>
+            ) : config.kind === 'terms' ? (
+              <div className="mt-3 space-y-3">
+                {!termBookReady() ? (
+                  <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11.5px] text-amber-100">
+                    Downloading the definition book from ce-cards.vercel.app. If this stays here,
+                    open Formula Cards once — the term room draws from the same book.
+                  </p>
+                ) : config.surprise ? (
+                  <p className="rounded-xl border border-fuchsia-500/30 bg-fuchsia-500/10 px-3 py-2 text-[11.5px] text-fuchsia-100">
+                    Three decks and the items are drawn at random when you start, out of{' '}
+                    {decks.length} decks.
+                  </p>
+                ) : (
+                  <div className="grid gap-1.5 sm:grid-cols-2">
+                    {decks.map((d) => {
+                      const on = config.termCats.includes(d.id);
+                      return (
+                        <button
+                          key={d.id}
+                          type="button"
+                          onClick={() => toggleTermCat(d.id)}
+                          aria-pressed={on}
+                          className="flex items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-left text-[11.5px] transition-colors cursor-pointer"
+                          style={
+                            on
+                              ? {
+                                  borderColor: themeConfig.accent,
+                                  backgroundColor: themeConfig.accentBadge,
+                                  color: themeConfig.accent,
+                                }
+                              : {
+                                  borderColor: themeConfig.border,
+                                  backgroundColor: themeConfig.bgCardSubtle,
+                                  color: themeConfig.textPrimary,
+                                }
+                          }
+                        >
+                          <span className="font-medium">{d.name}</span>
+                          <span className="font-tech-mono text-[10px]" style={{ color: themeConfig.textMuted }}>
+                            {d.count}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {termBookReady() && !config.surprise && config.termCats.length === 0 && (
+                  <p className="text-[10.5px]" style={{ color: themeConfig.textMuted }}>
+                    Nothing selected means every deck. Pick one or more to narrow the draw.
+                  </p>
+                )}
+
+                <label className="flex items-center gap-2 text-[11.5px]" style={{ color: themeConfig.textSecondary }}>
+                  Items in the paper
+                  <input
+                    type="number"
+                    min={1}
+                    max={60}
+                    value={config.termCount}
+                    onChange={(e) => patch({ termCount: Math.max(1, Math.min(60, Number(e.target.value) || 1)) })}
                     className="w-16 rounded-lg border px-2 py-1 text-[11.5px] focus:outline-none"
                     style={{
                       backgroundColor: themeConfig.bgCardSubtle,

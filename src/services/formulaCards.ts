@@ -352,6 +352,38 @@ async function loadResource<T>(
 }
 
 /* -------------------------------------------------------------------------- */
+/* synchronous access                                                         */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * The last term book this tab parsed.
+ *
+ * Multiplayer resolves a room's paper *synchronously* when the host presses
+ * Start, but the book arrives over the network. This holds the copy already
+ * parsed in this tab so the draw does not have to await anything mid-start.
+ */
+let termBookMemory: TermBook | null = null;
+
+export function rememberTermBook(book: TermBook): void {
+  termBookMemory = book;
+}
+
+/**
+ * The term book without awaiting.
+ *
+ * Falls back to the localStorage copy `loadTermBook` writes, so a returning
+ * visitor can open a term room before the section itself has been visited this
+ * session. `null` means this device has never downloaded the book, and the
+ * caller must refuse to build a paper rather than invent one.
+ */
+export function readCachedTermBook(): TermBook | null {
+  if (termBookMemory) return termBookMemory;
+  const cached = readCache<TermBook>(CACHE_KEYS.terms);
+  if (cached) termBookMemory = cached.data;
+  return termBookMemory;
+}
+
+/* -------------------------------------------------------------------------- */
 /* public API                                                                 */
 /* -------------------------------------------------------------------------- */
 
@@ -369,11 +401,11 @@ export function loadFormulaDeck(opts?: {
   );
 }
 
-export function loadTermBook(opts?: {
+export async function loadTermBook(opts?: {
   force?: boolean;
   onCached?: (res: CachedLoadResult<TermBook>) => void;
 }): Promise<CachedLoadResult<TermBook>> {
-  return loadResource<TermBook>(
+  const result = await loadResource<TermBook>(
     'terms.js',
     CACHE_KEYS.terms,
     normaliseTermBook,
@@ -381,6 +413,8 @@ export function loadTermBook(opts?: {
     Boolean(opts?.force),
     opts?.onCached,
   );
+  rememberTermBook(result.data);
+  return result;
 }
 
 /** `assets/cards/p001_00.jpg` -> absolute URL on the given mirror. */

@@ -2,6 +2,33 @@
   "note": "Release notes shown in the update prompt and the What's new panel. Newest first. Edit this file only — src/data/changelog.ts imports it and re-fetches it from the network so a stale tab can name the build it is about to receive.",
   "releases": [
     {
+      "version": "1.23.0",
+      "date": "2026-12-02",
+      "title": "Term quiz joins multiplayer",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "A room can now be built from the Term Quiz decks. Choose Term quiz beside By topics drill and Board sitting, pick one or more definition decks — or none, for all six — and set how many items the paper holds. Each item shows a definition and four terms to choose from."
+        },
+        {
+          "kind": "new",
+          "text": "Surprise me works here too: three of the six decks are drawn at random when the host starts, along with the items."
+        },
+        {
+          "kind": "improved",
+          "text": "It reads the same book the Cards section does — 1,059 definitions across Geotechnical, Hydraulics, Structural, Transportation, Highway and Ports — so a room and the quiz can never disagree about what a term means."
+        },
+        {
+          "kind": "fixed",
+          "text": "The four choices are built the same way on every device. A room stores item ids rather than whole questions, and each player rebuilds the paper from them, so the distractors and the position of the right answer are derived from the item itself rather than shuffled per player. Otherwise two people in the same room would be answering different questions."
+        },
+        {
+          "kind": "improved",
+          "text": "Opening a term room downloads the definition book if this device has never opened Formula Cards, and says so while it does."
+        }
+      ]
+    },
+    {
       "version": "1.22.0",
       "date": "2026-12-02",
       "title": "The formula deck is live again",

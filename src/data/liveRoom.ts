@@ -116,14 +116,21 @@ export type RoomVisibility = 'public' | 'private';
  */
 export type RoomPhase = 'lobby' | 'appraisal' | 'live' | 'finished';
 
-/** What the host chose to sit: a topic drill, or a board sitting. */
+/** What the host chose to sit: a topic drill, a board sitting, or a term quiz. */
 export interface RoomConfig {
-  /** A drill draws from topic banks; a sitting is one board paper. */
-  kind: 'drill' | 'paper';
+  /**
+   * A drill draws from topic banks, a sitting is one board paper, and terms
+   * draws multiple-choice items from the Term Quiz decks.
+   */
+  kind: 'drill' | 'paper' | 'terms';
   /** Drill only: which topics, and how many items from each. */
   topicIds: string[];
   /** Drill only: items per topic, applied to every selected topic. */
   perTopic: number;
+  /** Terms only: which definition decks. Empty means every deck. */
+  termCats: string[];
+  /** Terms only: how many definition items the paper holds in total. */
+  termCount: number;
   /** Sitting only: which paper. */
   subject: SubjectArea;
   year: number;
@@ -384,6 +391,11 @@ export function roomTitle(room: Pick<LiveRoom, 'config' | 'mode'>): string {
   const c = room.config;
   const mode =
     room.mode === 'coop' ? 'Co-op' : room.mode === 'arena' ? 'Guild Arena' : 'Versus';
+  if (c.kind === 'terms') {
+    if (c.surprise) return `${mode} · Surprise term quiz`;
+    const n = c.termCats?.length ?? 0;
+    return n === 0 ? `${mode} · Term quiz · all decks` : `${mode} · Term quiz · ${n} deck${n === 1 ? '' : 's'}`;
+  }
   if (c.kind === 'drill') {
     if (c.surprise) return `${mode} · Surprise drill`;
     return `${mode} · ${c.topicIds.length} topic${c.topicIds.length === 1 ? '' : 's'}`;

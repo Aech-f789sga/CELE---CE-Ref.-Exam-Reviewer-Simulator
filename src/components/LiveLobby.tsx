@@ -11,7 +11,7 @@ import { useState } from 'react';
 import { Check, Copy, Loader2, LogOut, Play, Users, Wifi } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import { leaveRoom, startRoom } from '../services/liveRooms';
-import { buildLivePaper, expectedItemCount } from '../data/livePaper';
+import { buildLivePaper, expectedItemCount, termDecks } from '../data/livePaper';
 import { isPlayerStale, roomTitle, type LivePlayer, type LiveRoom } from '../data/liveRoom';
 import { topicName } from './LiveHub';
 
@@ -118,7 +118,15 @@ export function LiveLobby({ room, players, uid, onLeave }: Props) {
                 ? room.config.surprise
                   ? 'Topics drawn at random'
                   : room.config.topicIds.map(topicName).join(' · ')
-                : `${room.config.subject} · ${room.config.month} ${room.config.year} · ${room.config.source}`}
+                : room.config.kind === 'terms'
+                  ? room.config.surprise
+                    ? 'Definition decks drawn at random'
+                    : room.config.termCats.length === 0
+                      ? 'Every definition deck'
+                      : room.config.termCats
+                          .map((id) => termDecks().find((d) => d.id === id)?.name ?? id)
+                          .join(' · ')
+                  : `${room.config.subject} · ${room.config.month} ${room.config.year} · ${room.config.source}`}
             </p>
           </div>
         </div>
