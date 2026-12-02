@@ -485,7 +485,7 @@ export const AnnouncementSection: React.FC<AnnouncementSectionProps> = ({
                           <Layers className="w-3.5 h-3.5" />
                           <span>Formula Cards</span>
                         </div>
-                        <p className="text-[10px] text-slate-400 mt-1">971 APJO formula cards</p>
+                        <p className="text-[10px] text-slate-400 mt-1">1,192 APJO formula cards</p>
                       </button>
 
                       <button

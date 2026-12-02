@@ -840,7 +840,7 @@ const DeckView: React.FC<{ deck: FormulaDeck; base: string; t: ThemeConfig }> = 
                 <input
                   value={browseQuery}
                   onChange={(e) => setBrowseQuery(e.target.value)}
-                  placeholder="Filter all 971 cards…"
+                  placeholder={`Filter all ${deck.cards.length.toLocaleString()} cards…`}
                   className={`w-full rounded-xl border py-2 pl-9 pr-3 text-[12px] outline-none ${focusRing}`}
                   style={{ backgroundColor: withAlpha(t.bgCardSubtle, 0.6), borderColor: withAlpha(t.border, 0.6), color: t.textPrimary }}
                 />

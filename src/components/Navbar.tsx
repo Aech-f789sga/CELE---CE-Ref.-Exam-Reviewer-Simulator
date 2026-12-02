@@ -323,7 +323,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     backgroundColor: currentTab === 'flashcards' ? themeConfig.accent : 'transparent',
                     color: currentTab === 'flashcards' ? themeConfig.accentText : themeConfig.textSecondary,
                   }}
-                  title="Formula Deck & Term Quiz — 971 formula cards and 1,059 terms"
+                  title="Formula Deck & Term Quiz — 1,192 formula cards and 1,059 terms"
                 >
                   <Layers className="w-3.5 h-3.5 min-[1580px]:w-4 min-[1580px]:h-4 shrink-0" />
                   <span>Cards</span>

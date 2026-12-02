@@ -1242,7 +1242,7 @@ export const SubjectSelector: React.FC<SubjectSelectorProps> = ({
                     borderColor: `${themeConfig.accent}45`,
                   }}
                 >
-                  971 Cards &middot; 1,059 Terms
+                  1,192 Cards &middot; 1,059 Terms
                 </span>
               </div>
               <h4 className="text-base font-bold mt-0.5" style={{ color: themeConfig.textPrimary }}>

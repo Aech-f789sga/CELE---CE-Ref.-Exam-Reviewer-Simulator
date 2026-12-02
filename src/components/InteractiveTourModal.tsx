@@ -222,7 +222,7 @@ export const InteractiveTourModal: React.FC<InteractiveTourModalProps> = ({
       tab: 'flashcards',
       badge: 'Step 12 · Inside Formula Deck',
       title: 'Formula Flashcards Deck',
-      subtitle: '971 Real Engr. APJO Civil Engineering Cards',
+      subtitle: '1,192 Real Engr. APJO Civil Engineering Cards',
       description:
         'Master essential engineering formulas with real crops from Engr. APJO’s RCE reviewer. Flip cards to reveal back-side solutions, mark items as Known vs. Need Review, and filter by subject.',
       accentColor: '#a855f7',
