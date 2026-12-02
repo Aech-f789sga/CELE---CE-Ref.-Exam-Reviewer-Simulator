@@ -50,6 +50,7 @@ const DOT: Record<ChangeKind, string> = {
   improved: 'bg-sky-400',
   fixed: 'bg-rose-400',
   content: 'bg-amber-400',
+  changed: 'bg-slate-400',
 };
 
 interface Props {

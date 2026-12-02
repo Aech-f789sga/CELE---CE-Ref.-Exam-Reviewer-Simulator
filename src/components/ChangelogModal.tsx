@@ -33,6 +33,7 @@ const KIND_STYLE: Record<ChangeKind, { chip: string; dot: string }> = {
   improved: { chip: 'border-sky-500/40 bg-sky-500/10 text-sky-300', dot: 'bg-sky-400' },
   fixed: { chip: 'border-rose-500/40 bg-rose-500/10 text-rose-300', dot: 'bg-rose-400' },
   content: { chip: 'border-amber-500/40 bg-amber-500/10 text-amber-300', dot: 'bg-amber-400' },
+  changed: { chip: 'border-slate-500/40 bg-slate-500/10 text-slate-300', dot: 'bg-slate-400' },
 };
 
 export function ChangelogModal({ onClose }: Props) {

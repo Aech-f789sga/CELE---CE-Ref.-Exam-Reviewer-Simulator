@@ -2,6 +2,33 @@
   "note": "Release notes shown in the update prompt and the What's new panel. Newest first. Edit this file only — src/data/changelog.ts imports it and re-fetches it from the network so a stale tab can name the build it is about to receive.",
   "releases": [
     {
+      "version": "1.22.0",
+      "date": "2026-12-02",
+      "title": "The formula deck is live again",
+      "changes": [
+        {
+          "kind": "fixed",
+          "text": "Formula Cards was reporting 33 cards and 67 terms however many times you pressed Sync. The live bridge to ce-cards.vercel.app had been replaced by a small bundled set, so the section was reading a local copy and Sync had nothing to re-fetch."
+        },
+        {
+          "kind": "fixed",
+          "text": "It now reads the full deck again — 1,192 cards and 1,059 terms — from ce-cards.vercel.app, with GitHub and jsDelivr as mirrors if the CDN cannot be reached."
+        },
+        {
+          "kind": "improved",
+          "text": "Sync now forces a fresh pull instead of handing back the cached copy, and the header says when the deck was last synced."
+        },
+        {
+          "kind": "fixed",
+          "text": "The portal badge, the navbar tooltip and the deck header all say 1,192 cards, so the screens agree with each other."
+        },
+        {
+          "kind": "improved",
+          "text": "The bundled set is still there for offline use, but the section marks itself offline rather than claiming a sync it did not get."
+        }
+      ]
+    },
+    {
       "version": "1.21.0",
       "date": "2026-12-02",
       "title": "Notes open in their own document",

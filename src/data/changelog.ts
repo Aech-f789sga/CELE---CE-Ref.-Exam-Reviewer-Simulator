@@ -32,7 +32,7 @@
  */
 import data from '../../public/changelog.json';
 
-export type ChangeKind = 'new' | 'improved' | 'fixed' | 'content';
+export type ChangeKind = 'new' | 'improved' | 'fixed' | 'content' | 'changed';
 
 export interface ChangeItem {
   kind: ChangeKind;
@@ -54,9 +54,10 @@ export const CHANGE_KIND_LABEL: Record<ChangeKind, string> = {
   improved: 'Improved',
   fixed: 'Fixed',
   content: 'Content',
+  changed: 'Changed',
 };
 
-const KINDS: ChangeKind[] = ['new', 'improved', 'fixed', 'content'];
+const KINDS: ChangeKind[] = ['new', 'improved', 'fixed', 'content', 'changed'];
 
 /** Guards the fetched copy, which has no compiler behind it. */
 function isRelease(value: unknown): value is Release {
