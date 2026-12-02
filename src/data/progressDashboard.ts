@@ -1,0 +1,300 @@
+/**
+ * Pure dashboard computations for the Progress Checker.
+ *
+ * Keeps area color tokens (MSTC light yellow, HPGE light blue, PSAD light green),
+ * topic status classification, and daily solved-vs-target trend math pure and
+ * unit-testable without DOM.
+ */
+
+import {
+  computeTopicStats,
+  daysUntil,
+  setProgressFor,
+  todayKey,
+  type ProblemSetDef,
+  type ProgressStore,
+  type ReviewAreaId,
+  type ReviewTopic,
+  type TopicStats,
+} from './progressChecker';
+
+export type TopicStatusKind =
+  | 'done'
+  | 'on_track'
+  | 'behind'
+  | 'overdue'
+  | 'in_progress'
+  | 'not_started';
+
+export type TopicPriorityKind = 'high' | 'normal' | 'low';
+
+export interface AreaThemeAccent {
+  id: ReviewAreaId;
+  /** Primary light color-code fill (light yellow / light blue / light green). */
+  bg: string;
+  /** High-contrast dark ink text for sitting directly on `bg`. */
+  ink: string;
+  /** Readable chart/bar stroke on light paper themes. */
+  barLight: string;
+  /** Readable chart/bar stroke on dark slate themes. */
+  barDark: string;
+  /** Translucent container/pill tint for light themes. */
+  softBg: string;
+  /** Translucent container/pill tint for dark themes. */
+  softBgDark: string;
+  /** Primary color alias. */
+  color: string;
+  label: string;
+}
+
+export const AREA_ACCENTS: Record<ReviewAreaId, AreaThemeAccent> = {
+  MSTC: {
+    id: 'MSTC',
+    bg: '#fef08a', // Light yellow
+    ink: '#713f12',
+    barLight: '#eab308',
+    barDark: '#fde047',
+    softBg: 'rgba(254, 240, 138, 0.36)',
+    softBgDark: 'rgba(254, 240, 138, 0.16)',
+    color: '#eab308',
+    label: 'MSTC',
+  },
+  HPGE: {
+    id: 'HPGE',
+    bg: '#bae6fd', // Light blue
+    ink: '#0c4a6e',
+    barLight: '#38bdf8',
+    barDark: '#7dd3fc',
+    softBg: 'rgba(186, 230, 253, 0.40)',
+    softBgDark: 'rgba(186, 230, 253, 0.16)',
+    color: '#38bdf8',
+    label: 'HPGE',
+  },
+  PSAD: {
+    id: 'PSAD',
+    bg: '#bbf7d0', // Light green
+    ink: '#14532d',
+    barLight: '#22c55e',
+    barDark: '#86efac',
+    softBg: 'rgba(187, 247, 208, 0.40)',
+    softBgDark: 'rgba(187, 247, 208, 0.16)',
+    color: '#4ade80',
+    label: 'PSAD',
+  },
+};
+
+export interface StatusBadgeMeta {
+  kind: TopicStatusKind;
+  label: string;
+  color: string;
+  bg: string;
+}
+
+export function classifyTopicStatus(stats: TopicStats): StatusBadgeMeta {
+  if (stats.isComplete) {
+    return {
+      kind: 'done',
+      label: 'Done',
+      color: '#16a34a',
+      bg: 'rgba(22, 163, 74, 0.14)',
+    };
+  }
+  if (stats.isOverdue) {
+    return {
+      kind: 'overdue',
+      label: 'Overdue',
+      color: '#f43f5e',
+      bg: 'rgba(244, 63, 94, 0.14)',
+    };
+  }
+  if (stats.deadline) {
+    const behind = stats.paceDelta !== null && stats.paceDelta < 0;
+    if (behind) {
+      return {
+        kind: 'behind',
+        label: 'Behind',
+        color: '#d97706',
+        bg: 'rgba(217, 119, 6, 0.14)',
+      };
+    }
+    return {
+      kind: 'on_track',
+      label: 'On Track',
+      color: '#0284c7',
+      bg: 'rgba(2, 132, 199, 0.14)',
+    };
+  }
+  if (stats.answered > 0) {
+    return {
+      kind: 'in_progress',
+      label: 'In Progress',
+      color: '#64748b',
+      bg: 'rgba(100, 116, 139, 0.14)',
+    };
+  }
+  return {
+    kind: 'not_started',
+    label: 'Not Started',
+    color: '#64748b',
+    bg: 'rgba(100, 116, 139, 0.12)',
+  };
+}
+
+export interface DailyTrendPoint {
+  dateKey: string;
+  label: string;
+  shortLabel: string;
+  solved: number;
+  target: number;
+  byArea: Record<ReviewAreaId, number>;
+}
+
+export interface DailyTrendSummary {
+  points: DailyTrendPoint[];
+  todaySolved: number;
+  todayTarget: number;
+  todayDelta: number;
+  avgSolved: number;
+  avgTarget: number;
+  totalSolvedInWindow: number;
+  maxY: number;
+}
+
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function addDays(base: Date, offset: number): Date {
+  return new Date(base.getFullYear(), base.getMonth(), base.getDate() + offset);
+}
+
+function parseIsoDate(iso?: string): Date | null {
+  if (!iso) return null;
+  const [y, m, d] = iso.split('-').map(Number);
+  if (!y || !m || !d) return null;
+  return new Date(y, m - 1, d);
+}
+
+/**
+ * Computes a daily series over the last `days` calendar days (ending today)
+ * comparing actual problems solved per day (`store.dailySolved`) against the
+ * expected daily pace ("supposed to be done per day") derived from topic
+ * deadlines (or board exam date fallback when no topic deadlines cover a day).
+ */
+export function computeDailyTrend(
+  store: ProgressStore,
+  topics: ReviewTopic[],
+  sets: ProblemSetDef[],
+  area: ReviewAreaId | 'all',
+  days = 14,
+  now: Date = new Date()
+): DailyTrendSummary {
+  const windowDays = Math.max(1, Math.round(days));
+  const scopedTopics = area === 'all' ? topics : topics.filter((t) => t.area === area);
+  const scopeAreas: ReviewAreaId[] = area === 'all' ? ['MSTC', 'HPGE', 'PSAD'] : [area];
+  const today = todayKey(now);
+
+  // Precompute current topic stats + total remaining in scope
+  let scopeRemaining = 0;
+  const topicMeta = scopedTopics.map((topic) => {
+    const topicSets = sets.filter((s) => s.topicId === topic.id);
+    let totalItems = 0;
+    let answered = 0;
+    for (const def of topicSets) {
+      const s = setProgressFor(store, def);
+      totalItems += s.itemCount;
+      answered += s.answered.filter((n) => n >= 1 && n <= s.itemCount).length;
+    }
+    scopeRemaining += Math.max(0, totalItems - answered);
+    const currentStats = computeTopicStats(topic.id, store, now, sets);
+    const deadline = store.topicDeadlines[topic.id];
+    const startedAt = store.topicStartedAt?.[topic.id] ?? deadline;
+    let plannedDaily = 0;
+    if (deadline && totalItems > 0) {
+      const startDate = parseIsoDate(startedAt);
+      const span = startDate ? Math.max(1, daysUntil(deadline, startDate) ?? 1) : 1;
+      plannedDaily = Math.ceil(totalItems / span);
+    }
+    return {
+      topic,
+      deadline,
+      startedAt,
+      plannedDaily,
+      currentPerDay: currentStats.perDay ?? 0,
+    };
+  });
+
+  const points: DailyTrendPoint[] = [];
+  let maxY = 0;
+  let totalSolvedInWindow = 0;
+  let targetSum = 0;
+  let targetDaysCount = 0;
+
+  for (let i = windowDays - 1; i >= 0; i -= 1) {
+    const dateObj = addDays(now, -i);
+    const dateKey = todayKey(dateObj);
+    const mLabel = MONTH_NAMES[dateObj.getMonth()];
+    const dNum = dateObj.getDate();
+
+    const dayLog = store.dailySolved?.[dateKey] ?? {};
+    const byArea: Record<ReviewAreaId, number> = {
+      MSTC: Number(dayLog.MSTC ?? 0) || 0,
+      HPGE: Number(dayLog.HPGE ?? 0) || 0,
+      PSAD: Number(dayLog.PSAD ?? 0) || 0,
+    };
+    const solved = scopeAreas.reduce((sum, a) => sum + byArea[a], 0);
+
+    let target = 0;
+    let hasTopicPlan = false;
+    for (const meta of topicMeta) {
+      if (!meta.deadline) continue;
+      if (dateKey === today) {
+        target += meta.currentPerDay;
+        hasTopicPlan = true;
+      } else if (meta.startedAt && dateKey >= meta.startedAt && dateKey <= meta.deadline) {
+        target += meta.plannedDaily;
+        hasTopicPlan = true;
+      }
+    }
+
+    if (!hasTopicPlan && store.examDate && dateKey <= store.examDate && scopeRemaining > 0) {
+      const examDays = daysUntil(store.examDate, dateObj);
+      if (examDays !== null && examDays > 0) {
+        target = Math.ceil(scopeRemaining / examDays);
+      }
+    }
+
+    if (solved > maxY) maxY = solved;
+    if (target > maxY) maxY = target;
+    totalSolvedInWindow += solved;
+    if (target > 0) {
+      targetSum += target;
+      targetDaysCount += 1;
+    }
+
+    points.push({
+      dateKey,
+      label: `${mLabel} ${dNum}`,
+      shortLabel: `${dateObj.getMonth() + 1}/${dNum}`,
+      solved,
+      target,
+      byArea,
+    });
+  }
+
+  const todayPoint = points[points.length - 1];
+  const todaySolved = todayPoint?.solved ?? 0;
+  const todayTarget = todayPoint?.target ?? 0;
+  const avgSolved = Math.round((totalSolvedInWindow / windowDays) * 10) / 10;
+  const avgTarget =
+    targetDaysCount > 0 ? Math.round((targetSum / targetDaysCount) * 10) / 10 : todayTarget;
+
+  return {
+    points,
+    todaySolved,
+    todayTarget,
+    todayDelta: todaySolved - todayTarget,
+    avgSolved,
+    avgTarget,
+    totalSolvedInWindow,
+    maxY: Math.max(4, maxY),
+  };
+}

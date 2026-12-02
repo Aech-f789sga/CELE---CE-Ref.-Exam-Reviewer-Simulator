@@ -215,6 +215,11 @@ export interface ProgressStore {
    * stays entered. Missing on older ledgers, present on every new one.
    */
   itemCountsZeroed?: boolean;
+  /**
+   * Net solved problem count per local calendar day (`YYYY-MM-DD`), split by
+   * area so daily trend charts compare actual solves against daily targets.
+   */
+  dailySolved?: Record<string, Partial<Record<ReviewAreaId, number>>>;
 }
 
 const STORAGE_PREFIX = 'ce_progress_checker_v1';
@@ -287,6 +292,25 @@ export function loadProgress(ownerId?: string | null): ProgressStore {
           Object.entries(savedSets).map(([id, set]) => [id, { ...set, itemCount: 0 }])
         );
 
+    const cleanDailySolved: Record<string, Partial<Record<ReviewAreaId, number>>> = {};
+    if (parsed.dailySolved && typeof parsed.dailySolved === 'object') {
+      for (const [dateKey, perArea] of Object.entries(parsed.dailySolved)) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey) || !perArea || typeof perArea !== 'object') {
+          continue;
+        }
+        const entry: Partial<Record<ReviewAreaId, number>> = {};
+        for (const areaId of ['MSTC', 'HPGE', 'PSAD'] as const) {
+          const val = Number((perArea as Record<string, unknown>)[areaId]);
+          if (Number.isFinite(val) && val > 0) {
+            entry[areaId] = Math.round(val);
+          }
+        }
+        if (Object.keys(entry).length > 0) {
+          cleanDailySolved[dateKey] = entry;
+        }
+      }
+    }
+
     return {
       version: 1,
       sets,
@@ -305,6 +329,7 @@ export function loadProgress(ownerId?: string | null): ProgressStore {
         parsed.areaNotes && typeof parsed.areaNotes === 'object' ? parsed.areaNotes : {},
       setNotes: parsed.setNotes && typeof parsed.setNotes === 'object' ? parsed.setNotes : {},
       itemCountsZeroed: true,
+      ...(Object.keys(cleanDailySolved).length > 0 ? { dailySolved: cleanDailySolved } : {}),
       ...(curriculum ? { curriculum } : {}),
     };
   } catch {
@@ -535,68 +560,171 @@ export function setsForTopic(topicId: string, sets: ProblemSetDef[] = PROBLEM_SE
  * effect sees exactly one write per action.
  */
 
+function resolveAreaForTopic(store: ProgressStore, topicId: string): ReviewAreaId | null {
+  const custom = store.curriculum?.topics.find((t) => t.id === topicId);
+  if (custom) return custom.area;
+  const builtin = REVIEW_TOPICS.find((t) => t.id === topicId);
+  if (builtin) return builtin.area;
+  if (topicId === 'ut-mstc') return 'MSTC';
+  if (topicId === 'ut-hpge') return 'HPGE';
+  if (topicId === 'ut-psad') return 'PSAD';
+  return null;
+}
+
+function recordDailySolvedDelta(
+  store: ProgressStore,
+  def: ProblemSetDef,
+  delta: number,
+  now: Date
+): Record<string, Partial<Record<ReviewAreaId, number>>> | undefined {
+  if (delta === 0) return store.dailySolved;
+  const area = resolveAreaForTopic(store, def.topicId);
+  if (!area) return store.dailySolved;
+  const day = todayKey(now);
+  const existingDay = store.dailySolved?.[day] ?? {};
+  const nextVal = Math.max(0, (existingDay[area] ?? 0) + delta);
+  const nextDay: Partial<Record<ReviewAreaId, number>> = { ...existingDay };
+  if (nextVal > 0) {
+    nextDay[area] = nextVal;
+  } else {
+    delete nextDay[area];
+  }
+  const nextDailySolved = { ...(store.dailySolved ?? {}) };
+  if (Object.keys(nextDay).length > 0) {
+    nextDailySolved[day] = nextDay;
+  } else {
+    delete nextDailySolved[day];
+  }
+  return Object.keys(nextDailySolved).length > 0 ? nextDailySolved : undefined;
+}
+
 function withSet(
   store: ProgressStore,
   def: ProblemSetDef,
-  update: (set: SetProgress) => SetProgress
+  update: (set: SetProgress) => SetProgress,
+  now: Date = new Date()
 ): ProgressStore {
   const current = setProgressFor(store, def);
-  return { ...store, sets: { ...store.sets, [def.id]: update(current) } };
+  const updated = update(current);
+  const prevCount = current.answered.filter((n) => n >= 1 && n <= current.itemCount).length;
+  const nextCount = updated.answered.filter((n) => n >= 1 && n <= updated.itemCount).length;
+  const dailySolved = recordDailySolvedDelta(store, def, nextCount - prevCount, now);
+  const nextStore: ProgressStore = {
+    ...store,
+    sets: { ...store.sets, [def.id]: updated },
+  };
+  if (dailySolved) {
+    nextStore.dailySolved = dailySolved;
+  } else {
+    delete nextStore.dailySolved;
+  }
+  return nextStore;
 }
 
 export function toggleAnswered(
   store: ProgressStore,
   def: ProblemSetDef,
-  item: number
+  item: number,
+  now: Date = new Date()
 ): ProgressStore {
-  return withSet(store, def, (set) => {
-    const has = set.answered.includes(item);
-    return {
-      ...set,
-      answered: has ? set.answered.filter((n) => n !== item) : [...set.answered, item].sort((a, b) => a - b),
-    };
-  });
+  return withSet(
+    store,
+    def,
+    (set) => {
+      const has = set.answered.includes(item);
+      return {
+        ...set,
+        answered: has ? set.answered.filter((n) => n !== item) : [...set.answered, item].sort((a, b) => a - b),
+      };
+    },
+    now
+  );
 }
 
 export function setItemDifficulty(
   store: ProgressStore,
   def: ProblemSetDef,
   item: number,
-  level: Difficulty | null
+  level: Difficulty | null,
+  now: Date = new Date()
 ): ProgressStore {
-  return withSet(store, def, (set) => {
-    const difficulty = { ...set.difficulty };
-    if (level) {
-      difficulty[item] = level;
-    } else {
-      delete difficulty[item];
-    }
-    // Flagging an item implies it has been worked; clearing the flag does not
-    // un-answer it, because the two are separate judgements.
-    const answered =
-      level && !set.answered.includes(item)
-        ? [...set.answered, item].sort((a, b) => a - b)
-        : set.answered;
-    return { ...set, difficulty, answered };
-  });
+  return withSet(
+    store,
+    def,
+    (set) => {
+      const difficulty = { ...set.difficulty };
+      if (level) {
+        difficulty[item] = level;
+      } else {
+        delete difficulty[item];
+      }
+      // Flagging an item implies it has been worked; clearing the flag does not
+      // un-answer it, because the two are separate judgements.
+      const answered =
+        level && !set.answered.includes(item)
+          ? [...set.answered, item].sort((a, b) => a - b)
+          : set.answered;
+      return { ...set, difficulty, answered };
+    },
+    now
+  );
 }
 
 export function setItemCount(
   store: ProgressStore,
   def: ProblemSetDef,
-  count: number
+  count: number,
+  now: Date = new Date()
 ): ProgressStore {
   const itemCount = Math.min(500, Math.max(0, Math.round(count) || 0));
-  return withSet(store, def, (set) => ({
-    ...set,
-    itemCount,
-    // Shrinking a set must not leave ticks pointing at items that no longer
-    // exist; they would silently inflate every total.
-    answered: set.answered.filter((n) => n >= 1 && n <= itemCount),
-    difficulty: Object.fromEntries(
-      Object.entries(set.difficulty).filter(([item]) => Number(item) >= 1 && Number(item) <= itemCount)
-    ),
-  }));
+  return withSet(
+    store,
+    def,
+    (set) => ({
+      ...set,
+      itemCount,
+      // Shrinking a set must not leave ticks pointing at items that no longer
+      // exist; they would silently inflate every total.
+      answered: set.answered.filter((n) => n >= 1 && n <= itemCount),
+      difficulty: Object.fromEntries(
+        Object.entries(set.difficulty).filter(([item]) => Number(item) >= 1 && Number(item) <= itemCount)
+      ),
+    }),
+    now
+  );
+}
+
+export function markAllSetAnswered(
+  store: ProgressStore,
+  def: ProblemSetDef,
+  now: Date = new Date()
+): ProgressStore {
+  return withSet(
+    store,
+    def,
+    (set) => ({
+      ...set,
+      answered: Array.from({ length: set.itemCount }, (_, i) => i + 1),
+    }),
+    now
+  );
+}
+
+export function clearSetProgress(
+  store: ProgressStore,
+  def: ProblemSetDef,
+  now: Date = new Date()
+): ProgressStore {
+  return withSet(
+    store,
+    def,
+    (set) => ({
+      itemCount: set.itemCount,
+      answered: [],
+      difficulty: {},
+    }),
+    now
+  );
 }
 
 /**

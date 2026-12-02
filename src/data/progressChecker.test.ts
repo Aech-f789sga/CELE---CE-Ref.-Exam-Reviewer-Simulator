@@ -392,3 +392,20 @@ test('total per day adds the suggested pace across the whole custom curriculum',
   // Two days left: 10/2 + 20/2, and the third topic has no deadline.
   assert.equal(overall.dueToday, 15);
 });
+
+test('dailySolved logs net solved items per area per day across ticks, unticks, and clear', () => {
+  const now = new Date(2026, 11, 2);
+  let store = emptyStore();
+  const curriculum = resolveCurriculum(store, false);
+  const mstcSet = setsForTopic('ut-mstc', curriculum.sets)[0];
+
+  store = setItemCount(store, mstcSet, 10, now);
+  store = toggleAnswered(store, mstcSet, 1, now);
+  store = toggleAnswered(store, mstcSet, 2, now);
+  store = setItemDifficulty(store, mstcSet, 3, 'hard', now);
+  assert.equal(store.dailySolved?.['2026-12-02']?.MSTC, 3);
+
+  store = toggleAnswered(store, mstcSet, 2, now);
+  assert.equal(store.dailySolved?.['2026-12-02']?.MSTC, 2);
+});
+
