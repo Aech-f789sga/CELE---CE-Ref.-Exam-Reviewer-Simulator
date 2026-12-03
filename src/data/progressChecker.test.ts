@@ -529,5 +529,30 @@ test('leftToday counts unanswered items remaining for today per topic and overal
   assert.equal(overall.leftToday, 0);
 });
 
+test('leftToday stays accurate when dailySolved has legacy or deleted-topic counts from today', () => {
+  const now = new Date(2026, 11, 3);
+  let store = emptyStore();
+  const curriculum = resolveCurriculum(store, false);
+  const mstcSet = setsForTopic('ut-mstc', curriculum.sets)[0];
+  const hpgeSet = setsForTopic('ut-hpge', curriculum.sets)[0];
+  const topicIds = curriculum.topics.map((t) => t.id);
+
+  // Two planned topics needing 8 + 5 = 13 items today, none solved in those topics yet
+  store = setItemCount(store, mstcSet, 58, now);
+  store = setItemCount(store, hpgeSet, 25, now);
+  store = setTopicDeadline(store, 'ut-mstc', '2026-12-11', now);
+  store = setTopicDeadline(store, 'ut-hpge', '2026-12-08', now);
+
+  // Simulate legacy solves recorded only in dailySolved earlier today (before dailySolvedByTopic)
+  store = {
+    ...store,
+    dailySolved: { '2026-12-03': { MSTC: 80, HPGE: 12 } },
+  };
+
+  const overall = computeOverall(store, topicIds, now, curriculum.sets);
+  assert.equal(overall.todayTarget, 13);
+  assert.equal(overall.leftToday, 13);
+});
+
 
 

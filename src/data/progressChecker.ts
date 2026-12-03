@@ -614,12 +614,8 @@ export function computeOverall(
   };
 
   let sumTopicLeft = 0;
-  let sumTopicSolvedToday = 0;
-  const scopeAreas = new Set<ReviewAreaId>();
 
   for (const topicId of topicIds) {
-    const areaId = resolveAreaForTopic(store, topicId);
-    if (areaId) scopeAreas.add(areaId);
     const stats = computeTopicStats(topicId, store, now, sets);
     totals.totalItems += stats.totalItems;
     totals.answered += stats.answered;
@@ -627,19 +623,12 @@ export function computeOverall(
     totals.dueToday += stats.perDay ?? 0;
     totals.todayTarget += stats.todayTarget ?? 0;
     sumTopicLeft += stats.leftToday ?? 0;
-    sumTopicSolvedToday += stats.solvedToday;
     if (stats.isComplete) totals.topicsComplete += 1;
     if (stats.isOverdue) totals.topicsOverdue += 1;
     for (const level of DIFFICULTIES) totals.difficulties[level] += stats.difficulties[level];
   }
 
-  // Backwards compatibility: if earlier solves today were recorded only in
-  // `dailySolved` (without `dailySolvedByTopic`), subtract that remainder once.
-  const areaList = scopeAreas.size > 0 ? Array.from(scopeAreas) : (['MSTC', 'HPGE', 'PSAD'] as const);
-  const recordedAreaToday = solvedOn(store, now, areaList);
-  const unattributedToday = Math.max(0, recordedAreaToday - sumTopicSolvedToday);
-  totals.leftToday = Math.max(0, sumTopicLeft - unattributedToday);
-
+  totals.leftToday = sumTopicLeft;
   totals.percent = totals.totalItems > 0 ? Math.round((totals.answered / totals.totalItems) * 100) : 0;
   return totals;
 }

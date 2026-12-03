@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CalendarDays, X } from 'lucide-react';
+import { CalendarDays, Check, X } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import {
@@ -15,6 +15,7 @@ import {
   AREA_ACCENTS,
   getUpcomingDeadlines,
   getUrgentDeadlineTopics,
+  isTopicDoneForToday,
   type DeadlineUrgencyKind,
 } from '../../data/progressDashboard';
 
@@ -142,6 +143,8 @@ export function DeadlinePriorityBubble({
   const isFallback = !hasUrgent && upcomingTopics.length > 0;
   const shownTopics = hasUrgent ? urgentTopics : upcomingTopics;
   const hasItems = shownTopics.length > 0;
+  const doneTodayCount = shownTopics.filter((item) => isTopicDoneForToday(item.stats)).length;
+  const allDoneToday = hasItems && doneTodayCount === shownTopics.length;
 
   // Off the Progress Checker the bubble is only a reminder of work due this
   // week. The upcoming fallback is context for the deadline panel, not an
@@ -155,6 +158,9 @@ export function DeadlinePriorityBubble({
   const avoidThemeOverlay =
     themeConfig.id === 'particle_flow' || themeConfig.id === 'cyberdeck_2077';
 
+  const doneText = isDark ? '#34d399' : '#047857';
+  const doneBg = 'rgba(16, 185, 129, 0.16)';
+
   const bubbleBg =
     hasUrgent && topUrgency
       ? isDark
@@ -162,26 +168,29 @@ export function DeadlinePriorityBubble({
         : themeConfig.bgCard
       : themeConfig.bgCard;
 
-  const bubbleBorder =
-    hasUrgent && topUrgency
-      ? isDark
-        ? topUrgency.dark
-        : topUrgency.light
-      : themeConfig.border;
+  const bubbleBorder = allDoneToday
+    ? doneText
+    : hasUrgent && topUrgency
+    ? isDark
+      ? topUrgency.dark
+      : topUrgency.light
+    : themeConfig.border;
 
-  const bubbleCountColor =
-    hasUrgent && topUrgency
-      ? isDark
-        ? topUrgency.dark
-        : topUrgency.light
-      : themeConfig.textMuted;
+  const bubbleCountColor = allDoneToday
+    ? doneText
+    : hasUrgent && topUrgency
+    ? isDark
+      ? topUrgency.dark
+      : topUrgency.light
+    : themeConfig.textMuted;
 
-  const bubbleCountBg =
-    hasUrgent && topUrgency
-      ? isDark
-        ? topUrgency.bgDark
-        : topUrgency.bgLight
-      : themeConfig.bgCardSubtle;
+  const bubbleCountBg = allDoneToday
+    ? doneBg
+    : hasUrgent && topUrgency
+    ? isDark
+      ? topUrgency.bgDark
+      : topUrgency.bgLight
+    : themeConfig.bgCardSubtle;
 
   return (
     <div
@@ -211,9 +220,13 @@ export function DeadlinePriorityBubble({
               </p>
               <p className="text-xs" style={{ color: themeConfig.textMuted }}>
                 {hasUrgent
-                  ? `${urgentTopics.length} topic${urgentTopics.length === 1 ? '' : 's'} due within 7 days · click to jump`
+                  ? `${urgentTopics.length} topic${urgentTopics.length === 1 ? '' : 's'} due within 7 days${
+                      doneTodayCount > 0 ? ` · ${doneTodayCount} done for the day` : ' · click to jump'
+                    }`
                   : isFallback
-                  ? 'Nothing due in 7 days · nearest deadlines next'
+                  ? `Nothing due in 7 days · ${
+                      doneTodayCount > 0 ? `${doneTodayCount} done for the day` : 'nearest deadlines next'
+                    }`
                   : 'No deadlines set yet'}
               </p>
             </div>
@@ -248,6 +261,9 @@ export function DeadlinePriorityBubble({
                 const uText = isDark ? uStyle.dark : uStyle.light;
                 const uBg = isDark ? uStyle.bgDark : uStyle.bgLight;
                 const isHovered = hoveredId === item.topic.id;
+                const dailyGoal = item.stats.todayTarget ?? item.stats.perDay ?? 0;
+                const doneForToday = isTopicDoneForToday(item.stats);
+                const leftToday = item.stats.leftToday ?? 0;
                 return (
                   <button
                     key={item.topic.id}
@@ -286,10 +302,30 @@ export function DeadlinePriorityBubble({
                         style={{ color: themeConfig.textMuted }}
                       >
                         {item.stats.totalItems > 0
-                          ? `${item.stats.answered}/${item.stats.totalItems} items · ${item.stats.perDay ?? 0}/day`
+                          ? `${item.stats.answered}/${item.stats.totalItems} items · ${dailyGoal}/day · ${item.countdown.dateLabel}`
                           : `Set items · ${item.countdown.dateLabel}`}
-                        {item.stats.totalItems > 0 ? ` · ${item.countdown.dateLabel}` : ''}
                       </p>
+                      {item.stats.totalItems > 0 && (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {doneForToday ? (
+                            <span
+                              data-priority-done-today="true"
+                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[0.68rem] font-bold"
+                              style={{ backgroundColor: doneBg, color: doneText }}
+                            >
+                              <Check className="w-3 h-3 shrink-0" aria-hidden />
+                              Done for the day
+                            </span>
+                          ) : (
+                            <span
+                              className="text-[0.68rem] font-tech-mono tabular-nums font-semibold"
+                              style={{ color: themeConfig.textMuted }}
+                            >
+                              {leftToday} left today
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </div>
 
                     <div className="text-right shrink-0 space-y-0.5">
@@ -347,6 +383,15 @@ export function DeadlinePriorityBubble({
               : `Next ${nearest.countdown.primaryLabel}`
             : '7-day priority'}
         </span>
+        {allDoneToday && (
+          <span
+            className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[0.68rem] font-bold"
+            style={{ backgroundColor: doneBg, color: doneText }}
+          >
+            <Check className="w-3 h-3 shrink-0" aria-hidden />
+            Done
+          </span>
+        )}
         <span
           className="min-w-6 h-6 px-1.5 rounded-full inline-flex items-center justify-center font-tech-mono tabular-nums text-xs font-bold"
           style={{

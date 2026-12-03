@@ -1151,7 +1151,7 @@ export function ProgressChecker({
             <span className="text-xs sm:text-sm" style={{ color: palette.muted }}>
               {totalPlannedTopics} topic{totalPlannedTopics === 1 ? '' : 's'}
             </span>
-            {(overall.totalItems > 0 || overall.todayTarget > 0) ? (
+            {(overall.todayTarget > 0 || (totalPlannedTopics > 0 && overall.totalItems > 0)) ? (
               <>
                 <span
                   className="h-4 w-px shrink-0"

@@ -8,6 +8,7 @@ import {
   formatDeadlineCountdown,
   getUpcomingDeadlines,
   getUrgentDeadlineTopics,
+  isTopicDoneForToday,
 } from './progressDashboard';
 import {
   emptyStore,
@@ -227,3 +228,25 @@ test('buildSmoothTrendPath emits cubic Bezier curves clamped strictly within cha
   }
 });
 
+test('isTopicDoneForToday marks topics whose daily quota is answered today as done for the day', () => {
+  assert.equal(
+    isTopicDoneForToday(makeStats({ totalItems: 0, remaining: 0, deadline: '2026-12-09', todayTarget: 0, leftToday: 0 })),
+    false
+  );
+  assert.equal(
+    isTopicDoneForToday(makeStats({ totalItems: 40, remaining: 40, deadline: undefined, todayTarget: null, leftToday: null })),
+    false
+  );
+  assert.equal(
+    isTopicDoneForToday(makeStats({ totalItems: 40, answered: 5, remaining: 35, deadline: '2026-12-09', todayTarget: 8, solvedToday: 5, leftToday: 3 })),
+    false
+  );
+  assert.equal(
+    isTopicDoneForToday(makeStats({ totalItems: 40, answered: 8, remaining: 32, deadline: '2026-12-09', todayTarget: 8, solvedToday: 8, leftToday: 0 })),
+    true
+  );
+  assert.equal(
+    isTopicDoneForToday(makeStats({ totalItems: 40, answered: 40, remaining: 0, isComplete: true, deadline: '2026-12-09', todayTarget: 8, leftToday: 0 })),
+    true
+  );
+});

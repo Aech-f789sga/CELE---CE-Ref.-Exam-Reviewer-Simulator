@@ -2,6 +2,21 @@
   "note": "Release notes shown in the update prompt and the What's new panel. Newest first. Edit this file only — src/data/changelog.ts imports it and re-fetches it from the network so a stale tab can name the build it is about to receive.",
   "releases": [
     {
+      "version": "1.26.1",
+      "date": "2026-12-03",
+      "title": "Accurate daily items left & Priority Deadlines daily completion",
+      "changes": [
+        {
+          "kind": "fixed",
+          "text": "Fixed the items-left indicator beside Total probs per day showing 0 when planned topics still had unanswered items for the day due to earlier area-level or deleted-topic logs."
+        },
+        {
+          "kind": "improved",
+          "text": "Priority Deadlines now marks topics as Done for the day in green once you have answered their recommended items per day, and shows how many items remain today on active topics."
+        }
+      ]
+    },
+    {
       "version": "1.26.0",
       "date": "2026-12-03",
       "title": "Theory of Structures joins By topics",

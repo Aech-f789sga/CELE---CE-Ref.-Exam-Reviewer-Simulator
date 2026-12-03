@@ -542,3 +542,15 @@ export function getUpcomingDeadlines(
   return upcoming.slice(0, Math.max(1, limit));
 }
 
+/**
+ * True when a topic with a deadline has answered at least today's recommended
+ * daily item count (`leftToday === 0`), or is already 100% complete.
+ */
+export function isTopicDoneForToday(stats: TopicStats): boolean {
+  if (stats.totalItems <= 0) return false;
+  if (stats.isComplete) return true;
+  if (!stats.deadline || stats.leftToday === null) return false;
+  const dailyTarget = stats.todayTarget ?? stats.perDay ?? 0;
+  return dailyTarget > 0 && stats.leftToday === 0;
+}
+
