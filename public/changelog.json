@@ -21,6 +21,10 @@
         {
           "kind": "improved",
           "text": "The Difficulty card says how much of the paper is still unrated: the ring now reads 161 flagged of 425, and a fourth line under Easy, Medium and Hard counts the problems with no difficulty marked."
+        },
+        {
+          "kind": "fixed",
+          "text": "By topics was showing a fraction of what each booklet holds — Algebra 12 items instead of 125, Statics 24 instead of 176, Fluid Mechanics 54 instead of 148. A build in early December had replaced six banks with a handful of sample items; all 1,336 transcribed items are back, and a test now fails if any subject ever drops below what its booklet holds."
         }
       ]
     },

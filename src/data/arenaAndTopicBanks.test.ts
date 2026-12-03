@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   TOPICS,
   TOPIC_QUESTIONS,
+  TOPIC_SUBJECTS,
   planTopicDrill,
   pickTopicQuestions,
   topicCount,
@@ -54,9 +55,11 @@ test('topicBanks: every topic has keyed or pending items and drill planning sums
   });
   assert.equal(plan.rows.length, 3);
   assert.equal(plan.rows[0].count, topicCount('bm-algebra'));
-  assert.equal(plan.rows[1].count, 4);
-  assert.equal(plan.rows[2].count, 4);
-  assert.equal(plan.draw, plan.rows[0].count + 8);
+  // A quota is clamped to the pool, so the expectation is derived rather than
+  // assumed: Fluid Properties holds fewer than four items in the real booklet.
+  assert.equal(plan.rows[1].count, Math.min(4, topicCount('cal-diff')));
+  assert.equal(plan.rows[2].count, Math.min(4, topicCount('fluid-properties')));
+  assert.equal(plan.draw, plan.rows[0].count + plan.rows[1].count + plan.rows[2].count);
 
   const drawn = pickTopicQuestions({ 'bm-algebra': 3, 'stat-forces': 3 });
   assert.equal(drawn.length, 6);
@@ -65,6 +68,38 @@ test('topicBanks: every topic has keyed or pending items and drill planning sums
     [1, 2, 3, 4, 5, 6]
   );
   assert.ok(TOPIC_QUESTIONS.length >= 700);
+});
+
+/**
+ * The banks are transcriptions of printed booklets, so their size is a fact
+ * about the source, not a preference. Commit b811b50 once replaced six of them
+ * with a handful of sample items — every gate stayed green, because "each topic
+ * has at least one item" was all that was asserted, and the by-topic counts
+ * silently fell from 1,336 items to 740. These floors are the canary: a bank may
+ * only ever grow.
+ */
+test('topicBanks: no subject has lost items against its transcribed booklet', () => {
+  const floors: Record<string, number> = {
+    BasicMath: 269,
+    Calculus: 137,
+    Statics: 176,
+    FluidMech: 148,
+    Physics: 90,
+    Strength: 227,
+    Hydraulics: 178,
+    ProbStat: 111,
+  };
+
+  for (const subject of TOPIC_SUBJECTS) {
+    const held = TOPICS.filter((t) => t.subject === subject.id).reduce(
+      (sum, t) => sum + topicCount(t.id),
+      0
+    );
+    assert.ok(
+      held >= floors[subject.id],
+      `${subject.name} holds ${held} items, but its booklet was transcribed to at least ${floors[subject.id]}`
+    );
+  }
 });
 
 test('arenaCatalog: over 100 skills per rarity, strictly increasing SP cost by rarity, no duplicate clones, and level-based scaling', () => {
