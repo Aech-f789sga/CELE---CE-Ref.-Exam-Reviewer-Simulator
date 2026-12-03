@@ -10,12 +10,15 @@ import {
   computeSetStats,
   computeTopicStats,
   daysUntil,
+  deleteTopic,
   emptyStore,
+  loadProgress,
   moveSet,
   moveTopic,
   renameSet,
   renameTopic,
   resolveCurriculum,
+  saveProgress,
   setAreaNote,
   setExamDate,
   setSetNote,
@@ -423,4 +426,58 @@ test('solvedOn totals the day net solves and can be narrowed to areas', () => {
   // A day with no log is zero, not yesterday's number.
   assert.equal(solvedOn(store, new Date(2026, 11, 4)), 0);
 });
+
+test('deleteTopic removes the topic, its sets, notes, and deadlines without resurrecting on reload', () => {
+  const memory = new Map<string, string>();
+  const prevStorage = (globalThis as { localStorage?: Storage }).localStorage;
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (k: string) => memory.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        memory.set(k, v);
+      },
+      removeItem: (k: string) => {
+        memory.delete(k);
+      },
+      clear: () => memory.clear(),
+    },
+  });
+
+  try {
+    const now = new Date(2026, 11, 3);
+    let store = emptyStore();
+    let curriculum = resolveCurriculum(store, false);
+    const mstcSet = setsForTopic('ut-mstc', curriculum.sets)[0];
+    store = setItemCount(store, mstcSet, 10, now);
+    store = toggleAnswered(store, mstcSet, 1, now);
+    store = setSetNote(store, mstcSet.id, 'Keep track of trig identities');
+    store = setTopicDeadline(store, 'ut-mstc', '2026-12-10', now);
+
+    store = deleteTopic(store, curriculum, 'ut-mstc');
+    curriculum = resolveCurriculum(store, false);
+    assert.equal(curriculum.topics.some((t) => t.id === 'ut-mstc'), false);
+    assert.equal(curriculum.sets.some((s) => s.id === mstcSet.id), false);
+    assert.equal(store.sets[mstcSet.id], undefined);
+    assert.equal(store.setNotes?.[mstcSet.id], undefined);
+    assert.equal(store.topicDeadlines['ut-mstc'], undefined);
+    assert.equal(store.topicStartedAt['ut-mstc'], undefined);
+    // Daily solved history stays preserved for analytics continuity
+    assert.equal(store.dailySolved?.['2026-12-03']?.MSTC, 1);
+
+    // Deleting every remaining topic persists cleanly across reload
+    for (const remainingTopic of [...curriculum.topics]) {
+      store = deleteTopic(store, resolveCurriculum(store, false), remainingTopic.id);
+    }
+    saveProgress('delete-test-user', store);
+    const reloaded = loadProgress('delete-test-user');
+    assert.deepEqual(resolveCurriculum(reloaded, false).topics, []);
+    assert.deepEqual(resolveCurriculum(reloaded, false).sets, []);
+  } finally {
+    if (prevStorage !== undefined) {
+      Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: prevStorage });
+    }
+  }
+});
+
 

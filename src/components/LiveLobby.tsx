@@ -132,13 +132,19 @@ export function LiveLobby({ room, players, uid, onLeave }: Props) {
         </div>
 
         {room.mode === 'coop' && (
-          <p className="mt-4 rounded-xl border border-cyan-500/30 bg-cyan-500/10 px-3 py-2 text-[11.5px] leading-relaxed text-cyan-100">
+          <p
+            className="mt-4 rounded-xl border border-cyan-500/30 bg-cyan-500/10 px-3 py-2 text-[11.5px] leading-relaxed"
+            style={{ color: themeConfig.textPrimary }}
+          >
             Co-op: you all share one paper. Split up across the items — whoever gets there first
             answers it, and if two of you disagree the choice with the most picks wins.
           </p>
         )}
         {room.mode === 'versus' && (
-          <p className="mt-4 rounded-xl border border-fuchsia-500/30 bg-fuchsia-500/10 px-3 py-2 text-[11.5px] leading-relaxed text-fuchsia-100">
+          <p
+            className="mt-4 rounded-xl border border-fuchsia-500/30 bg-fuchsia-500/10 px-3 py-2 text-[11.5px] leading-relaxed"
+            style={{ color: themeConfig.textPrimary }}
+          >
             Versus: same paper, your own score. You will see which items your opponent has answered
             as you go, but never what they picked.
           </p>
@@ -217,7 +223,10 @@ export function LiveLobby({ room, players, uid, onLeave }: Props) {
         </ul>
 
         {error && (
-          <p className="mt-3 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-[11.5px] text-rose-200">
+          <p
+            className="mt-3 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-[11.5px]"
+            style={{ color: themeConfig.category === 'dark' ? '#fecdd3' : '#be123c' }}
+          >
             {error}
           </p>
         )}

@@ -9,6 +9,8 @@ import { useLiveRoom } from '../hooks/useLiveRoom';
 import { leaveRoom } from '../services/liveRooms';
 import { loadAdventurerProfile } from '../services/arenaProfile';
 import { joinOrSyncArenaPlayer } from '../services/arenaRooms';
+import { loadTermBook } from '../services/formulaCards';
+import { termBookReady } from '../data/livePaper';
 import type { AdventurerProfile } from '../data/arenaTypes';
 import { LiveHub } from './LiveHub';
 import { LiveLobby } from './LiveLobby';
@@ -73,8 +75,29 @@ function LiveSessionBody({ onExit, locked = false }: Props) {
   const [code, setCode] = useState<string | null>(null);
   const [adventurerProfile, setAdventurerProfile] = useState<AdventurerProfile | null>(null);
   const [sanctumOpen, setSanctumOpen] = useState(false);
+  const [termBookLoaded, setTermBookLoaded] = useState<boolean>(() => termBookReady());
 
   const live = useLiveRoom(code, uid);
+  const isTermsRoom = live.room?.config.kind === 'terms';
+
+  useEffect(() => {
+    if (!isTermsRoom) return;
+    if (termBookReady()) {
+      setTermBookLoaded(true);
+      return;
+    }
+    let cancelled = false;
+    void loadTermBook()
+      .then(() => {
+        if (!cancelled) setTermBookLoaded(true);
+      })
+      .catch(() => {
+        if (!cancelled) setTermBookLoaded(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isTermsRoom]);
 
   // Hydrate Adventurer RPG profile whenever signed-in UID resolves
   useEffect(() => {
@@ -178,10 +201,21 @@ function LiveSessionBody({ onExit, locked = false }: Props) {
             Back to rooms
           </button>
         </div>
+      ) : isTermsRoom && !termBookReady() && !termBookLoaded ? (
+        <div
+          className="flex min-h-[40vh] items-center justify-center gap-2 text-[12.5px]"
+          style={{ color: themeConfig.textSecondary }}
+        >
+          <Loader2 className="h-4 w-4 animate-spin" style={{ color: themeConfig.accent }} />
+          Loading Term Quiz definitions…
+        </div>
       ) : live.room.mode === 'arena' ? (
         !live.arenaState || !adventurerProfile ? (
-          <div className="flex min-h-[40vh] items-center justify-center gap-2 text-[12.5px] text-slate-400">
-            <Loader2 className="h-4 w-4 animate-spin" />
+          <div
+            className="flex min-h-[40vh] items-center justify-center gap-2 text-[12.5px]"
+            style={{ color: themeConfig.textSecondary }}
+          >
+            <Loader2 className="h-4 w-4 animate-spin" style={{ color: themeConfig.accent }} />
             Syncing Guild Arena room {live.room.code}…
           </div>
         ) : live.room.phase === 'lobby' ? (

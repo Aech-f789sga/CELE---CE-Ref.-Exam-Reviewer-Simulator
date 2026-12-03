@@ -387,7 +387,10 @@ export function LiveHub({ onJoined, onExit, adventurerProfile, onOpenSanctum }: 
       )}
 
       {error && (
-        <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3.5 py-2.5 text-[12px] text-rose-200">
+        <div
+          className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3.5 py-2.5 text-[12px]"
+          style={{ color: themeConfig.category === 'dark' ? '#fecdd3' : '#be123c' }}
+        >
           {error}
         </div>
       )}
@@ -426,7 +429,7 @@ export function LiveHub({ onJoined, onExit, adventurerProfile, onOpenSanctum }: 
 
           {/* Visibility */}
           <section>
-            <h3 className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">
+            <h3 className="text-[10px] font-bold uppercase tracking-[0.16em]" style={{ color: themeConfig.textMuted }}>
               Who can join
             </h3>
             <div className="mt-2 grid gap-2 sm:grid-cols-2">
@@ -448,17 +451,26 @@ export function LiveHub({ onJoined, onExit, adventurerProfile, onOpenSanctum }: 
           {/* What to sit */}
           <section>
             <div className="flex items-center justify-between">
-              <h3 className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">
+              <h3 className="text-[10px] font-bold uppercase tracking-[0.16em]" style={{ color: themeConfig.textMuted }}>
                 What you are sitting
               </h3>
               <button
                 type="button"
                 onClick={() => patch({ surprise: !config.surprise })}
-                className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition-colors cursor-pointer ${
+                className="flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition-colors cursor-pointer"
+                style={
                   config.surprise
-                    ? 'border-fuchsia-500/50 bg-fuchsia-500/15 text-fuchsia-200'
-                    : 'border-slate-800 bg-slate-900 text-slate-400 hover:text-white'
-                }`}
+                    ? {
+                        borderColor: themeConfig.accent,
+                        backgroundColor: themeConfig.accentBadge,
+                        color: themeConfig.accent,
+                      }
+                    : {
+                        borderColor: themeConfig.border,
+                        backgroundColor: themeConfig.bgCardSubtle,
+                        color: themeConfig.textSecondary,
+                      }
+                }
               >
                 <Sparkles className="h-3.5 w-3.5" />
                 Surprise me
@@ -494,7 +506,14 @@ export function LiveHub({ onJoined, onExit, adventurerProfile, onOpenSanctum }: 
             {config.kind === 'drill' ? (
               <div className="mt-3 space-y-3">
                 {config.surprise ? (
-                  <p className="rounded-xl border border-fuchsia-500/30 bg-fuchsia-500/10 px-3 py-2 text-[11.5px] text-fuchsia-100">
+                  <p
+                    className="rounded-xl border px-3 py-2 text-[11.5px]"
+                    style={{
+                      borderColor: `${themeConfig.accent}55`,
+                      backgroundColor: themeConfig.accentBadge,
+                      color: themeConfig.textPrimary,
+                    }}
+                  >
                     The topics and the items will be drawn at random when you start. Three topics are
                     picked from the keyed banks.
                   </p>
@@ -553,12 +572,22 @@ export function LiveHub({ onJoined, onExit, adventurerProfile, onOpenSanctum }: 
             ) : config.kind === 'terms' ? (
               <div className="mt-3 space-y-3">
                 {!termBookReady() ? (
-                  <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11.5px] text-amber-100">
+                  <p
+                    className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[11.5px]"
+                    style={{ color: themeConfig.textPrimary }}
+                  >
                     Downloading the definition book from ce-cards.vercel.app. If this stays here,
                     open Formula Cards once — the term room draws from the same book.
                   </p>
                 ) : config.surprise ? (
-                  <p className="rounded-xl border border-fuchsia-500/30 bg-fuchsia-500/10 px-3 py-2 text-[11.5px] text-fuchsia-100">
+                  <p
+                    className="rounded-xl border px-3 py-2 text-[11.5px]"
+                    style={{
+                      borderColor: `${themeConfig.accent}55`,
+                      backgroundColor: themeConfig.accentBadge,
+                      color: themeConfig.textPrimary,
+                    }}
+                  >
                     Three decks and the items are drawn at random when you start, out of{' '}
                     {decks.length} decks.
                   </p>
@@ -652,14 +681,14 @@ export function LiveHub({ onJoined, onExit, adventurerProfile, onOpenSanctum }: 
                       key={s}
                       type="button"
                       onClick={() => patch({ source: s })}
-                      className={`rounded-lg border px-2.5 py-1.5 text-[11.5px] font-semibold transition-colors cursor-pointer ${
-                        config.source === s
-                          ? 'border-cyan-500/60 bg-cyan-500/15 text-cyan-200'
-                          : ''
-                      }`}
+                      className="rounded-lg border px-2.5 py-1.5 text-[11.5px] font-semibold transition-colors cursor-pointer"
                       style={
                         config.source === s
-                          ? undefined
+                          ? {
+                              borderColor: themeConfig.accent,
+                              backgroundColor: themeConfig.accentBadge,
+                              color: themeConfig.accent,
+                            }
                           : {
                               borderColor: themeConfig.border,
                               backgroundColor: themeConfig.bgCardSubtle,
@@ -673,7 +702,14 @@ export function LiveHub({ onJoined, onExit, adventurerProfile, onOpenSanctum }: 
                 </div>
 
                 {config.surprise ? (
-                  <p className="rounded-xl border border-fuchsia-500/30 bg-fuchsia-500/10 px-3 py-2 text-[11.5px] text-fuchsia-100">
+                  <p
+                    className="rounded-xl border px-3 py-2 text-[11.5px]"
+                    style={{
+                      borderColor: `${themeConfig.accent}55`,
+                      backgroundColor: themeConfig.accentBadge,
+                      color: themeConfig.textPrimary,
+                    }}
+                  >
                     A paper from {config.subject} · {config.source} is chosen at random when you start.
                     A sitting is one fixed set of items, so the area is the only thing to randomise.
                   </p>

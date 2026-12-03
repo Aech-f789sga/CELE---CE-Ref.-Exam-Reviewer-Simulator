@@ -159,9 +159,11 @@ export function LiveExam({ room, players, answers, uid, onExit }: Props) {
     return (
       <Shell onExit={onExit}>
         <div className="rounded-2xl border border-amber-500/40 bg-amber-500/10 px-5 py-6 text-center">
-          <AlertTriangle className="mx-auto h-7 w-7 text-amber-400" />
-          <h3 className="mt-2 font-arnie text-base font-bold text-white">This paper cannot open</h3>
-          <p className="mx-auto mt-1.5 max-w-md text-[12px] leading-relaxed text-amber-100/80">
+          <AlertTriangle className="mx-auto h-7 w-7 text-amber-500" />
+          <h3 className="mt-2 font-arnie text-base font-bold" style={{ color: themeConfig.textPrimary }}>
+            This paper cannot open
+          </h3>
+          <p className="mx-auto mt-1.5 max-w-md text-[12px] leading-relaxed" style={{ color: themeConfig.textSecondary }}>
             One or more items in this room are no longer in your copy of the bank — most likely the
             room was created on a newer build. Reload to pick up the current version, or ask the host
             to open a new room.

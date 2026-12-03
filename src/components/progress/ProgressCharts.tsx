@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { CalendarDays } from 'lucide-react';
 import { DIFFICULTIES, type Difficulty, type ReviewAreaId } from '../../data/progressChecker';
-import { AREA_ACCENTS, type DailyTrendSummary } from '../../data/progressDashboard';
+import { AREA_ACCENTS, buildSmoothTrendPath, type DailyTrendSummary } from '../../data/progressDashboard';
 
 export interface ProgressPalette {
   text: string;
@@ -218,6 +218,22 @@ export function RingAnalyticsRow({
     medium: 'Medium',
     hard: 'Hard',
   };
+  const unflaggedColor = palette.isDark ? '#64748b' : '#94a3b8';
+  const diffSegments = [
+    ...DIFFICULTIES.map((lvl) => ({
+      key: lvl,
+      label: diffLabels[lvl],
+      value: difficulties[lvl],
+      color: diffColors[lvl],
+    })),
+    {
+      key: 'unflagged' as const,
+      label: 'Unflagged',
+      value: unflaggedTotal,
+      color: unflaggedColor,
+    },
+  ];
+  const nonEmptyDiffSlices = diffSegments.filter((s) => s.value > 0).length;
 
   let diffOffset = 0;
   const paceSlices = [
@@ -296,21 +312,21 @@ export function RingAnalyticsRow({
               stroke={palette.track}
               strokeWidth={stroke}
             />
-            {flaggedTotal > 0 &&
-              DIFFICULTIES.map((lvl) => {
-                const val = difficulties[lvl];
-                if (val <= 0) return null;
-                const len = (val / flaggedTotal) * circ;
+            {totalItems > 0 &&
+              diffSegments.map((seg) => {
+                if (seg.value <= 0) return null;
+                const len = (seg.value / totalItems) * circ;
+                const dashLen = nonEmptyDiffSlices > 1 ? Math.max(0.5, len - 1) : len;
                 const el = (
                   <circle
-                    key={lvl}
+                    key={seg.key}
                     cx={size / 2}
                     cy={size / 2}
                     r={radius}
                     fill="none"
-                    stroke={diffColors[lvl]}
+                    stroke={seg.color}
                     strokeWidth={stroke}
-                    strokeDasharray={`${Math.max(0, len - 1)} ${circ}`}
+                    strokeDasharray={`${dashLen} ${circ}`}
                     strokeDashoffset={-diffOffset}
                   />
                 );
@@ -337,41 +353,30 @@ export function RingAnalyticsRow({
           <p className="text-sm font-bold" style={{ color: palette.text }}>
             Difficulty
           </p>
-          {DIFFICULTIES.map((lvl) => {
-            const pct = flaggedTotal > 0 ? Math.round((difficulties[lvl] / flaggedTotal) * 100) : 0;
+          {diffSegments.map((seg) => {
+            const pct = totalItems > 0 ? Math.round((seg.value / totalItems) * 100) : 0;
             return (
-              <div key={lvl} className="flex items-center gap-2 text-xs">
-                <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: diffColors[lvl] }} />
-                <span className="w-14 shrink-0" style={{ color: palette.muted }}>
-                  {diffLabels[lvl]}
+              <div
+                key={seg.key}
+                className="flex items-center gap-2 text-xs"
+                title={`${seg.label}: ${seg.value} of ${totalItems} items (${pct}%)`}
+              >
+                <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: seg.color }} />
+                <span className="w-[4.25rem] shrink-0" style={{ color: palette.muted }}>
+                  {seg.label}
                 </span>
                 <div className="flex-1 min-w-0">
-                  <DualToneBar percent={pct} color={diffColors[lvl]} trackColor={palette.track} height={4} />
+                  <DualToneBar percent={pct} color={seg.color} trackColor={palette.track} height={4} />
                 </div>
+                <span className="w-9 text-right font-tech-mono tabular-nums shrink-0" style={{ color: palette.text }}>
+                  {seg.value}
+                </span>
                 <span className="w-8 text-right font-tech-mono tabular-nums shrink-0" style={{ color: palette.muted }}>
                   {pct}%
                 </span>
               </div>
             );
           })}
-          {totalItems > 0 && (
-            <div
-              className="flex items-center justify-between gap-2 pt-1.5 text-xs border-t"
-              style={{ borderColor: palette.border }}
-              title={`${unflaggedTotal} of ${totalItems} problems have no difficulty marked`}
-            >
-              <span className="inline-flex items-center gap-1.5 min-w-0" style={{ color: palette.muted }}>
-                <span
-                  className="w-1.5 h-1.5 rounded-full shrink-0"
-                  style={{ border: `1px solid ${palette.muted}` }}
-                />
-                Unflagged
-              </span>
-              <span className="font-tech-mono tabular-nums shrink-0" style={{ color: palette.text }}>
-                {unflaggedTotal}
-              </span>
-            </div>
-          )}
         </div>
       </div>
 
@@ -507,15 +512,35 @@ export function DailyTrendChartCard({
 
   const yFor = (val: number) => padTop + plotH - (Math.min(maxY, Math.max(0, val)) / maxY) * plotH;
   const yTicks = [0, Math.round(maxY / 2), maxY];
+  const minY = padTop;
+  const baselineY = padTop + plotH;
 
-  const targetPoints = points
-    .map((pt, idx) => `${(padLeft + idx * stepX + stepX / 2).toFixed(1)},${yFor(pt.target).toFixed(1)}`)
-    .join(' ');
+  const areasToPlot: ReviewAreaId[] = area === 'all' ? ['MSTC', 'HPGE', 'PSAD'] : [area];
+  const xFor = (idx: number) => padLeft + idx * stepX + stepX / 2;
+
+  const targetPath = buildSmoothTrendPath(
+    points.map((pt, idx) => ({ x: xFor(idx), y: yFor(pt.target) })),
+    minY,
+    baselineY
+  );
 
   const areaFill = (id: ReviewAreaId) =>
     palette.isDark ? AREA_ACCENTS[id].barDark : AREA_ACCENTS[id].bg;
-  const areaStroke = (id: ReviewAreaId) =>
-    palette.isDark ? AREA_ACCENTS[id].barDark : AREA_ACCENTS[id].barLight;
+  const areaStroke = (id: ReviewAreaId) => {
+    if (id === 'MSTC') return palette.isDark ? '#fde047' : '#ca8a04';
+    if (id === 'HPGE') return palette.isDark ? '#7dd3fc' : '#0284c7';
+    return palette.isDark ? '#86efac' : '#16a34a';
+  };
+
+  const areaPaths = areasToPlot.map((aId) => ({
+    id: aId,
+    stroke: areaStroke(aId),
+    path: buildSmoothTrendPath(
+      points.map((pt, idx) => ({ x: xFor(idx), y: yFor(pt.byArea[aId]) })),
+      minY,
+      baselineY
+    ),
+  }));
 
   const deltaLabel =
     trend.todayTarget > 0
@@ -539,7 +564,7 @@ export function DailyTrendChartCard({
             Solved vs Target / Day
           </h2>
           <p className="text-xs" style={{ color: palette.muted }}>
-            Last {points.length} days · actual solved vs supposed daily pace
+            Last {points.length} days · MSTC, HPGE &amp; PSAD trends vs supposed daily pace
           </p>
         </div>
 
@@ -565,7 +590,7 @@ export function DailyTrendChartCard({
           height={height}
           className="w-full h-[164px] overflow-visible select-none block"
           role="img"
-          aria-label="Daily solved problems versus supposed daily target"
+          aria-label="Daily solved problems per area versus supposed daily target"
         >
           {yTicks.map((tick) => {
             const y = yFor(tick);
@@ -595,14 +620,12 @@ export function DailyTrendChartCard({
           })}
 
           {points.map((pt, idx) => {
-            const cx = padLeft + idx * stepX + stepX / 2;
+            const cx = xFor(idx);
             const x = cx - barW / 2;
             const isHovered = hoveredIdx === idx;
-            const areasOrder: ReviewAreaId[] =
-              area === 'all' ? ['MSTC', 'HPGE', 'PSAD'] : [area];
 
             let stackTop = yFor(0);
-            const segments = areasOrder
+            const segments = areasToPlot
               .map((aId) => {
                 const count = pt.byArea[aId];
                 if (count <= 0) return null;
@@ -637,8 +660,7 @@ export function DailyTrendChartCard({
                     height={seg.segH}
                     rx={2}
                     fill={areaFill(seg.aId)}
-                    stroke={areaStroke(seg.aId)}
-                    strokeWidth={1}
+                    fillOpacity={palette.isDark ? 0.22 : 0.34}
                   />
                 ))}
                 {(idx === 0 || idx === points.length - 1 || idx % showEveryN === 0) && (
@@ -658,34 +680,62 @@ export function DailyTrendChartCard({
             );
           })}
 
-          {points.some((p) => p.target > 0) && (
-            <>
-              <polyline
+          {/* Semi-curvy per-area trend lines */}
+          {areaPaths.map(({ id, stroke, path }) => (
+            <g key={`trend-${id}`} pointerEvents="none">
+              <path
+                data-trend-area={id}
+                d={path}
                 fill="none"
-                stroke={palette.text}
-                strokeWidth={2}
-                strokeDasharray="5 4"
-                points={targetPoints}
-                opacity={0.85}
-                pointerEvents="none"
+                stroke={stroke}
+                strokeWidth={2.2}
+                strokeLinecap="round"
+                strokeLinejoin="round"
               />
               {points.map((pt, idx) => {
-                const cx = padLeft + idx * stepX + stepX / 2;
-                const cy = yFor(pt.target);
+                const val = pt.byArea[id];
+                const showDot = hoveredIdx === idx || val > 0;
+                if (!showDot) return null;
                 return (
                   <circle
-                    key={`t-${pt.dateKey}`}
-                    cx={cx}
-                    cy={cy}
-                    r={hoveredIdx === idx ? 4 : 2.8}
+                    key={`pt-${id}-${pt.dateKey}`}
+                    cx={xFor(idx)}
+                    cy={yFor(val)}
+                    r={hoveredIdx === idx ? 4 : 2.6}
                     fill={palette.card}
-                    stroke={palette.text}
+                    stroke={stroke}
                     strokeWidth={1.8}
-                    pointerEvents="none"
                   />
                 );
               })}
-            </>
+            </g>
+          ))}
+
+          {/* Semi-curvy supposed/day target trend line */}
+          {points.some((p) => p.target > 0) && (
+            <g pointerEvents="none">
+              <path
+                data-trend-target="true"
+                d={targetPath}
+                fill="none"
+                stroke={palette.text}
+                strokeWidth={2}
+                strokeDasharray="6 4"
+                strokeLinecap="round"
+                opacity={0.85}
+              />
+              {points.map((pt, idx) => (
+                <circle
+                  key={`t-${pt.dateKey}`}
+                  cx={xFor(idx)}
+                  cy={yFor(pt.target)}
+                  r={hoveredIdx === idx ? 4 : 2.6}
+                  fill={palette.card}
+                  stroke={palette.text}
+                  strokeWidth={1.8}
+                />
+              ))}
+            </g>
           )}
         </svg>
       </div>
@@ -695,14 +745,11 @@ export function DailyTrendChartCard({
         style={{ borderColor: palette.border }}
       >
         <div className="flex flex-wrap items-center gap-3" style={{ color: palette.muted }}>
-          {(area === 'all' ? (['MSTC', 'HPGE', 'PSAD'] as const) : ([area] as const)).map((aId) => (
+          {areasToPlot.map((aId) => (
             <span key={aId} className="inline-flex items-center gap-1.5">
               <span
-                className="w-3 h-2.5 rounded-xs border"
-                style={{
-                  backgroundColor: areaFill(aId),
-                  borderColor: areaStroke(aId),
-                }}
+                className="w-4 h-0.5 rounded-full inline-block"
+                style={{ backgroundColor: areaStroke(aId) }}
               />
               <span>{aId}</span>
             </span>
@@ -718,7 +765,9 @@ export function DailyTrendChartCard({
 
         <span className="font-tech-mono tabular-nums" style={{ color: palette.text }}>
           {activePoint
-            ? `${activePoint.label}: ${activePoint.solved} solved · ${activePoint.target} target`
+            ? area === 'all'
+              ? `${activePoint.label}: MSTC ${activePoint.byArea.MSTC} · HPGE ${activePoint.byArea.HPGE} · PSAD ${activePoint.byArea.PSAD} · Target ${activePoint.target}`
+              : `${activePoint.label}: ${activePoint.solved} solved · Target ${activePoint.target}`
             : 'Tick items to log daily solves'}
         </span>
       </div>

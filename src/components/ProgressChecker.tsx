@@ -38,6 +38,7 @@ import {
   computeSetStats,
   computeTopicStats,
   daysUntil,
+  deleteTopic,
   loadProgress,
   markAllSetAnswered,
   moveSet,
@@ -637,6 +638,7 @@ interface TopicSectionProps {
   setOpenSetId: (id: string) => void;
   onDeadlineChange: (deadline: string | null) => void;
   onAddSet: () => void;
+  onDeleteTopic: () => void;
   highlighted?: boolean;
 }
 
@@ -655,8 +657,10 @@ function TopicSection({
   setOpenSetId,
   onDeadlineChange,
   onAddSet,
+  onDeleteTopic,
   highlighted = false,
 }: TopicSectionProps) {
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const behind = stats.paceDelta !== null && stats.paceDelta < 0;
   const topicDragging = dragging?.kind === 'topic' && dragging.id === topic.id;
   const areaAccent = AREA_ACCENTS[topic.area];
@@ -719,6 +723,42 @@ function TopicSection({
         >
           {statusMeta.label}
         </span>
+
+        {confirmDelete ? (
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                setConfirmDelete(false);
+                onDeleteTopic();
+              }}
+              aria-label={`Confirm delete ${topic.name}`}
+              className="rounded-md px-2 py-0.5 text-xs font-bold text-white cursor-pointer"
+              style={{ backgroundColor: '#e11d48' }}
+            >
+              Remove?
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirmDelete(false)}
+              className="rounded-md border px-2 py-0.5 text-xs font-semibold cursor-pointer"
+              style={{ borderColor: palette.border, color: palette.muted }}
+            >
+              Cancel
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setConfirmDelete(true)}
+            aria-label={`Delete ${topic.name}`}
+            title="Delete topic"
+            className="p-1 rounded-md opacity-55 hover:opacity-100 focus-visible:opacity-100 transition-opacity cursor-pointer"
+            style={{ color: palette.muted }}
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        )}
       </div>
 
       {/*
@@ -1020,6 +1060,23 @@ export function ProgressChecker({
     setEditing({ kind: 'set', id: set.id });
   };
 
+  const handleDeleteTopic = (topicId: string) => {
+    const doomedSetIds = new Set(
+      curriculum.sets.filter((s) => s.topicId === topicId).map((s) => s.id)
+    );
+    if (openSetId && doomedSetIds.has(openSetId)) setOpenSetId(null);
+    if (notesTarget?.kind === 'set' && doomedSetIds.has(notesTarget.id)) setNotesTarget(null);
+    if (
+      editing &&
+      ((editing.kind === 'topic' && editing.id === topicId) ||
+        (editing.kind === 'set' && doomedSetIds.has(editing.id)))
+    ) {
+      setEditing(null);
+    }
+    if (highlightedTopicId === topicId) setHighlightedTopicId(null);
+    setStore((prev) => deleteTopic(prev, resolveCurriculum(prev, isAdmin), topicId));
+  };
+
   const saveNote = (html: string) => {
     if (!notesTarget) return;
     setStore((prev) =>
@@ -1095,7 +1152,7 @@ export function ProgressChecker({
             <span className="text-xs sm:text-sm" style={{ color: palette.muted }}>
               {totalPlannedTopics} topic{totalPlannedTopics === 1 ? '' : 's'}
             </span>
-            {overall.dueToday > 0 ? (
+            {(overall.totalItems > 0 || overall.dueToday > 0) ? (
               <>
                 <span
                   className="h-4 w-px shrink-0"
@@ -1106,21 +1163,21 @@ export function ProgressChecker({
                   className="inline-flex items-baseline gap-1 rounded-lg px-2 py-0.5"
                   style={{
                     backgroundColor:
-                      leftToday > 0 ? `${palette.accent}1f` : 'rgba(16,185,129,0.16)',
+                      overall.remaining > 0 ? `${palette.accent}1f` : 'rgba(16,185,129,0.16)',
                     color:
-                      leftToday > 0
+                      overall.remaining > 0
                         ? palette.text
                         : palette.isDark
                         ? '#34d399'
                         : '#047857',
                   }}
-                  title="Problems still to answer today"
+                  title={`${overall.remaining} ${overall.remaining === 1 ? 'item' : 'items'} left to be answered${overall.dueToday > 0 ? ` (${leftToday} left for today's target)` : ''}`}
                 >
                   <span className="font-tech-mono tabular-nums text-sm font-bold leading-none">
-                    {leftToday}
+                    {overall.remaining}
                   </span>
                   <span className="text-[0.7rem] font-bold">
-                    {leftToday > 0 ? 'left today' : 'day cleared'}
+                    {overall.remaining === 1 ? 'item left' : 'items left'}
                   </span>
                 </span>
               </>
@@ -1335,6 +1392,7 @@ export function ProgressChecker({
                       setStore(setTopicDeadline(store, topic.id, deadline))
                     }
                     onAddSet={() => handleAddSet(topic.id)}
+                    onDeleteTopic={() => handleDeleteTopic(topic.id)}
                     highlighted={highlightedTopicId === topic.id}
                   />
                 ))}

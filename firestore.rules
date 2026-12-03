@@ -329,7 +329,7 @@ service cloud.firestore {
       // what is actually played.
       allow list: if isAdmin();
       allow create: if isValidRoomCode(roomCode) && isValidLiveRoom(incoming());
-      allow update: if isValidLiveRoom(incoming());
+      allow update: if isValidRoomCode(roomCode) && isValidLiveRoom(incoming());
       // No `delete` on purpose — see the header note.
 
       // The subcollections below MUST stay inside this block.

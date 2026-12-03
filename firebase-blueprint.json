@@ -141,6 +141,90 @@
         "updatedAt": { "type": "number", "description": "Epoch ms of last update." }
       },
       "required": ["status", "teamSizeCap", "allowBots", "roundIndex", "red", "blue", "players", "logs", "updatedAt"]
+    },
+    "LiveRoom": {
+      "title": "LiveRoom",
+      "description": "Multiplayer live study/duel room document keyed by 4-character code.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "description": "Four-character alphanumeric room code." },
+        "hostId": { "type": "string", "description": "UID of the room host." },
+        "hostName": { "type": "string", "description": "Display name of the host." },
+        "visibility": { "type": "string", "enum": ["public", "private"] },
+        "mode": { "type": "string", "enum": ["versus", "coop", "arena"] },
+        "phase": { "type": "string", "enum": ["lobby", "appraisal", "live", "finished"] },
+        "config": { "type": "object", "description": "Room paper configuration (drill, paper, or terms)." },
+        "questionIds": { "type": "array", "description": "Resolved list of shared question IDs." },
+        "createdAt": { "type": "string", "description": "ISO timestamp of creation." },
+        "startedAt": { "type": "string", "description": "ISO timestamp when match started." },
+        "finishedAt": { "type": "string", "description": "ISO timestamp when match ended." }
+      },
+      "required": ["code", "hostId", "hostName", "visibility", "mode", "phase", "questionIds", "createdAt"]
+    },
+    "LivePlayer": {
+      "title": "LivePlayer",
+      "description": "Participant heartbeat and submission summary inside a live room.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "name": { "type": "string" },
+        "isHost": { "type": "boolean" },
+        "joinedAt": { "type": "string" },
+        "lastSeenAt": { "type": "string" },
+        "finishedAt": { "type": "string" },
+        "correct": { "type": "number" },
+        "answeredCount": { "type": "number" }
+      },
+      "required": ["uid", "name", "joinedAt", "lastSeenAt"]
+    },
+    "LiveReaction": {
+      "title": "LiveReaction",
+      "description": "Post-match celebration reaction card or GIF sent inside a live room.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "name": { "type": "string" },
+        "gifId": { "type": "string" },
+        "url": { "type": "string" },
+        "at": { "type": "string" }
+      },
+      "required": ["uid", "name", "gifId", "at"]
+    },
+    "UserMessage": {
+      "title": "UserMessage",
+      "description": "Reviewee inquiry or request sent to the administrator inbox.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "message": { "type": "string" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["senderName", "message", "createdAt"]
+    },
+    "QuestionReport": {
+      "title": "QuestionReport",
+      "description": "Defective question report filed from an exam or drill.",
+      "type": "object",
+      "properties": {
+        "questionId": { "type": "string" },
+        "reporterName": { "type": "string" },
+        "note": { "type": "string" },
+        "questionText": { "type": "string" },
+        "reason": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "status": { "type": "string", "enum": ["open", "reviewing", "fixed", "dismissed"] }
+      },
+      "required": ["questionId", "reporterName", "note", "questionText", "reason", "createdAt", "status"]
+    },
+    "AppConfig": {
+      "title": "AppConfig",
+      "description": "App-wide feature access switches managed by administrators.",
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "updatedAt": { "type": "string" }
+      }
     }
   },
   "firestore": {
@@ -160,6 +244,14 @@
       "schema": { "$ref": "entities/Announcement" },
       "description": "System announcements. All signed in users can read, only admins can create/update/delete."
     },
+    "/userMessages/{messageId}": {
+      "schema": { "$ref": "entities/UserMessage" },
+      "description": "Reviewee requests and messages to admin."
+    },
+    "/questionReports/{reportId}": {
+      "schema": { "$ref": "entities/QuestionReport" },
+      "description": "Question defect reports submitted by signed-in reviewees and triaged by admins."
+    },
     "/userPresence/{userId}": {
       "schema": { "$ref": "entities/UserPresence" },
       "description": "User online presence and heartbeat status. Users update their own, admin can read all."
@@ -168,9 +260,29 @@
       "schema": { "$ref": "entities/FeatureInteraction" },
       "description": "Feature interaction history and durations. Users log interactions, admin can read all for analytics."
     },
+    "/app_config/{docId}": {
+      "schema": { "$ref": "entities/AppConfig" },
+      "description": "App-wide feature flags (e.g., By topics and Multiplayer gates)."
+    },
     "/rpgProfiles/{userId}": {
       "schema": { "$ref": "entities/RpgProfile" },
       "description": "Guild Arena RPG character progression, rank, species, role, and skill tree unlocks."
+    },
+    "/liveRooms/{roomCode}": {
+      "schema": { "$ref": "entities/LiveRoom" },
+      "description": "Multiplayer room metadata, phase, configuration, and resolved paper question IDs."
+    },
+    "/liveRooms/{roomCode}/players/{uid}": {
+      "schema": { "$ref": "entities/LivePlayer" },
+      "description": "Participant heartbeat and completion summary inside a live room."
+    },
+    "/liveRooms/{roomCode}/answers/{questionId}": {
+      "schema": { "$ref": "entities/LiveRoom" },
+      "description": "Map of player UID votes per question ID in Co-op and Versus rooms."
+    },
+    "/liveRooms/{roomCode}/reactions/{reactionId}": {
+      "schema": { "$ref": "entities/LiveReaction" },
+      "description": "Celebration reactions posted inside a live room."
     },
     "/liveRooms/{roomCode}/arenaState/{stateId}": {
       "schema": { "$ref": "entities/ArenaBattleState" },

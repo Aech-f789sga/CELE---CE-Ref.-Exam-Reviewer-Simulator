@@ -267,7 +267,6 @@ function readCurriculum(raw: unknown): Curriculum | undefined {
     ];
   });
 
-  if (cleanTopics.length === 0) return undefined;
   return { topics: cleanTopics, sets: cleanSets };
 }
 
@@ -895,6 +894,44 @@ export function addSet(
   return {
     store: withCurriculum(store, { ...curriculum, sets: [...curriculum.sets, set] }),
     set,
+  };
+}
+
+export function deleteTopic(
+  store: ProgressStore,
+  curriculum: Curriculum,
+  topicId: string
+): ProgressStore {
+  if (!curriculum.topics.some((t) => t.id === topicId)) return store;
+  const removedSetIds = new Set(
+    curriculum.sets.filter((s) => s.topicId === topicId).map((s) => s.id)
+  );
+  const nextCurriculum: Curriculum = {
+    topics: curriculum.topics.filter((t) => t.id !== topicId),
+    sets: curriculum.sets.filter((s) => s.topicId !== topicId),
+  };
+
+  const nextSets = { ...store.sets };
+  for (const sid of removedSetIds) delete nextSets[sid];
+
+  const nextSetNotes = store.setNotes ? { ...store.setNotes } : undefined;
+  if (nextSetNotes) {
+    for (const sid of removedSetIds) delete nextSetNotes[sid];
+  }
+
+  const nextDeadlines = { ...store.topicDeadlines };
+  delete nextDeadlines[topicId];
+
+  const nextStartedAt = { ...store.topicStartedAt };
+  delete nextStartedAt[topicId];
+
+  return {
+    ...store,
+    sets: nextSets,
+    topicDeadlines: nextDeadlines,
+    topicStartedAt: nextStartedAt,
+    ...(nextSetNotes ? { setNotes: nextSetNotes } : {}),
+    curriculum: nextCurriculum,
   };
 }
 

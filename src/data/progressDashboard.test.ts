@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   AREA_ACCENTS,
+  buildSmoothTrendPath,
   classifyTopicStatus,
   computeDailyTrend,
   formatDeadlineCountdown,
@@ -201,3 +202,25 @@ test('getUpcomingDeadlines falls back to the nearest deadlines after the window'
   };
   assert.deepEqual(getUpcomingDeadlines(topics, inside, 7, now), []);
 });
+
+test('buildSmoothTrendPath emits cubic Bezier curves clamped strictly within chart bounds', () => {
+  assert.equal(buildSmoothTrendPath([]), '');
+  assert.equal(buildSmoothTrendPath([{ x: 10, y: 120 }]), 'M 10.0 120.0');
+
+  // Spike surrounded by baseline zeros (y=140 is chart zero, y=20 is peak)
+  const pts = [
+    { x: 40, y: 140 },
+    { x: 80, y: 140 },
+    { x: 120, y: 20 },
+    { x: 160, y: 140 },
+    { x: 200, y: 90 },
+  ];
+  const path = buildSmoothTrendPath(pts, 12, 140);
+  assert.ok(path.startsWith('M 40.0 140.0 C '));
+  const yMatches = [...path.matchAll(/([0-9]+(?:\.[0-9]+)?)/g)].map((m) => Number(m[1]));
+  // Every odd-indexed coordinate after M is a Y coordinate and must stay within [12, 140]
+  for (let idx = 1; idx < yMatches.length; idx += 2) {
+    assert.ok(yMatches[idx] >= 12 && yMatches[idx] <= 140, `y=${yMatches[idx]} out of [12, 140]`);
+  }
+});
+

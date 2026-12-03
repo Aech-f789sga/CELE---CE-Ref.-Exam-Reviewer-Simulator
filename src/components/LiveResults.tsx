@@ -311,19 +311,21 @@ export function LiveResults({ room, players, answers, reactions, uid, onExit }: 
                   key={q.id}
                   className={`flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[10.5px] ${
                     right
-                      ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200'
+                      ? 'border-emerald-500/40 bg-emerald-500/10'
                       : t.label
-                        ? 'border-rose-500/30 bg-rose-500/10 text-rose-200'
+                        ? 'border-rose-500/30 bg-rose-500/10'
                         : ''
                   }`}
                   style={
-                    right || t.label
-                      ? undefined
-                      : {
-                          borderColor: themeConfig.border,
-                          backgroundColor: themeConfig.bgCardSubtle,
-                          color: themeConfig.textMuted,
-                        }
+                    right
+                      ? { color: themeConfig.category === 'dark' ? '#a7f3d0' : '#047857' }
+                      : t.label
+                        ? { color: themeConfig.category === 'dark' ? '#fecdd3' : '#be123c' }
+                        : {
+                            borderColor: themeConfig.border,
+                            backgroundColor: themeConfig.bgCardSubtle,
+                            color: themeConfig.textMuted,
+                          }
                   }
                   title={
                     t.tie

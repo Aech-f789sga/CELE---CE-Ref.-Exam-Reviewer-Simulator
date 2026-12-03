@@ -299,6 +299,82 @@ export function computeDailyTrend(
   };
 }
 
+export interface TrendPointXY {
+  x: number;
+  y: number;
+}
+
+/**
+ * Generates a smooth, semi-curvy SVG cubic Bezier path (`M ... C ...`) through
+ * a series of `(x, y)` coordinates using Fritsch-Carlson monotone piecewise
+ * cubic interpolation so the curve never overshoots below `minY` or above `maxY`.
+ */
+export function buildSmoothTrendPath(
+  points: readonly TrendPointXY[],
+  minY = -Infinity,
+  maxY = Infinity
+): string {
+  const n = points.length;
+  if (n === 0) return '';
+  if (n === 1) return `M ${points[0].x.toFixed(1)} ${points[0].y.toFixed(1)}`;
+  if (n === 2) {
+    const [p0, p1] = points;
+    const dx = p1.x - p0.x;
+    const c1x = p0.x + dx * 0.35;
+    const c2x = p1.x - dx * 0.35;
+    return `M ${p0.x.toFixed(1)} ${p0.y.toFixed(1)} C ${c1x.toFixed(1)} ${p0.y.toFixed(1)}, ${c2x.toFixed(1)} ${p1.y.toFixed(1)}, ${p1.x.toFixed(1)} ${p1.y.toFixed(1)}`;
+  }
+
+  const clampY = (y: number) => Math.min(maxY, Math.max(minY, y));
+  const d: number[] = [];
+  for (let i = 0; i < n - 1; i += 1) {
+    const dx = Math.max(1e-6, points[i + 1].x - points[i].x);
+    d.push((points[i + 1].y - points[i].y) / dx);
+  }
+
+  const m: number[] = new Array(n).fill(0);
+  m[0] = d[0];
+  m[n - 1] = d[n - 2];
+  for (let i = 1; i < n - 1; i += 1) {
+    if (d[i - 1] === 0 || d[i] === 0 || d[i - 1] * d[i] < 0) {
+      m[i] = 0;
+    } else {
+      m[i] = (d[i - 1] + d[i]) / 2;
+    }
+  }
+
+  for (let i = 0; i < n - 1; i += 1) {
+    if (Math.abs(d[i]) < 1e-6) {
+      m[i] = 0;
+      m[i + 1] = 0;
+      continue;
+    }
+    const a = m[i] / d[i];
+    const b = m[i + 1] / d[i];
+    const s = a * a + b * b;
+    if (s > 9) {
+      const tau = 3 / Math.sqrt(s);
+      m[i] = tau * a * d[i];
+      m[i + 1] = tau * b * d[i];
+    }
+  }
+
+  let path = `M ${points[0].x.toFixed(1)} ${clampY(points[0].y).toFixed(1)}`;
+  for (let i = 0; i < n - 1; i += 1) {
+    const p0 = points[i];
+    const p1 = points[i + 1];
+    const dx = p1.x - p0.x;
+    const c1x = p0.x + dx / 3;
+    const c1y = clampY(p0.y + (m[i] * dx) / 3);
+    const c2x = p1.x - dx / 3;
+    const c2y = clampY(p1.y - (m[i + 1] * dx) / 3);
+    const endY = clampY(p1.y);
+    path += ` C ${c1x.toFixed(1)} ${c1y.toFixed(1)}, ${c2x.toFixed(1)} ${c2y.toFixed(1)}, ${p1.x.toFixed(1)} ${endY.toFixed(1)}`;
+  }
+
+  return path;
+}
+
 export type DeadlineUrgencyKind = 'overdue' | 'due_today' | 'critical' | 'upcoming';
 
 export interface DeadlineCountdown {
