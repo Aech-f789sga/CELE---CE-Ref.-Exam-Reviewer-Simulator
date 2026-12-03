@@ -379,6 +379,26 @@ export function todayKey(now: Date = new Date()): string {
   return `${y}-${m}-${d}`;
 }
 
+/**
+ * Net items ticked off on a calendar day (today by default), optionally
+ * narrowed to some areas. `computeOverall().dueToday` is a target, so this is
+ * what gets subtracted from it to say how much of the day is still owed.
+ */
+export function solvedOn(
+  store: ProgressStore,
+  now: Date = new Date(),
+  areas: readonly ReviewAreaId[] = ['MSTC', 'HPGE', 'PSAD']
+): number {
+  const day = store.dailySolved?.[todayKey(now)];
+  if (!day) return 0;
+  let total = 0;
+  for (const areaId of areas) {
+    const value = Number(day[areaId] ?? 0);
+    if (Number.isFinite(value) && value > 0) total += value;
+  }
+  return total;
+}
+
 /** Whole days from today to `deadline`; negative once it has passed. */
 export function daysUntil(deadline?: string, now: Date = new Date()): number | null {
   if (!deadline) return null;

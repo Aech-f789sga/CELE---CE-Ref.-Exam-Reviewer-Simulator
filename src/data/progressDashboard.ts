@@ -427,3 +427,42 @@ export function getUrgentDeadlineTopics(
   return urgent;
 }
 
+/**
+ * The deadlines that come after the urgent window, nearest first. The priority
+ * bubble falls back to these when nothing is due within `windowDays`, so a quiet
+ * week still points at the next thing that lands instead of an empty panel.
+ */
+export function getUpcomingDeadlines(
+  topics: ReviewTopic[],
+  statsMap: Record<string, TopicStats>,
+  windowDays = 7,
+  now: Date = new Date(),
+  limit = 5
+): UrgentDeadlineTopic[] {
+  const upcoming: UrgentDeadlineTopic[] = [];
+
+  for (const topic of topics) {
+    const stats = statsMap[topic.id];
+    if (!stats || !stats.deadline || stats.isComplete) continue;
+    const countdown = formatDeadlineCountdown(stats.deadline, now);
+    if (!countdown || countdown.daysLeft <= windowDays) continue;
+    upcoming.push({
+      topic,
+      stats,
+      deadline: stats.deadline,
+      countdown,
+    });
+  }
+
+  upcoming.sort((a, b) => {
+    if (a.countdown.daysLeft !== b.countdown.daysLeft) {
+      return a.countdown.daysLeft - b.countdown.daysLeft;
+    }
+    const perDayDiff = (b.stats.perDay ?? 0) - (a.stats.perDay ?? 0);
+    if (perDayDiff !== 0) return perDayDiff;
+    return b.stats.remaining - a.stats.remaining;
+  });
+
+  return upcoming.slice(0, Math.max(1, limit));
+}
+

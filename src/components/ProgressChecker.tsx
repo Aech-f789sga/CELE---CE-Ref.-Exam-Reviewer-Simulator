@@ -54,6 +54,7 @@ import {
   setSetNote,
   setTopicDeadline,
   setsForTopic,
+  solvedOn,
   toggleAnswered,
   todayKey,
   topicsForArea,
@@ -774,33 +775,51 @@ function TopicSection({
             aria-label={`Deadline for ${topic.name}`}
           />
           {stats.deadline ? (
-            <span className="flex items-center gap-2 whitespace-nowrap min-w-0">
-              <span
-                className="font-tech-mono tabular-nums text-sm font-bold"
-                style={{
-                  color: stats.isOverdue || (urgentSoon && (stats.daysLeft ?? 99) <= 2)
-                    ? '#f43f5e'
-                    : urgentSoon
-                    ? '#d97706'
-                    : palette.text,
-                }}
-              >
-                {stats.daysLeft !== null && stats.daysLeft > 0
-                  ? `${stats.daysLeft}d`
-                  : stats.daysLeft === 0
-                  ? 'today'
-                  : `${Math.abs(stats.daysLeft ?? 0)}d late`}
+            <span className="flex flex-col items-end gap-1 min-w-0">
+              <span className="flex items-center gap-2 whitespace-nowrap">
+                <span
+                  className="font-tech-mono tabular-nums text-sm font-bold"
+                  style={{
+                    color: stats.isOverdue || (urgentSoon && (stats.daysLeft ?? 99) <= 2)
+                      ? '#f43f5e'
+                      : urgentSoon
+                      ? '#d97706'
+                      : palette.text,
+                  }}
+                >
+                  {stats.daysLeft !== null && stats.daysLeft > 0
+                    ? `${stats.daysLeft}d`
+                    : stats.daysLeft === 0
+                    ? 'today'
+                    : `${Math.abs(stats.daysLeft ?? 0)}d late`}
+                </span>
+                <span
+                  className="inline-flex items-baseline gap-0.5 rounded-lg px-2.5 py-1 font-tech-mono tabular-nums font-bold"
+                  style={{
+                    backgroundColor: behind ? 'rgba(244,63,94,0.14)' : areaAccent.bg,
+                    color: behind ? '#f43f5e' : areaAccent.ink,
+                  }}
+                  title="Suggested problems per day"
+                >
+                  <span className="text-xl leading-none">{stats.perDay ?? 0}</span>
+                  <span className="text-[0.75rem]">/day</span>
+                </span>
               </span>
+              {/* How much of this topic is still unanswered, sitting directly
+                  under the pace it is being measured against. */}
               <span
-                className="inline-flex items-baseline gap-0.5 rounded-lg px-2.5 py-1 font-tech-mono tabular-nums font-bold"
+                className="inline-flex items-baseline gap-1 whitespace-nowrap font-tech-mono tabular-nums text-[0.7rem] font-bold"
                 style={{
-                  backgroundColor: behind ? 'rgba(244,63,94,0.14)' : areaAccent.bg,
-                  color: behind ? '#f43f5e' : areaAccent.ink,
+                  color: stats.isComplete
+                    ? palette.isDark
+                      ? '#34d399'
+                      : '#047857'
+                    : palette.muted,
                 }}
-                title="Suggested problems per day"
+                title={`${stats.remaining} of ${stats.totalItems} problems left to answer in ${topic.name}`}
               >
-                <span className="text-xl leading-none">{stats.perDay ?? 0}</span>
-                <span className="text-[0.75rem]">/day</span>
+                <span className="text-[0.8rem] leading-none">{stats.remaining}</span>
+                <span>{stats.isComplete ? 'all answered' : 'left'}</span>
               </span>
             </span>
           ) : null}
@@ -903,6 +922,12 @@ export function ProgressChecker({
       ),
     [store, curriculum]
   );
+
+  // `dueToday` is a target, so the day's remaining work is that target minus
+  // whatever has already been ticked off today. Never negative: solving ahead
+  // of pace means nothing is left, not that you owe negative problems.
+  const solvedToday = useMemo(() => solvedOn(store), [store]);
+  const leftToday = Math.max(0, overall.dueToday - solvedToday);
 
   const scopedTopics = useMemo(
     () => topicsForArea(area, curriculum.topics),
@@ -1070,6 +1095,36 @@ export function ProgressChecker({
             <span className="text-xs sm:text-sm" style={{ color: palette.muted }}>
               {totalPlannedTopics} topic{totalPlannedTopics === 1 ? '' : 's'}
             </span>
+            {overall.dueToday > 0 ? (
+              <>
+                <span
+                  className="h-4 w-px shrink-0"
+                  style={{ backgroundColor: `${palette.accent}40` }}
+                  aria-hidden
+                />
+                <span
+                  className="inline-flex items-baseline gap-1 rounded-lg px-2 py-0.5"
+                  style={{
+                    backgroundColor:
+                      leftToday > 0 ? `${palette.accent}1f` : 'rgba(16,185,129,0.16)',
+                    color:
+                      leftToday > 0
+                        ? palette.text
+                        : palette.isDark
+                        ? '#34d399'
+                        : '#047857',
+                  }}
+                  title="Problems still to answer today"
+                >
+                  <span className="font-tech-mono tabular-nums text-sm font-bold leading-none">
+                    {leftToday}
+                  </span>
+                  <span className="text-[0.7rem] font-bold">
+                    {leftToday > 0 ? 'left today' : 'day cleared'}
+                  </span>
+                </span>
+              </>
+            ) : null}
           </div>
 
           <div

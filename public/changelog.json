@@ -2,6 +2,25 @@
   "note": "Release notes shown in the update prompt and the What's new panel. Newest first. Edit this file only — src/data/changelog.ts imports it and re-fetches it from the network so a stale tab can name the build it is about to receive.",
   "releases": [
     {
+      "version": "1.24.0",
+      "date": "2026-12-03",
+      "title": "You can see what is left, not just the pace",
+      "changes": [
+        {
+          "kind": "improved",
+          "text": "Each topic in Progress Checker now says how many problems are still unanswered, right under the suggested problems per day. A topic that is finished says so in green instead of showing a zero."
+        },
+        {
+          "kind": "improved",
+          "text": "The Total probs per day badge counts what is left of today's target, not only the target. Solve 5 of 8 and it reads 3 left today; clear the day and it says day cleared."
+        },
+        {
+          "kind": "improved",
+          "text": "The 7-day priority bubble no longer goes blank when nothing is due this week. It falls back to the nearest upcoming deadlines, nearest first, and the collapsed pill reads Next 15d left so you still know when the pressure lands."
+        }
+      ]
+    },
+    {
       "version": "1.23.0",
       "date": "2026-12-02",
       "title": "Term quiz joins multiplayer",

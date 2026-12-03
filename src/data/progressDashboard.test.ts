@@ -5,6 +5,7 @@ import {
   classifyTopicStatus,
   computeDailyTrend,
   formatDeadlineCountdown,
+  getUpcomingDeadlines,
   getUrgentDeadlineTopics,
 } from './progressDashboard';
 import {
@@ -156,4 +157,47 @@ test('getUrgentDeadlineTopics filters <=7d incomplete topics and sorts nearest d
   assert.equal(urgent[0].countdown.primaryLabel, '1d overdue');
   assert.equal(urgent[1].countdown.primaryLabel, '1d left');
   assert.equal(urgent[2].countdown.primaryLabel, '6d left');
+});
+
+test('getUpcomingDeadlines falls back to the nearest deadlines after the window', () => {
+  const now = new Date(2026, 11, 2, 9, 0, 0);
+  const topics = [
+    { id: 'm-far', name: 'Algebra', area: 'MSTC' as const },
+    { id: 'm-near', name: 'Surveying', area: 'MSTC' as const },
+    { id: 'h-near', name: 'Hydraulics', area: 'HPGE' as const },
+    { id: 'h-far', name: 'Geotechnical', area: 'HPGE' as const },
+    { id: 'p-week', name: 'Statics', area: 'PSAD' as const },
+    { id: 'p-done', name: 'Steel', area: 'PSAD' as const },
+  ];
+  const statsMap: Record<string, TopicStats> = {
+    'm-far': makeStats({ topicId: 'm-far', deadline: '2026-12-20' }),
+    'm-near': makeStats({ topicId: 'm-near', deadline: '2026-12-12' }),
+    'h-near': makeStats({ topicId: 'h-near', deadline: '2026-12-10' }),
+    'h-far': makeStats({ topicId: 'h-far', deadline: '2026-12-30' }),
+    'p-week': makeStats({ topicId: 'p-week', deadline: '2026-12-05' }),
+    'p-done': makeStats({ topicId: 'p-done', deadline: '2026-12-24', isComplete: true, remaining: 0 }),
+  };
+
+  // Everything beyond the 7-day window, nearest first; the topic inside the
+  // window and the finished one are left out.
+  const upcoming = getUpcomingDeadlines(topics, statsMap, 7, now);
+  assert.deepEqual(
+    upcoming.map((u) => u.topic.id),
+    ['h-near', 'm-near', 'm-far', 'h-far']
+  );
+  assert.equal(upcoming[0].countdown.primaryLabel, '8d left');
+
+  // The list is capped so the panel stays readable.
+  assert.equal(getUpcomingDeadlines(topics, statsMap, 7, now, 2).length, 2);
+
+  // With every deadline inside the window the fallback is empty.
+  const inside: Record<string, TopicStats> = {
+    'm-far': makeStats({ topicId: 'm-far', deadline: '2026-12-05' }),
+    'm-near': makeStats({ topicId: 'm-near', deadline: '2026-12-06' }),
+    'h-near': makeStats({ topicId: 'h-near', deadline: '2026-12-07' }),
+    'h-far': makeStats({ topicId: 'h-far', deadline: '2026-12-08' }),
+    'p-week': makeStats({ topicId: 'p-week', deadline: '2026-12-05' }),
+    'p-done': makeStats({ topicId: 'p-done', deadline: '2026-12-04' }),
+  };
+  assert.deepEqual(getUpcomingDeadlines(topics, inside, 7, now), []);
 });

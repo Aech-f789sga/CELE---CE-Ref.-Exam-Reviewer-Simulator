@@ -13,6 +13,7 @@ import {
 } from '../../data/progressChecker';
 import {
   AREA_ACCENTS,
+  getUpcomingDeadlines,
   getUrgentDeadlineTopics,
   type DeadlineUrgencyKind,
 } from '../../data/progressDashboard';
@@ -123,14 +124,32 @@ export function DeadlinePriorityBubble({
     return getUrgentDeadlineTopics(curriculum.topics, statsMap, 7, now);
   }, [curriculum, store, now]);
 
-  // Only show off-tab when there is at least one <=7d topic; always show on Progress Checker
-  if (!isOnProgressTab && urgentTopics.length === 0) {
+  /**
+   * Nothing due this week is not the same as nothing to do. Fall back to the
+   * nearest upcoming deadlines so the bubble keeps showing where the pressure
+   * lands next instead of going blank.
+   */
+  const upcomingTopics = useMemo(() => {
+    if (urgentTopics.length > 0) return [];
+    const statsMap: Record<string, TopicStats> = {};
+    for (const topic of curriculum.topics) {
+      statsMap[topic.id] = computeTopicStats(topic.id, store, now, curriculum.sets);
+    }
+    return getUpcomingDeadlines(curriculum.topics, statsMap, 7, now);
+  }, [curriculum, store, now, urgentTopics.length]);
+
+  const hasUrgent = urgentTopics.length > 0;
+  const isFallback = !hasUrgent && upcomingTopics.length > 0;
+  const shownTopics = hasUrgent ? urgentTopics : upcomingTopics;
+  const hasItems = shownTopics.length > 0;
+
+  // Only show off-tab when there is something to report; always show on Progress Checker
+  if (!isOnProgressTab && !hasItems) {
     return null;
   }
 
-  const nearest = urgentTopics[0] ?? null;
-  const hasUrgent = urgentTopics.length > 0;
-  const topUrgency = nearest ? URGENCY_COLOR[nearest.countdown.urgency] : null;
+  const nearest = shownTopics[0] ?? null;
+  const topUrgency = hasUrgent && nearest ? URGENCY_COLOR[nearest.countdown.urgency] : null;
   const avoidThemeOverlay =
     themeConfig.id === 'particle_flow' || themeConfig.id === 'cyberdeck_2077';
 
@@ -191,7 +210,9 @@ export function DeadlinePriorityBubble({
               <p className="text-xs" style={{ color: themeConfig.textMuted }}>
                 {hasUrgent
                   ? `${urgentTopics.length} topic${urgentTopics.length === 1 ? '' : 's'} due within 7 days · click to jump`
-                  : 'Topics 7 days or less from deadline'}
+                  : isFallback
+                  ? 'Nothing due in 7 days · nearest deadlines next'
+                  : 'No deadlines set yet'}
               </p>
             </div>
             <button
@@ -205,13 +226,13 @@ export function DeadlinePriorityBubble({
             </button>
           </div>
 
-          {!hasUrgent ? (
+          {!hasItems ? (
             <div className="px-4 py-6 text-center space-y-1">
               <p className="text-sm font-bold" style={{ color: themeConfig.textPrimary }}>
-                No deadlines within 7 days
+                No deadlines set
               </p>
               <p className="text-xs leading-relaxed" style={{ color: themeConfig.textMuted }}>
-                Set a deadline 7 days away or sooner on any topic to see its countdown and jump straight to it here.
+                Set a deadline on any topic to see its countdown and jump straight to it here.
               </p>
             </div>
           ) : (
@@ -219,7 +240,7 @@ export function DeadlinePriorityBubble({
               className="max-h-[58vh] overflow-y-auto divide-y"
               style={{ borderColor: themeConfig.border }}
             >
-              {urgentTopics.map((item) => {
+              {shownTopics.map((item) => {
                 const areaAccent = AREA_ACCENTS[item.topic.area];
                 const uStyle = URGENCY_COLOR[item.countdown.urgency];
                 const uText = isDark ? uStyle.dark : uStyle.light;
@@ -297,9 +318,13 @@ export function DeadlinePriorityBubble({
         data-testid="priority-deadline-bubble"
         aria-expanded={open}
         aria-label={
-          hasUrgent && nearest
-            ? `Priority deadlines: ${urgentTopics.length} topics within 7 days, nearest ${nearest.topic.name} (${nearest.countdown.primaryLabel})`
-            : 'Priority deadlines: no topics within 7 days'
+          hasItems && nearest
+            ? `Priority deadlines: ${
+                hasUrgent
+                  ? `${urgentTopics.length} topics within 7 days`
+                  : 'nothing within 7 days, nearest upcoming'
+              }, nearest ${nearest.topic.name} (${nearest.countdown.primaryLabel})`
+            : 'Priority deadlines: no deadlines set'
         }
         className="inline-flex items-center gap-2.5 rounded-full border px-3.5 py-2.5 shadow-lg transition-transform hover:-translate-y-0.5 cursor-pointer whitespace-nowrap shrink-0"
         style={{
@@ -314,7 +339,11 @@ export function DeadlinePriorityBubble({
           aria-hidden
         />
         <span className="text-xs sm:text-sm font-bold">
-          {hasUrgent && nearest ? nearest.countdown.primaryLabel : '7-day priority'}
+          {hasItems && nearest
+            ? hasUrgent
+              ? nearest.countdown.primaryLabel
+              : `Next ${nearest.countdown.primaryLabel}`
+            : '7-day priority'}
         </span>
         <span
           className="min-w-6 h-6 px-1.5 rounded-full inline-flex items-center justify-center font-tech-mono tabular-nums text-xs font-bold"
@@ -323,7 +352,7 @@ export function DeadlinePriorityBubble({
             color: bubbleCountColor,
           }}
         >
-          {urgentTopics.length}
+          {shownTopics.length}
         </span>
       </button>
     </div>

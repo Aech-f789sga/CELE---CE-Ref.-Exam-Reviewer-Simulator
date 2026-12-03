@@ -24,6 +24,7 @@ import {
   setProgressFor,
   setTopicDeadline,
   setsForTopic,
+  solvedOn,
   toggleAnswered,
   topicsForArea,
 } from './progressChecker';
@@ -407,5 +408,19 @@ test('dailySolved logs net solved items per area per day across ticks, unticks, 
 
   store = toggleAnswered(store, mstcSet, 2, now);
   assert.equal(store.dailySolved?.['2026-12-02']?.MSTC, 2);
+});
+
+test('solvedOn totals the day net solves and can be narrowed to areas', () => {
+  const now = new Date(2026, 11, 3);
+  const store = {
+    ...emptyStore(),
+    dailySolved: { '2026-12-03': { MSTC: 4, HPGE: 3 }, '2026-12-02': { PSAD: 9 } },
+  };
+
+  assert.equal(solvedOn(store, now), 7);
+  assert.equal(solvedOn(store, now, ['HPGE']), 3);
+  assert.equal(solvedOn(store, now, ['PSAD']), 0);
+  // A day with no log is zero, not yesterday's number.
+  assert.equal(solvedOn(store, new Date(2026, 11, 4)), 0);
 });
 
