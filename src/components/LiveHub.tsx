@@ -408,21 +408,18 @@ export function LiveHub({ onJoined, onExit, adventurerProfile, onOpenSanctum }: 
                 onClick={() => setMode('arena')}
                 icon={<Swords className="h-4 w-4" />}
                 title="Guild Arena (2-Team RPG)"
-                blurb="1v1+ fantasy teams, shared Q&A strikes, counter-attacks, Isekai Appraisal, roles, species & 648 skills."
               />
               <ModeCard
                 active={mode === 'coop'}
                 onClick={() => setMode('coop')}
                 icon={<Users className="h-4 w-4" />}
                 title="Co-op"
-                blurb="One paper, one score. Everyone scatters across the items and the most-picked choice becomes the team's answer."
               />
               <ModeCard
                 active={mode === 'versus'}
                 onClick={() => setMode('versus')}
                 icon={<Zap className="h-4 w-4" />}
                 title="Versus"
-                blurb="Same paper, separate scores. You can see which items your opponent has already answered — not what they picked."
               />
             </div>
           </section>
@@ -438,14 +435,12 @@ export function LiveHub({ onJoined, onExit, adventurerProfile, onOpenSanctum }: 
                 onClick={() => setVisibility('private')}
                 icon={<Lock className="h-4 w-4" />}
                 title="Private"
-                blurb="Only people with the four-character code can get in."
               />
               <ModeCard
                 active={visibility === 'public'}
                 onClick={() => setVisibility('public')}
                 icon={<Globe className="h-4 w-4" />}
                 title="Public"
-                blurb="Listed for anyone to join while the lobby is open."
               />
             </div>
           </section>
@@ -940,13 +935,11 @@ function ModeCard({
   onClick,
   icon,
   title,
-  blurb,
 }: {
   active: boolean;
   onClick: () => void;
   icon: React.ReactNode;
   title: string;
-  blurb: string;
 }) {
   const { themeConfig } = useTheme();
   return (
@@ -967,9 +960,6 @@ function ModeCard({
       >
         {icon}
         {title}
-      </span>
-      <span className="mt-1 block text-[11px] leading-relaxed" style={{ color: themeConfig.textSecondary }}>
-        {blurb}
       </span>
     </button>
   );

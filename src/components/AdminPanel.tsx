@@ -90,6 +90,11 @@ import {
   getRequiredAwakeningVersion,
   triggerGlobalAwakeningReset,
 } from '../services/arenaProfile';
+import {
+  fetchMultiplayerSnapshot,
+  type MultiplayerSnapshot,
+} from '../services/multiplayerAnalytics';
+import { summariseMultiplayer } from '../data/multiplayerStats';
 
 interface AdminPanelProps {
   onNavigateToExam?: (subject: 'MSTC' | 'HPGE' | 'PSAD') => void;
@@ -106,6 +111,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
   // Item reports filed from inside a drill or a sitting. Kept separate from the
   // inbox: a report is a defect ticket about the bank, not a message to answer.
   const [questionReportsList, setQuestionReportsList] = useState<QuestionReport[]>([]);
+  /**
+   * Multiplayer is summarised from its own two collections rather than from the
+   * interaction log: a visit is in the log, but an awakening lives on a profile
+   * and a match lives on a room. Null until the first load, and null again if
+   * the read is refused, so the panel can say which of the two it is.
+   */
+  const [multiplayer, setMultiplayer] = useState<MultiplayerSnapshot | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [searchTerm, setSearchTerm] = useState<string>('');
   // Roster ordering. Defaults to who is here now, because "is anybody using
@@ -263,6 +275,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
         allInteractions,
         allPresences,
         allReports,
+        multiplayerSnapshot,
       ] = await Promise.all([
         // Raw, duplicates included: the admin audit has to see the extra
         // documents in order to delete them. Everything drawn below collapses
@@ -281,6 +294,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
           console.warn('Question reports unavailable:', err);
           return [] as QuestionReport[];
         }),
+        // Rooms and profiles are admin-only listings; a ruleset that has not
+        // been published yet refuses them, and that must not blank the rest of
+        // the panel. The snapshot carries the refusal so the panel can name it.
+        fetchMultiplayerSnapshot().catch((err) => {
+          console.warn('Multiplayer analytics unavailable:', err);
+          return null;
+        }),
       ]);
       setUsersList(allUsers);
       setAttemptsList(allAttempts);
@@ -292,6 +312,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
       // describe the examinees only.
       setInteractionsList(excludeAnalyticsAccounts(allInteractions));
       setPresencesList(excludeAnalyticsAccounts(allPresences));
+      setMultiplayer(multiplayerSnapshot);
     } catch (e) {
       console.error('Error loading admin data:', e);
     } finally {
@@ -369,6 +390,30 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
   const totalEngagementSeconds = React.useMemo(() => {
     return interactionsList.reduce((acc, curr) => acc + (curr.durationSeconds || 0), 0);
   }, [interactionsList]);
+
+  /**
+   * The multiplayer funnel: arrived, awakened, played.
+   *
+   * The interaction log supplies arrivals, but not awakenings or matches — those
+   * live on the profile and the room. When `multiplayer` is null the panel has
+   * no numbers to show, which is a different statement from "zero played".
+   */
+  const multiplayerStats = React.useMemo(
+    () =>
+      multiplayer
+        ? summariseMultiplayer(multiplayer.rooms, multiplayer.profiles, interactionsList)
+        : null,
+    [multiplayer, interactionsList]
+  );
+
+  /** Examinees sitting in the Multiplayer section right now, from presence. */
+  const multiplayerOnlineNow = React.useMemo(
+    () =>
+      presencesList.filter(
+        (p) => p.currentTab === 'live' && isUserCurrentlyOnline(p) && !isAnalyticsExcluded(p.email)
+      ).length,
+    [presencesList]
+  );
 
   const formatDurationDisplay = (seconds: number): string => {
     if (!seconds || seconds <= 0) return '0s';
@@ -1805,6 +1850,166 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
             </div>
           </div>
 
+          {/* Multiplayer & Guild Arena funnel */}
+          <div
+            className="rounded-3xl p-6 border shadow-2xl space-y-4"
+            style={{ backgroundColor: themeConfig.bgCard, borderColor: themeConfig.border }}
+          >
+            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2 pb-3 border-b border-slate-800">
+              <div>
+                <h3 className="text-base font-bold font-arnie text-white flex items-center gap-2">
+                  <Trophy className="w-4 h-4 text-fuchsia-400" />
+                  <span>Multiplayer &amp; Guild Arena</span>
+                </h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Three stages, three different counts: who arrived, who awakened an adventurer, and which rooms
+                  became real matches.
+                </p>
+              </div>
+              <span className="text-xs font-mono px-3 py-1 rounded-full bg-slate-900 border border-slate-800 text-slate-400 shrink-0">
+                {multiplayerOnlineNow} in the section now
+              </span>
+            </div>
+
+            {!multiplayerStats ? (
+              <div className="p-8 text-center text-slate-400 text-xs bg-slate-900/40 rounded-2xl border border-slate-800/80">
+                <Trophy className="w-8 h-8 text-slate-500 mx-auto mb-2 opacity-60" />
+                <p className="font-semibold text-slate-300">Multiplayer Numbers Unavailable</p>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Rooms and adventurer profiles are administrator-only listings. Publish the current
+                  Firestore rules to let this account read them.
+                </p>
+              </div>
+            ) : (
+              <>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  {/* Stage 1: visited */}
+                  <div
+                    className="rounded-2xl p-4 border"
+                    style={{ backgroundColor: themeConfig.bgCardSubtle, borderColor: themeConfig.border }}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-mono uppercase tracking-wider text-slate-400">
+                        Visited Multiplayer
+                      </span>
+                      <span className="w-7 h-7 rounded-lg bg-sky-500/20 text-sky-300 flex items-center justify-center">
+                        <Radio className="w-4 h-4 text-sky-400" />
+                      </span>
+                    </div>
+                    <div className="text-3xl font-black font-arnie text-white mt-2 flex items-baseline gap-2">
+                      <span>{multiplayerStats.visitedUsers}</span>
+                      <span className="text-xs font-sans font-bold text-sky-300">examinees</span>
+                    </div>
+                    <p className="text-[11px] text-slate-400 mt-3 pt-3 border-t border-slate-800/80">
+                      {multiplayerStats.visits} visits ·{' '}
+                      {formatShortDuration(multiplayerStats.timeSeconds)} inside the section
+                    </p>
+                  </div>
+
+                  {/* Stage 2: awakened */}
+                  <div
+                    className="rounded-2xl p-4 border"
+                    style={{ backgroundColor: themeConfig.bgCardSubtle, borderColor: themeConfig.border }}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-mono uppercase tracking-wider text-slate-400">
+                        Awakened Adventurers
+                      </span>
+                      <span className="w-7 h-7 rounded-lg bg-fuchsia-500/20 text-fuchsia-300 flex items-center justify-center">
+                        <Sparkles className="w-4 h-4 text-fuchsia-400" />
+                      </span>
+                    </div>
+                    <div className="text-3xl font-black font-arnie text-white mt-2 flex items-baseline gap-2">
+                      <span>{multiplayerStats.awakened}</span>
+                      <span className="text-xs font-sans font-bold text-fuchsia-300">awakened</span>
+                    </div>
+                    <p className="text-[11px] text-slate-400 mt-3 pt-3 border-t border-slate-800/80">
+                      {multiplayerStats.built} picked a role &amp; species ·{' '}
+                      {Math.max(0, multiplayerStats.built - multiplayerStats.awakened)} still unawakened of{' '}
+                      {multiplayerStats.profiles} profiles
+                    </p>
+                  </div>
+
+                  {/* Stage 3: matches */}
+                  <div
+                    className="rounded-2xl p-4 border"
+                    style={{ backgroundColor: themeConfig.bgCardSubtle, borderColor: themeConfig.border }}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-mono uppercase tracking-wider text-slate-400">
+                        Matches Made
+                      </span>
+                      <span className="w-7 h-7 rounded-lg bg-emerald-500/20 text-emerald-300 flex items-center justify-center">
+                        <Trophy className="w-4 h-4 text-emerald-400" />
+                      </span>
+                    </div>
+                    <div className="text-3xl font-black font-arnie text-white mt-2 flex items-baseline gap-2">
+                      <span>{multiplayerStats.matchesMade}</span>
+                      <span className="text-xs font-sans font-bold text-emerald-300">matches</span>
+                    </div>
+                    <p className="text-[11px] text-slate-400 mt-3 pt-3 border-t border-slate-800/80">
+                      {multiplayerStats.matchesFinished} finished · {multiplayerStats.matchesLive} live ·{' '}
+                      {multiplayerStats.lobbiesOpen} lobbies open · {multiplayerStats.hosts} hosts
+                      {multiplayerStats.avgMatchSeconds !== null && (
+                        <> · avg {formatShortDuration(multiplayerStats.avgMatchSeconds)}</>
+                      )}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="overflow-x-auto rounded-2xl border border-slate-800">
+                  <table className="w-full text-xs">
+                    <thead>
+                      <tr className="bg-slate-900/80 text-slate-400">
+                        <th className="text-left font-bold px-3 py-2">Mode</th>
+                        <th className="text-right font-bold px-3 py-2">Rooms opened</th>
+                        <th className="text-right font-bold px-3 py-2">Matches started</th>
+                        <th className="text-right font-bold px-3 py-2">Finished</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-800">
+                      {multiplayerStats.byMode.map((row) => (
+                        <tr key={row.mode} className="text-slate-300">
+                          <td className="px-3 py-2 font-semibold text-white">
+                            {row.mode === 'arena' ? 'Guild Arena' : row.mode === 'coop' ? 'Co-op' : 'Versus'}
+                          </td>
+                          <td className="px-3 py-2 text-right font-mono tabular-nums">{row.rooms}</td>
+                          <td className="px-3 py-2 text-right font-mono tabular-nums text-amber-300">
+                            {row.started}
+                          </td>
+                          <td className="px-3 py-2 text-right font-mono tabular-nums text-emerald-300">
+                            {row.finished}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                <p className="text-[11px] text-slate-500">
+                  {multiplayerStats.rooms} rooms ever opened · by paper:{' '}
+                  {multiplayerStats.byKind
+                    .map(
+                      (row) =>
+                        `${row.kind === 'drill' ? 'by topics' : row.kind === 'paper' ? 'board sitting' : 'term quiz'} ${row.started}`
+                    )
+                    .join(' · ')}
+                  . A room counts as a match once its paper is drawn and the clock starts; an abandoned lobby never
+                  does.
+                </p>
+
+                {(!multiplayer?.roomsReadable || !multiplayer?.profilesReadable) && (
+                  <p className="text-[11px] text-amber-400">
+                    {!multiplayer?.roomsReadable && 'Rooms'}
+                    {!multiplayer?.roomsReadable && !multiplayer?.profilesReadable && ' and '}
+                    {!multiplayer?.profilesReadable && 'adventurer profiles'} could not be listed, so those
+                    figures are missing rather than zero. Publish the current Firestore rules to include them.
+                  </p>
+                )}
+              </>
+            )}
+          </div>
+
           {/* Feature Popularity & Time Spent Ranking (Analysis Table) */}
           <div
             className="rounded-3xl p-6 border shadow-2xl space-y-4"
@@ -1976,6 +2181,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
                   <option value="exam_results">Exam Results</option>
                   <option value="scratchpad">Scratchpad Hub &amp; Inkpad</option>
                   <option value="flashcards">Formula Cards &amp; Quizzes</option>
+                  <option value="live">Multiplayer &amp; Guild Arena</option>
+                  <option value="progress">Progress Checker</option>
                   <option value="performance">Performance Review</option>
                   <option value="leaderboard">Examinee Leaderboard</option>
                   <option value="announcements">Official Announcements</option>

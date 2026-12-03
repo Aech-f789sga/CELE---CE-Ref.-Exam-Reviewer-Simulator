@@ -309,6 +309,11 @@ service cloud.firestore {
     // Guild Arena Adventurer RPG Profiles
     match /rpgProfiles/{userId} {
       allow get: if isValidId(userId);
+      // The administrator's multiplayer panel counts awakenings, which needs the
+      // whole collection rather than one profile at a time. Separate statement
+      // rather than an `||` so the rule analyser can still prove a plain admin
+      // listing: a condition that also reads the document cannot be.
+      allow list: if isAdmin();
       allow create, update: if isValidId(userId) && isValidRpgProfile(incoming());
       allow delete: if isAdmin();
     }
@@ -319,6 +324,10 @@ service cloud.firestore {
       // provable; anything wider is refused, which is what keeps a private
       // room's code out of the public browser.
       allow list: if resource.data.visibility == 'public';
+      // ...and the administrator's exception, for the multiplayer panel. Rooms
+      // default to private, so a public-only list would count almost nothing of
+      // what is actually played.
+      allow list: if isAdmin();
       allow create: if isValidRoomCode(roomCode) && isValidLiveRoom(incoming());
       allow update: if isValidLiveRoom(incoming());
       // No `delete` on purpose — see the header note.

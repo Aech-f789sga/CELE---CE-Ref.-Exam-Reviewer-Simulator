@@ -7,6 +7,14 @@
       "title": "You can see what is left, not just the pace",
       "changes": [
         {
+          "kind": "new",
+          "text": "Administrators now get a multiplayer funnel under Feature Analytics & Presence: how many examinees visited the section, how many awakened an adventurer in the Guild Sanctum, and how many rooms became real matches — split by Versus, Co-op and Guild Arena, with open lobbies, hosts and average match length."
+        },
+        {
+          "kind": "improved",
+          "text": "The mode and visibility cards in Multiplayer are now just labels. The paragraph under each one explained a choice the title already names."
+        },
+        {
           "kind": "improved",
           "text": "Each topic in Progress Checker now says how many problems are still unanswered, right under the suggested problems per day. A topic that is finished says so in green instead of showing a zero."
         },

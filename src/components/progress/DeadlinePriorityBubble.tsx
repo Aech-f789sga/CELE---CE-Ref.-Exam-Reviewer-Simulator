@@ -143,8 +143,10 @@ export function DeadlinePriorityBubble({
   const shownTopics = hasUrgent ? urgentTopics : upcomingTopics;
   const hasItems = shownTopics.length > 0;
 
-  // Only show off-tab when there is something to report; always show on Progress Checker
-  if (!isOnProgressTab && !hasItems) {
+  // Off the Progress Checker the bubble is only a reminder of work due this
+  // week. The upcoming fallback is context for the deadline panel, not an
+  // alert, so it stays on that tab rather than following the learner around.
+  if (!isOnProgressTab && !hasUrgent) {
     return null;
   }
 

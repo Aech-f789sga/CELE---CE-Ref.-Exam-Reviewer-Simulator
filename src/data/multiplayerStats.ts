@@ -1,0 +1,194 @@
+/**
+ * Multiplayer numbers for the administrator's activity panel.
+ *
+ * The rest of the panel describes single-player features: how many people
+ * opened Formula Cards, how long they stayed. Multiplayer is a funnel rather
+ * than a page view — someone has to arrive, then awaken a fighter, then
+ * actually get a match going — so it gets its own three-stage summary instead
+ * of one row in the popularity table.
+ *
+ * The three stages are deliberately not the same denominator:
+ *
+ *   visited ... examinees with a logged `live` interaction, i.e. they opened
+ *               the section. Read from `featureInteractions`, which the tracker
+ *               already writes on every tab change.
+ *   awakened .. adventurer profiles that finished the Guild Arena onboarding
+ *               (`hasReceivedBlessing`), read from `rpgProfiles`. A profile
+ *               with a role and species but no blessing is "started", not
+ *               "awakened", and is reported separately.
+ *   matches ... rooms whose `startedAt` is set. A room that was opened and
+ *               abandoned never became a match; it is a lobby, and stale ones
+ *               are dropped so an abandoned tab does not look like interest.
+ *
+ * Everything here is pure: the panel does one Firestore read of rooms and one
+ * of profiles, and this turns them into numbers without touching the network.
+ */
+import { isRoomStale, type RoomConfig, type RoomMode, type RoomPhase, type RoomVisibility } from './liveRoom';
+
+/** The tab id the activity tracker logs while the Multiplayer section is open. */
+export const LIVE_FEATURE_ID = 'live';
+
+const MODES: RoomMode[] = ['versus', 'coop', 'arena'];
+const KINDS: RoomConfig['kind'][] = ['drill', 'paper', 'terms'];
+
+/** The slice of a `liveRooms` document this summary needs. */
+export interface MultiplayerRoomRow {
+  code: string;
+  hostId: string;
+  mode: RoomMode;
+  phase: RoomPhase;
+  kind: RoomConfig['kind'];
+  visibility: RoomVisibility;
+  createdAt: string;
+  startedAt?: string;
+  finishedAt?: string;
+}
+
+/** The slice of an `rpgProfiles` document this summary needs. */
+export interface MultiplayerProfileRow {
+  uid: string;
+  hasSelectedBuild?: boolean;
+  hasReceivedBlessing?: boolean;
+}
+
+/** The slice of a `featureInteractions` document this summary needs. */
+export interface MultiplayerVisitRow {
+  userId: string;
+  featureId: string;
+  durationSeconds: number;
+}
+
+export interface MultiplayerModeRow {
+  mode: RoomMode;
+  rooms: number;
+  started: number;
+  finished: number;
+}
+
+export interface MultiplayerKindRow {
+  kind: RoomConfig['kind'];
+  rooms: number;
+  started: number;
+}
+
+export interface MultiplayerStats {
+  /** Distinct examinees who opened the section. */
+  visitedUsers: number;
+  /** Times the section was opened, however briefly. */
+  visits: number;
+  /** Time spent inside it, summed over those visits. */
+  timeSeconds: number;
+  /** Adventurer profiles that exist at all. */
+  profiles: number;
+  /** Picked a role and species. */
+  built: number;
+  /** Touched the Holy Orb — the Guild Arena's own idea of "awakened". */
+  awakened: number;
+  /** Rooms ever opened, including ones nobody played. */
+  rooms: number;
+  /** Distinct hosts — how many people actually ran something. */
+  hosts: number;
+  /** Rooms that reached `startedAt`: a real match. */
+  matchesMade: number;
+  /** Of those, the ones that reached the results screen. */
+  matchesFinished: number;
+  /** Currently mid-match. */
+  matchesLive: number;
+  /** Lobbies still open and fresh enough to join. */
+  lobbiesOpen: number;
+  /** Mean wall-clock length of finished matches, in seconds. */
+  avgMatchSeconds: number | null;
+  byMode: MultiplayerModeRow[];
+  byKind: MultiplayerKindRow[];
+}
+
+export function summariseMultiplayer(
+  rooms: MultiplayerRoomRow[],
+  profiles: MultiplayerProfileRow[],
+  interactions: MultiplayerVisitRow[],
+  now: number = Date.now()
+): MultiplayerStats {
+  const visitors = new Set<string>();
+  let visits = 0;
+  let timeSeconds = 0;
+
+  for (const interaction of interactions) {
+    if (interaction.featureId !== LIVE_FEATURE_ID) continue;
+    if (interaction.userId) visitors.add(interaction.userId);
+    visits += 1;
+    const seconds = Number(interaction.durationSeconds);
+    if (Number.isFinite(seconds) && seconds > 0) timeSeconds += seconds;
+  }
+
+  let built = 0;
+  let awakened = 0;
+  for (const profile of profiles) {
+    if (profile.hasSelectedBuild) built += 1;
+    if (profile.hasReceivedBlessing) awakened += 1;
+  }
+
+  const hosts = new Set<string>();
+  const byMode: MultiplayerModeRow[] = MODES.map((mode) => ({
+    mode,
+    rooms: 0,
+    started: 0,
+    finished: 0,
+  }));
+  const byKind: MultiplayerKindRow[] = KINDS.map((kind) => ({ kind, rooms: 0, started: 0 }));
+
+  let matchesMade = 0;
+  let matchesFinished = 0;
+  let matchesLive = 0;
+  let lobbiesOpen = 0;
+  let lengthSum = 0;
+  let lengthCount = 0;
+
+  for (const room of rooms) {
+    if (room.hostId) hosts.add(room.hostId);
+
+    const modeRow = byMode.find((row) => row.mode === room.mode);
+    if (modeRow) modeRow.rooms += 1;
+    const kindRow = byKind.find((row) => row.kind === room.kind);
+    if (kindRow) kindRow.rooms += 1;
+
+    if (!room.startedAt) {
+      // A room that never started is a lobby. Stale ones are abandoned tabs and
+      // must not be reported as an open match waiting for players.
+      if (room.phase === 'lobby' && !isRoomStale(room, now)) lobbiesOpen += 1;
+      continue;
+    }
+
+    matchesMade += 1;
+    if (modeRow) modeRow.started += 1;
+    if (kindRow) kindRow.started += 1;
+    if (room.phase === 'live') matchesLive += 1;
+
+    if (!room.finishedAt) continue;
+    matchesFinished += 1;
+    if (modeRow) modeRow.finished += 1;
+    const startedMs = Date.parse(room.startedAt);
+    const finishedMs = Date.parse(room.finishedAt);
+    if (!Number.isNaN(startedMs) && !Number.isNaN(finishedMs) && finishedMs > startedMs) {
+      lengthSum += finishedMs - startedMs;
+      lengthCount += 1;
+    }
+  }
+
+  return {
+    visitedUsers: visitors.size,
+    visits,
+    timeSeconds,
+    profiles: profiles.length,
+    built,
+    awakened,
+    rooms: rooms.length,
+    hosts: hosts.size,
+    matchesMade,
+    matchesFinished,
+    matchesLive,
+    lobbiesOpen,
+    avgMatchSeconds: lengthCount > 0 ? Math.round(lengthSum / lengthCount / 1000) : null,
+    byMode,
+    byKind,
+  };
+}
