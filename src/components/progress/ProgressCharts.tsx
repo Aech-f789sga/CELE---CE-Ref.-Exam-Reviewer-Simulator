@@ -174,6 +174,7 @@ export function RingAnalyticsRow({
   percent,
   topicsComplete,
   topicsTotal,
+  totalItems,
   difficulties,
   onTrackCount,
   behindCount,
@@ -187,6 +188,7 @@ export function RingAnalyticsRow({
   percent: number;
   topicsComplete: number;
   topicsTotal: number;
+  totalItems: number;
   difficulties: Record<Difficulty, number>;
   onTrackCount: number;
   behindCount: number;
@@ -200,6 +202,10 @@ export function RingAnalyticsRow({
   const circ = 2 * Math.PI * radius;
 
   const flaggedTotal = difficulties.easy + difficulties.medium + difficulties.hard;
+  // Everything on the paper that has not been rated yet. The three difficulty
+  // rows split the flagged items, so this is the remainder of the whole set
+  // rather than another slice of the same denominator.
+  const unflaggedTotal = Math.max(0, totalItems - flaggedTotal);
   const plannedTotal = onTrackCount + behindCount;
 
   const diffColors: Record<Difficulty, string> = {
@@ -319,6 +325,11 @@ export function RingAnalyticsRow({
             <span className="text-[0.68rem] mt-0.5" style={{ color: palette.muted }}>
               flagged
             </span>
+            {totalItems > 0 && (
+              <span className="text-[0.6rem] leading-none mt-0.5" style={{ color: palette.muted }}>
+                of {totalItems}
+              </span>
+            )}
           </div>
         </div>
 
@@ -343,6 +354,24 @@ export function RingAnalyticsRow({
               </div>
             );
           })}
+          {totalItems > 0 && (
+            <div
+              className="flex items-center justify-between gap-2 pt-1.5 text-xs border-t"
+              style={{ borderColor: palette.border }}
+              title={`${unflaggedTotal} of ${totalItems} problems have no difficulty marked`}
+            >
+              <span className="inline-flex items-center gap-1.5 min-w-0" style={{ color: palette.muted }}>
+                <span
+                  className="w-1.5 h-1.5 rounded-full shrink-0"
+                  style={{ border: `1px solid ${palette.muted}` }}
+                />
+                Unflagged
+              </span>
+              <span className="font-tech-mono tabular-nums shrink-0" style={{ color: palette.text }}>
+                {unflaggedTotal}
+              </span>
+            </div>
+          )}
         </div>
       </div>
 

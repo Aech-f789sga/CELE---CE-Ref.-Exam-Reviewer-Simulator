@@ -17,6 +17,10 @@
         {
           "kind": "improved",
           "text": "The 7-day priority bubble no longer goes blank when nothing is due this week. It falls back to the nearest upcoming deadlines, nearest first, and the collapsed pill reads Next 15d left so you still know when the pressure lands."
+        },
+        {
+          "kind": "improved",
+          "text": "The Difficulty card says how much of the paper is still unrated: the ring now reads 161 flagged of 425, and a fourth line under Easy, Medium and Hard counts the problems with no difficulty marked."
         }
       ]
     },

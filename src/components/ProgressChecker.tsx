@@ -1248,6 +1248,7 @@ export function ProgressChecker({
         percent={scopeStats.percent}
         topicsComplete={scopeStats.topicsComplete}
         topicsTotal={scopeStats.topicsTotal}
+        totalItems={scopeStats.totalItems}
         difficulties={scopeStats.difficulties}
         onTrackCount={onTrackCount}
         behindCount={behindCount}
