@@ -707,7 +707,7 @@ export const ExamResults: React.FC<ExamResultsProps> = ({
             </div>
             <div>
               <h2 className="font-arnie text-lg font-bold text-white tracking-wide">
-                {solutionPageRange ? `Booklet pp. ${solutionPageRange}: ` : 'Pages 11–33: '}Detailed Worked Solutions
+                {solutionPageRange ? `Booklet pp. ${solutionPageRange}: ` : ''}Detailed Worked Solutions
               </h2>
               <p className="text-[11px] text-slate-400">
                 Complete engineering computations, derivations, and formulas

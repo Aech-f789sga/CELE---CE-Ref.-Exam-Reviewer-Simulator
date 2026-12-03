@@ -108,6 +108,15 @@ import {
   HYD_MOMENTUM,
 } from './topicBanksHydraulics';
 import { PS_STATISTICS, PS_PROBABILITY } from './topicBanksProbStat';
+import {
+  TOS_DETERMINACY,
+  TOS_DETERMINATE,
+  TOS_DEFLECTION,
+  TOS_IL_BEAMS,
+  TOS_IL_TRUSSES,
+  TOS_ABS_MAX,
+  TOS_INDETERMINATE,
+} from './topicBanksTheory';
 
 export type TopicSubject =
   | 'BasicMath'
@@ -117,7 +126,8 @@ export type TopicSubject =
   | 'Physics'
   | 'Strength'
   | 'Hydraulics'
-  | 'ProbStat';
+  | 'ProbStat'
+  | 'Theory';
 
 export interface TopicSubjectMeta {
   id: TopicSubject;
@@ -153,6 +163,11 @@ export const TOPIC_SUBJECTS: TopicSubjectMeta[] = [
     id: 'ProbStat',
     name: 'Probability & Statistics',
     blurb: 'Descriptive statistics · Counting · Probability rules · Distributions',
+  },
+  {
+    id: 'Theory',
+    name: 'Theory of Structures',
+    blurb: 'Determinacy · Deflection · Influence lines · Indeterminate structures',
   },
 ];
 
@@ -221,6 +236,43 @@ export const TOPICS: TopicDef[] = [
   { id: 'hyd-momentum', subject: 'Hydraulics', name: 'Momentum', boardArea: 'HPGE' },
   { id: 'ps-statistics', subject: 'ProbStat', name: 'Statistics', boardArea: 'MSTC', keyPending: true },
   { id: 'ps-probability', subject: 'ProbStat', name: 'Probability', boardArea: 'MSTC', keyPending: true },
+  { id: 'tos-determinacy', subject: 'Theory', name: 'Determinacy', boardArea: 'PSAD', keyPending: true },
+  {
+    id: 'tos-determinate',
+    subject: 'Theory',
+    name: 'Statically Determinate Structures',
+    boardArea: 'PSAD',
+    keyPending: true,
+  },
+  {
+    id: 'tos-deflection',
+    subject: 'Theory',
+    name: 'Deflection of Determinate Structures',
+    boardArea: 'PSAD',
+    keyPending: true,
+  },
+  { id: 'tos-il-beams', subject: 'Theory', name: 'Influence Line for Beams', boardArea: 'PSAD', keyPending: true },
+  {
+    id: 'tos-il-trusses',
+    subject: 'Theory',
+    name: 'Influence Line for Trusses',
+    boardArea: 'PSAD',
+    keyPending: true,
+  },
+  {
+    id: 'tos-abs-max',
+    subject: 'Theory',
+    name: 'Absolute Maximum Response',
+    boardArea: 'PSAD',
+    keyPending: true,
+  },
+  {
+    id: 'tos-indeterminate',
+    subject: 'Theory',
+    name: 'Indeterminate Structures',
+    boardArea: 'PSAD',
+    keyPending: true,
+  },
 ];
 
 const TOPIC_DEF_BY_ID = new Map(TOPICS.map((t) => [t.id, t]));
@@ -301,6 +353,13 @@ export const TOPIC_QUESTIONS: TopicQuestion[] = [
   ...HYD_MOMENTUM,
   ...PS_STATISTICS,
   ...PS_PROBABILITY,
+  ...TOS_DETERMINACY,
+  ...TOS_DETERMINATE,
+  ...TOS_DEFLECTION,
+  ...TOS_IL_BEAMS,
+  ...TOS_IL_TRUSSES,
+  ...TOS_ABS_MAX,
+  ...TOS_INDETERMINATE,
 ];
 
 /** How many items each topic currently holds. */

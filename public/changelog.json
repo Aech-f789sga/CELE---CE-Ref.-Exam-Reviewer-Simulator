@@ -2,6 +2,25 @@
   "note": "Release notes shown in the update prompt and the What's new panel. Newest first. Edit this file only — src/data/changelog.ts imports it and re-fetches it from the network so a stale tab can name the build it is about to receive.",
   "releases": [
     {
+      "version": "1.26.0",
+      "date": "2026-12-03",
+      "title": "Theory of Structures joins By topics",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "By topics gained a ninth subject: Theory of Structures, 154 problems across Determinacy, Statically Determinate Structures, Deflection, Influence Lines for Beams and for Trusses, Absolute Maximum Response, and Indeterminate Structures."
+        },
+        {
+          "kind": "new",
+          "text": "Every situation in the new set keeps its printed drawing — cantilevers, three-hinged arches, continuous beams, truss influence lines — cropped from the booklet page and cleaned of the source watermark, so a problem's span, load or member label is never left behind in the prose."
+        },
+        {
+          "kind": "improved",
+          "text": "The answer key for Theory of Structures has not been supplied yet, so its topics carry the same NO KEY badge as Probability & Statistics: you can drill and review them, but nothing is marked right or wrong until the key is encoded."
+        }
+      ]
+    },
+    {
       "version": "1.25.0",
       "date": "2026-12-03",
       "title": "Combat power rankings, 10-second match appraisal & sharper study trends",
