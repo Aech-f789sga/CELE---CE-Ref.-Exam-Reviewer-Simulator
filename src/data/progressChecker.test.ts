@@ -480,4 +480,54 @@ test('deleteTopic removes the topic, its sets, notes, and deadlines without resu
   }
 });
 
+test('leftToday counts unanswered items remaining for today per topic and overall', () => {
+  const now = new Date(2026, 11, 3);
+  let store = emptyStore();
+  const curriculum = resolveCurriculum(store, false);
+  const mstcSet = setsForTopic('ut-mstc', curriculum.sets)[0];
+  const hpgeSet = setsForTopic('ut-hpge', curriculum.sets)[0];
+  const topicIds = curriculum.topics.map((t) => t.id);
+
+  // 58 items with 8 days left => 8/day target, 8 left today (not 58)
+  store = setItemCount(store, mstcSet, 58, now);
+  store = setItemCount(store, hpgeSet, 20, now); // no deadline set on HPGE
+  store = setTopicDeadline(store, 'ut-mstc', '2026-12-11', now);
+
+  let topicStats = computeTopicStats('ut-mstc', store, now, curriculum.sets);
+  assert.equal(topicStats.todayTarget, 8);
+  assert.equal(topicStats.leftToday, 8);
+  assert.equal(topicStats.remaining, 58);
+
+  // Solve 3 items today in MSTC => still 8/day target, 5 left for today
+  store = toggleAnswered(store, mstcSet, 1, now);
+  store = toggleAnswered(store, mstcSet, 2, now);
+  store = toggleAnswered(store, mstcSet, 3, now);
+  topicStats = computeTopicStats('ut-mstc', store, now, curriculum.sets);
+  assert.equal(topicStats.todayTarget, 8);
+  assert.equal(topicStats.leftToday, 5);
+  assert.equal(topicStats.remaining, 55);
+
+  // Solving an un-deadlined topic does not subtract from MSTC's 5 left today
+  store = toggleAnswered(store, hpgeSet, 1, now);
+  store = toggleAnswered(store, hpgeSet, 2, now);
+  let overall = computeOverall(store, topicIds, now, curriculum.sets);
+  assert.equal(overall.todayTarget, 8);
+  assert.equal(overall.leftToday, 5);
+
+  // Unticking 1 item solved today raises leftToday back to 6
+  store = toggleAnswered(store, mstcSet, 3, now);
+  topicStats = computeTopicStats('ut-mstc', store, now, curriculum.sets);
+  assert.equal(topicStats.leftToday, 6);
+
+  // Solving remaining 6 items clears today's target (0 left)
+  for (let i = 3; i <= 8; i += 1) {
+    store = toggleAnswered(store, mstcSet, i, now);
+  }
+  topicStats = computeTopicStats('ut-mstc', store, now, curriculum.sets);
+  assert.equal(topicStats.leftToday, 0);
+  overall = computeOverall(store, topicIds, now, curriculum.sets);
+  assert.equal(overall.leftToday, 0);
+});
+
+
 

@@ -658,9 +658,12 @@ export function DailyTrendChartCard({
                     y={seg.y}
                     width={barW}
                     height={seg.segH}
-                    rx={2}
+                    rx={2.5}
                     fill={areaFill(seg.aId)}
-                    fillOpacity={palette.isDark ? 0.22 : 0.34}
+                    fillOpacity={palette.isDark ? 0.85 : 0.96}
+                    stroke={areaStroke(seg.aId)}
+                    strokeOpacity={palette.isDark ? 0.45 : 0.35}
+                    strokeWidth={0.75}
                   />
                 ))}
                 {(idx === 0 || idx === points.length - 1 || idx % showEveryN === 0) && (
@@ -683,6 +686,15 @@ export function DailyTrendChartCard({
           {/* Semi-curvy per-area trend lines */}
           {areaPaths.map(({ id, stroke, path }) => (
             <g key={`trend-${id}`} pointerEvents="none">
+              <path
+                d={path}
+                fill="none"
+                stroke={palette.card}
+                strokeWidth={4}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                opacity={0.78}
+              />
               <path
                 data-trend-area={id}
                 d={path}
@@ -715,6 +727,14 @@ export function DailyTrendChartCard({
           {points.some((p) => p.target > 0) && (
             <g pointerEvents="none">
               <path
+                d={targetPath}
+                fill="none"
+                stroke={palette.card}
+                strokeWidth={3.8}
+                strokeLinecap="round"
+                opacity={0.8}
+              />
+              <path
                 data-trend-target="true"
                 d={targetPath}
                 fill="none"
@@ -722,7 +742,7 @@ export function DailyTrendChartCard({
                 strokeWidth={2}
                 strokeDasharray="6 4"
                 strokeLinecap="round"
-                opacity={0.85}
+                opacity={0.9}
               />
               {points.map((pt, idx) => (
                 <circle

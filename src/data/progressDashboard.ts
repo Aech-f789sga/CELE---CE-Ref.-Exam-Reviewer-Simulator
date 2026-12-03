@@ -218,7 +218,7 @@ export function computeDailyTrend(
       deadline,
       startedAt,
       plannedDaily,
-      currentPerDay: currentStats.perDay ?? 0,
+      currentPerDay: currentStats.todayTarget ?? currentStats.perDay ?? 0,
     };
   });
 

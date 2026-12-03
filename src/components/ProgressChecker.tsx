@@ -55,7 +55,6 @@ import {
   setSetNote,
   setTopicDeadline,
   setsForTopic,
-  solvedOn,
   toggleAnswered,
   todayKey,
   topicsForArea,
@@ -841,26 +840,32 @@ function TopicSection({
                   }}
                   title="Suggested problems per day"
                 >
-                  <span className="text-xl leading-none">{stats.perDay ?? 0}</span>
+                  <span className="text-xl leading-none">{stats.todayTarget ?? stats.perDay ?? 0}</span>
                   <span className="text-[0.75rem]">/day</span>
                 </span>
               </span>
-              {/* How much of this topic is still unanswered, sitting directly
-                  under the pace it is being measured against. */}
-              <span
-                className="inline-flex items-baseline gap-1 whitespace-nowrap font-tech-mono tabular-nums text-[0.7rem] font-bold"
-                style={{
-                  color: stats.isComplete
-                    ? palette.isDark
-                      ? '#34d399'
-                      : '#047857'
-                    : palette.muted,
-                }}
-                title={`${stats.remaining} of ${stats.totalItems} problems left to answer in ${topic.name}`}
-              >
-                <span className="text-[0.8rem] leading-none">{stats.remaining}</span>
-                <span>{stats.isComplete ? 'all answered' : 'left'}</span>
-              </span>
+              {/* How many problems from today's daily quota are still unanswered
+                  in this topic, sitting directly under the daily pace. */}
+              {(() => {
+                const topicLeftToday = stats.leftToday ?? 0;
+                const clearedToday = stats.isComplete || topicLeftToday === 0;
+                return (
+                  <span
+                    className="inline-flex items-baseline gap-1 whitespace-nowrap font-tech-mono tabular-nums text-[0.7rem] font-bold"
+                    style={{
+                      color: clearedToday
+                        ? palette.isDark
+                          ? '#34d399'
+                          : '#047857'
+                        : palette.muted,
+                    }}
+                    title={`${topicLeftToday} left for today (${stats.remaining} of ${stats.totalItems} left in ${topic.name})`}
+                  >
+                    <span className="text-[0.8rem] leading-none">{topicLeftToday}</span>
+                    <span>{stats.isComplete ? 'all answered' : 'left'}</span>
+                  </span>
+                );
+              })()}
             </span>
           ) : null}
         </div>
@@ -962,12 +967,6 @@ export function ProgressChecker({
       ),
     [store, curriculum]
   );
-
-  // `dueToday` is a target, so the day's remaining work is that target minus
-  // whatever has already been ticked off today. Never negative: solving ahead
-  // of pace means nothing is left, not that you owe negative problems.
-  const solvedToday = useMemo(() => solvedOn(store), [store]);
-  const leftToday = Math.max(0, overall.dueToday - solvedToday);
 
   const scopedTopics = useMemo(
     () => topicsForArea(area, curriculum.topics),
@@ -1147,12 +1146,12 @@ export function ProgressChecker({
               className="font-tech-mono tabular-nums text-xl font-bold leading-none"
               style={{ color: palette.accent }}
             >
-              {overall.dueToday}
+              {overall.todayTarget}
             </span>
             <span className="text-xs sm:text-sm" style={{ color: palette.muted }}>
               {totalPlannedTopics} topic{totalPlannedTopics === 1 ? '' : 's'}
             </span>
-            {(overall.totalItems > 0 || overall.dueToday > 0) ? (
+            {(overall.totalItems > 0 || overall.todayTarget > 0) ? (
               <>
                 <span
                   className="h-4 w-px shrink-0"
@@ -1163,21 +1162,21 @@ export function ProgressChecker({
                   className="inline-flex items-baseline gap-1 rounded-lg px-2 py-0.5"
                   style={{
                     backgroundColor:
-                      overall.remaining > 0 ? `${palette.accent}1f` : 'rgba(16,185,129,0.16)',
+                      overall.leftToday > 0 ? `${palette.accent}1f` : 'rgba(16,185,129,0.16)',
                     color:
-                      overall.remaining > 0
+                      overall.leftToday > 0
                         ? palette.text
                         : palette.isDark
                         ? '#34d399'
                         : '#047857',
                   }}
-                  title={`${overall.remaining} ${overall.remaining === 1 ? 'item' : 'items'} left to be answered${overall.dueToday > 0 ? ` (${leftToday} left for today's target)` : ''}`}
+                  title={`${overall.leftToday} ${overall.leftToday === 1 ? 'item' : 'items'} left for today's target (${overall.remaining} left across all probsets)`}
                 >
                   <span className="font-tech-mono tabular-nums text-sm font-bold leading-none">
-                    {overall.remaining}
+                    {overall.leftToday}
                   </span>
                   <span className="text-[0.7rem] font-bold">
-                    {overall.remaining === 1 ? 'item left' : 'items left'}
+                    {overall.leftToday === 1 ? 'item left' : 'items left'}
                   </span>
                 </span>
               </>
@@ -1273,10 +1272,10 @@ export function ProgressChecker({
             Due Today
           </p>
           <p className="font-tech-mono tabular-nums text-2xl font-bold mt-1" style={{ color: palette.text }}>
-            {scopeStats.dueToday}
+            {scopeStats.leftToday}
           </p>
           <p className="text-xs mt-0.5" style={{ color: palette.muted }}>
-            to stay on plan
+            left to stay on plan
           </p>
         </div>
 

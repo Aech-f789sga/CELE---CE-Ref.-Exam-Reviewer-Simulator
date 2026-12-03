@@ -220,6 +220,11 @@ export interface ProgressStore {
    * area so daily trend charts compare actual solves against daily targets.
    */
   dailySolved?: Record<string, Partial<Record<ReviewAreaId, number>>>;
+  /**
+   * Net solved problem count per local calendar day (`YYYY-MM-DD`), split by
+   * topic id so each topic and the daily summary count items left for today.
+   */
+  dailySolvedByTopic?: Record<string, Record<string, number>>;
 }
 
 const STORAGE_PREFIX = 'ce_progress_checker_v1';
@@ -310,6 +315,25 @@ export function loadProgress(ownerId?: string | null): ProgressStore {
       }
     }
 
+    const cleanDailySolvedByTopic: Record<string, Record<string, number>> = {};
+    if (parsed.dailySolvedByTopic && typeof parsed.dailySolvedByTopic === 'object') {
+      for (const [dateKey, perTopic] of Object.entries(parsed.dailySolvedByTopic)) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey) || !perTopic || typeof perTopic !== 'object') {
+          continue;
+        }
+        const entry: Record<string, number> = {};
+        for (const [topicId, rawVal] of Object.entries(perTopic as Record<string, unknown>)) {
+          const val = Number(rawVal);
+          if (typeof topicId === 'string' && topicId && Number.isFinite(val) && val > 0) {
+            entry[topicId] = Math.round(val);
+          }
+        }
+        if (Object.keys(entry).length > 0) {
+          cleanDailySolvedByTopic[dateKey] = entry;
+        }
+      }
+    }
+
     return {
       version: 1,
       sets,
@@ -329,6 +353,9 @@ export function loadProgress(ownerId?: string | null): ProgressStore {
       setNotes: parsed.setNotes && typeof parsed.setNotes === 'object' ? parsed.setNotes : {},
       itemCountsZeroed: true,
       ...(Object.keys(cleanDailySolved).length > 0 ? { dailySolved: cleanDailySolved } : {}),
+      ...(Object.keys(cleanDailySolvedByTopic).length > 0
+        ? { dailySolvedByTopic: cleanDailySolvedByTopic }
+        : {}),
       ...(curriculum ? { curriculum } : {}),
     };
   } catch {
@@ -445,6 +472,12 @@ export interface TopicStats {
   daysLeft: number | null;
   /** Items to work per day to finish on time; null when there is no deadline. */
   perDay: number | null;
+  /** Net items solved today for this topic. */
+  solvedToday: number;
+  /** Today's daily target (computed from items remaining at start of today). */
+  todayTarget: number | null;
+  /** Unanswered items still left for today's target in this topic. */
+  leftToday: number | null;
   /**
    * How many items should be done by today to be on schedule, assuming even
    * progress across the whole window. Used to say "ahead" or "behind" rather
@@ -486,8 +519,11 @@ export function computeTopicStats(
   const deadline = store.topicDeadlines[topicId];
   const daysLeft = daysUntil(deadline, now);
   const isComplete = totalItems > 0 && remaining === 0;
+  const solvedToday = Math.max(0, store.dailySolvedByTopic?.[todayKey(now)]?.[topicId] ?? 0);
 
   let perDay: number | null = null;
+  let todayTarget: number | null = null;
+  let leftToday: number | null = null;
   let expectedByNow: number | null = null;
   let paceDelta: number | null = null;
 
@@ -495,6 +531,18 @@ export function computeTopicStats(
     // A deadline that has arrived still needs a number, so an overdue topic
     // asks for everything today rather than dividing by zero.
     perDay = remaining === 0 ? 0 : daysLeft > 0 ? Math.ceil(remaining / daysLeft) : remaining;
+
+    const startOfTodayRemaining = remaining + solvedToday;
+    todayTarget =
+      startOfTodayRemaining === 0
+        ? 0
+        : daysLeft > 0
+        ? Math.ceil(startOfTodayRemaining / daysLeft)
+        : startOfTodayRemaining;
+    leftToday =
+      remaining === 0
+        ? 0
+        : Math.min(remaining, Math.max(0, todayTarget - solvedToday));
 
     const startedAt = store.topicStartedAt?.[topicId];
     if (totalItems > 0 && startedAt) {
@@ -517,6 +565,9 @@ export function computeTopicStats(
     deadline,
     daysLeft,
     perDay,
+    solvedToday,
+    todayTarget,
+    leftToday,
     expectedByNow,
     paceDelta,
     difficulties,
@@ -533,6 +584,10 @@ export interface OverallStats {
   difficulties: Record<Difficulty, number>;
   /** Items to work today across every topic that has a deadline. */
   dueToday: number;
+  /** Combined daily target across all planned topics for today. */
+  todayTarget: number;
+  /** Unanswered items still left for today across planned topics. */
+  leftToday: number;
   topicsComplete: number;
   topicsTotal: number;
   topicsOverdue: number;
@@ -551,21 +606,39 @@ export function computeOverall(
     percent: 0,
     difficulties: { easy: 0, medium: 0, hard: 0 },
     dueToday: 0,
+    todayTarget: 0,
+    leftToday: 0,
     topicsComplete: 0,
     topicsTotal: topicIds.length,
     topicsOverdue: 0,
   };
 
+  let sumTopicLeft = 0;
+  let sumTopicSolvedToday = 0;
+  const scopeAreas = new Set<ReviewAreaId>();
+
   for (const topicId of topicIds) {
+    const areaId = resolveAreaForTopic(store, topicId);
+    if (areaId) scopeAreas.add(areaId);
     const stats = computeTopicStats(topicId, store, now, sets);
     totals.totalItems += stats.totalItems;
     totals.answered += stats.answered;
     totals.remaining += stats.remaining;
     totals.dueToday += stats.perDay ?? 0;
+    totals.todayTarget += stats.todayTarget ?? 0;
+    sumTopicLeft += stats.leftToday ?? 0;
+    sumTopicSolvedToday += stats.solvedToday;
     if (stats.isComplete) totals.topicsComplete += 1;
     if (stats.isOverdue) totals.topicsOverdue += 1;
     for (const level of DIFFICULTIES) totals.difficulties[level] += stats.difficulties[level];
   }
+
+  // Backwards compatibility: if earlier solves today were recorded only in
+  // `dailySolved` (without `dailySolvedByTopic`), subtract that remainder once.
+  const areaList = scopeAreas.size > 0 ? Array.from(scopeAreas) : (['MSTC', 'HPGE', 'PSAD'] as const);
+  const recordedAreaToday = solvedOn(store, now, areaList);
+  const unattributedToday = Math.max(0, recordedAreaToday - sumTopicSolvedToday);
+  totals.leftToday = Math.max(0, sumTopicLeft - unattributedToday);
 
   totals.percent = totals.totalItems > 0 ? Math.round((totals.answered / totals.totalItems) * 100) : 0;
   return totals;
@@ -599,16 +672,41 @@ function resolveAreaForTopic(store: ProgressStore, topicId: string): ReviewAreaI
   return null;
 }
 
-function recordDailySolvedDelta(
+function recordDailySolvedDeltas(
   store: ProgressStore,
   def: ProblemSetDef,
   delta: number,
   now: Date
-): Record<string, Partial<Record<ReviewAreaId, number>>> | undefined {
-  if (delta === 0) return store.dailySolved;
-  const area = resolveAreaForTopic(store, def.topicId);
-  if (!area) return store.dailySolved;
+): {
+  dailySolved: Record<string, Partial<Record<ReviewAreaId, number>>> | undefined;
+  dailySolvedByTopic: Record<string, Record<string, number>> | undefined;
+} {
+  if (delta === 0) {
+    return { dailySolved: store.dailySolved, dailySolvedByTopic: store.dailySolvedByTopic };
+  }
   const day = todayKey(now);
+
+  const nextDailySolvedByTopic = { ...(store.dailySolvedByTopic ?? {}) };
+  const existingTopics = nextDailySolvedByTopic[day] ?? {};
+  const nextTopicVal = Math.max(0, (existingTopics[def.topicId] ?? 0) + delta);
+  const nextDayTopics: Record<string, number> = { ...existingTopics };
+  if (nextTopicVal > 0) {
+    nextDayTopics[def.topicId] = nextTopicVal;
+  } else {
+    delete nextDayTopics[def.topicId];
+  }
+  if (Object.keys(nextDayTopics).length > 0) {
+    nextDailySolvedByTopic[day] = nextDayTopics;
+  } else {
+    delete nextDailySolvedByTopic[day];
+  }
+  const dailySolvedByTopic =
+    Object.keys(nextDailySolvedByTopic).length > 0 ? nextDailySolvedByTopic : undefined;
+
+  const area = resolveAreaForTopic(store, def.topicId);
+  if (!area) {
+    return { dailySolved: store.dailySolved, dailySolvedByTopic };
+  }
   const existingDay = store.dailySolved?.[day] ?? {};
   const nextVal = Math.max(0, (existingDay[area] ?? 0) + delta);
   const nextDay: Partial<Record<ReviewAreaId, number>> = { ...existingDay };
@@ -623,7 +721,9 @@ function recordDailySolvedDelta(
   } else {
     delete nextDailySolved[day];
   }
-  return Object.keys(nextDailySolved).length > 0 ? nextDailySolved : undefined;
+  const dailySolved = Object.keys(nextDailySolved).length > 0 ? nextDailySolved : undefined;
+
+  return { dailySolved, dailySolvedByTopic };
 }
 
 function withSet(
@@ -636,7 +736,12 @@ function withSet(
   const updated = update(current);
   const prevCount = current.answered.filter((n) => n >= 1 && n <= current.itemCount).length;
   const nextCount = updated.answered.filter((n) => n >= 1 && n <= updated.itemCount).length;
-  const dailySolved = recordDailySolvedDelta(store, def, nextCount - prevCount, now);
+  const { dailySolved, dailySolvedByTopic } = recordDailySolvedDeltas(
+    store,
+    def,
+    nextCount - prevCount,
+    now
+  );
   const nextStore: ProgressStore = {
     ...store,
     sets: { ...store.sets, [def.id]: updated },
@@ -645,6 +750,11 @@ function withSet(
     nextStore.dailySolved = dailySolved;
   } else {
     delete nextStore.dailySolved;
+  }
+  if (dailySolvedByTopic) {
+    nextStore.dailySolvedByTopic = dailySolvedByTopic;
+  } else {
+    delete nextStore.dailySolvedByTopic;
   }
   return nextStore;
 }
