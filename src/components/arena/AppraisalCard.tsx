@@ -6,7 +6,7 @@ import {
   getSpeciesById,
   RARITY_COLORS,
 } from '../../data/arenaCatalog';
-import { RANK_THRESHOLDS } from '../../data/arenaRankings';
+import { computeGuildRank, RANK_THRESHOLDS, SSS_COMBAT_POWER } from '../../data/arenaRankings';
 import type { AppraisalSnapshot } from '../../data/arenaTypes';
 
 const CREST_IMG = '/src/assets/images/appraisal_scroll_crest_1796095445609.jpg';
@@ -15,12 +15,14 @@ interface AppraisalCardProps {
   snapshot: AppraisalSnapshot;
   compact?: boolean;
   onInspect?: (snapshot: AppraisalSnapshot) => void;
+  onClose?: () => void;
 }
 
 export const AppraisalCard: React.FC<AppraisalCardProps> = ({
   snapshot,
   compact = false,
   onInspect,
+  onClose,
 }) => {
   const { themeConfig } = useTheme();
   const role = getRoleById(snapshot.roleId);
@@ -76,14 +78,17 @@ export const AppraisalCard: React.FC<AppraisalCardProps> = ({
     );
   }
 
+  const rankInfo = computeGuildRank(snapshot.stats.combatPower);
+  const rankBonusPct = snapshot.stats.rankPromotionBonusPct ?? rankInfo.attributeBonusPct;
+
   const statRows: { label: string; value: number; max: number; suffix?: string }[] = [
-    { label: 'HP', value: snapshot.stats.hp, max: 1400 },
-    { label: 'MP', value: snapshot.stats.mp, max: 320 },
-    { label: 'ATK', value: snapshot.stats.atk, max: 130 },
-    { label: 'DEF', value: snapshot.stats.def, max: 100 },
-    { label: 'SPD', value: snapshot.stats.spd, max: 100 },
-    { label: 'INT', value: snapshot.stats.intel, max: 110 },
-    { label: 'CRIT', value: snapshot.stats.critPct, max: 65, suffix: '%' },
+    { label: 'HP', value: snapshot.stats.hp, max: 2600 },
+    { label: 'MP', value: snapshot.stats.mp, max: 460 },
+    { label: 'ATK', value: snapshot.stats.atk, max: 190 },
+    { label: 'DEF', value: snapshot.stats.def, max: 140 },
+    { label: 'SPD', value: snapshot.stats.spd, max: 130 },
+    { label: 'INT', value: snapshot.stats.intel, max: 160 },
+    { label: 'CRIT', value: snapshot.stats.critPct, max: 75, suffix: '%' },
   ];
 
   return (
@@ -136,30 +141,77 @@ export const AppraisalCard: React.FC<AppraisalCardProps> = ({
           </div>
         </div>
 
-        <div className="text-right">
-          <p className="text-[11px]" style={{ color: themeConfig.textMuted }}>
-            Combat Power
-          </p>
-          <p className="font-tech-mono text-2xl font-bold tabular-nums" style={{ color: themeConfig.accent }}>
-            {snapshot.stats.combatPower}
-          </p>
-          {Boolean(snapshot.stats.combatPowerPenalty) && (
-            <p className="font-tech-mono text-[10.5px] tabular-nums text-rose-400">
-              (-{snapshot.stats.combatPowerPenalty} CP re-spec penalty)
+        <div className="flex items-start gap-3">
+          <div className="text-right">
+            <p className="text-[11px]" style={{ color: themeConfig.textMuted }}>
+              Combat Power
             </p>
-          )}
-          <p className="mt-0.5 font-tech-mono text-[11px] tabular-nums" style={{ color: themeConfig.textMuted }}>
-            {snapshot.wins}W-{snapshot.losses}L · {snapshot.winRatePct}% WR ·{' '}
-            {snapshot.avgSolveSeconds > 0 ? `${snapshot.avgSolveSeconds}s avg` : 'New'}
-          </p>
-          {(snapshot.trainingPoints ?? 0) > 0 && (
-            <p
-              title="Credit from by-topic drills and Gillesania papers. Raises HP, ATK, DEF, SPD, INT and crit without affecting Arena rank."
-              className="mt-0.5 font-tech-mono text-[10.5px] tabular-nums text-emerald-500"
+            <p className="font-tech-mono text-2xl font-bold tabular-nums" style={{ color: themeConfig.accent }}>
+              {snapshot.stats.combatPower.toLocaleString()}
+            </p>
+            {Boolean(snapshot.stats.combatPowerPenalty) && (
+              <p className="font-tech-mono text-[10.5px] tabular-nums text-rose-400">
+                (-{snapshot.stats.combatPowerPenalty} CP re-spec penalty)
+              </p>
+            )}
+            <p className="mt-0.5 font-tech-mono text-[11px] tabular-nums" style={{ color: themeConfig.textMuted }}>
+              {snapshot.wins}W-{snapshot.losses}L · {snapshot.winRatePct}% WR ·{' '}
+              {snapshot.avgSolveSeconds > 0 ? `${snapshot.avgSolveSeconds}s avg` : 'New'}
+            </p>
+            {(snapshot.trainingPoints ?? 0) > 0 && (
+              <p
+                title="Credit from by-topic drills and Gillesania papers. Raises HP, ATK, DEF, SPD, INT and crit without affecting Arena match CP."
+                className="mt-0.5 font-tech-mono text-[10.5px] tabular-nums text-emerald-500"
+              >
+                {snapshot.trainingPoints} TP · training ground
+              </p>
+            )}
+          </div>
+
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close appraisal"
+              className="shrink-0 rounded-lg border p-1.5 transition-opacity hover:opacity-85 cursor-pointer"
+              style={{
+                backgroundColor: themeConfig.bgCardSubtle,
+                borderColor: themeConfig.border,
+                color: themeConfig.textSecondary,
+              }}
             >
-              {snapshot.trainingPoints} TP · training ground
-            </p>
+              <X className="h-4 w-4" />
+            </button>
           )}
+        </div>
+      </div>
+
+      {/* Rank Promotion Progress & +10% Multiplier */}
+      <div
+        className="mt-3.5 rounded-xl border px-3.5 py-2.5"
+        style={{ backgroundColor: themeConfig.bgCardSubtle, borderColor: themeConfig.border }}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
+          <span className="font-semibold" style={{ color: themeConfig.textPrimary }}>
+            Rank {rankInfo.rank} ·{' '}
+            <span className="font-tech-mono text-emerald-400">
+              +{rankBonusPct}% All Attributes
+            </span>
+          </span>
+          <span className="font-tech-mono tabular-nums" style={{ color: themeConfig.textSecondary }}>
+            {rankInfo.nextRank && rankInfo.nextCp
+              ? `${rankInfo.combatPower.toLocaleString()} / ${rankInfo.nextCp.toLocaleString()} CP to Rank ${rankInfo.nextRank} (+10% stats)`
+              : `${rankInfo.combatPower.toLocaleString()} / ${SSS_COMBAT_POWER.toLocaleString()} CP · Peak SSS`}
+          </span>
+        </div>
+        <div
+          className="mt-1.5 h-1.5 w-full overflow-hidden rounded"
+          style={{ backgroundColor: themeConfig.bgCard }}
+        >
+          <div
+            className="h-full rounded transition-all"
+            style={{ width: `${rankInfo.progressPct}%`, backgroundColor: rankMeta.accentHex }}
+          />
         </div>
       </div>
 
@@ -295,20 +347,7 @@ export const AppraisalModal: React.FC<AppraisalModalProps> = ({ snapshot, onClos
           color: themeConfig.textPrimary,
         }}
       >
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close appraisal"
-          className="absolute right-4 top-4 rounded-lg border p-1.5 transition-opacity hover:opacity-85 cursor-pointer"
-          style={{
-            backgroundColor: themeConfig.bgCardSubtle,
-            borderColor: themeConfig.border,
-            color: themeConfig.textSecondary,
-          }}
-        >
-          <X className="h-4 w-4" />
-        </button>
-        <AppraisalCard snapshot={snapshot} />
+        <AppraisalCard snapshot={snapshot} onClose={onClose} />
       </div>
     </div>
   );

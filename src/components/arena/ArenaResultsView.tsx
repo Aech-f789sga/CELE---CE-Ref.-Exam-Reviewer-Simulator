@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Award, Home, Sparkles, Swords, Trophy } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext';
 import { playArenaSfx, teamLabel } from '../../data/arenaCombat';
-import { computeGuildRank } from '../../data/arenaRankings';
+import { computeProfileGuildRank, SSS_COMBAT_POWER } from '../../data/arenaRankings';
 import type {
   AdventurerProfile,
   AppraisalSnapshot,
@@ -29,6 +29,8 @@ export const ArenaResultsView: React.FC<ArenaResultsViewProps> = ({
   const { themeConfig } = useTheme();
   const [rewardInfo, setRewardInfo] = useState<{
     spEarned: number;
+    cpEarned: number;
+    matchupLabel: string;
     rankPromoted: boolean;
   } | null>(null);
   const [inspected, setInspected] = useState<AppraisalSnapshot | null>(null);
@@ -40,6 +42,14 @@ export const ArenaResultsView: React.FC<ArenaResultsViewProps> = ({
     (arenaState.red.hp >= arenaState.blue.hp ? 'red' : 'blue');
   const didWin = Boolean(me && me.team === winnerTeam);
 
+  const allCombatants = Object.values(arenaState.players);
+  const allyCount = me
+    ? Math.max(1, allCombatants.filter((p) => p.team === me.team).length)
+    : 1;
+  const enemyCount = me
+    ? Math.max(1, allCombatants.filter((p) => p.team !== me.team).length)
+    : 1;
+
   useEffect(() => {
     if (recordedRef.current || !me) return;
     recordedRef.current = true;
@@ -47,25 +57,25 @@ export const ArenaResultsView: React.FC<ArenaResultsViewProps> = ({
 
     void recordArenaMatchOutcome(profile, {
       won: didWin,
+      allyCount,
+      enemyCount,
       correctCount: me.correctCount,
       avgRoundMs: 9500,
     }).then((res) => {
       onProfileUpdated(res.profile);
       setRewardInfo({
         spEarned: res.spEarned,
+        cpEarned: res.cpEarned,
+        matchupLabel: `${allyCount}v${enemyCount} ${didWin ? 'Victory' : 'Defeat'}`,
         rankPromoted: res.rankPromoted,
       });
     });
-  }, [didWin, me, profile, onProfileUpdated]);
+  }, [didWin, me, allyCount, enemyCount, profile, onProfileUpdated]);
 
-  const playersSorted = Object.values(arenaState.players).sort(
+  const playersSorted = allCombatants.sort(
     (a, b) => b.damageDealt - a.damageDealt
   );
-  const rankProgress = computeGuildRank(
-    profile.wins,
-    profile.avgSolveMs,
-    profile.winStreak
-  );
+  const rankProgress = computeProfileGuildRank(profile);
 
   return (
     <div className="mx-auto max-w-4xl space-y-5">
@@ -114,13 +124,26 @@ export const ArenaResultsView: React.FC<ArenaResultsViewProps> = ({
               backgroundColor: themeConfig.accentBadge,
             }}
           >
-            <p className="flex items-center gap-1.5 text-xs font-semibold" style={{ color: themeConfig.accent }}>
-              <Award className="h-4 w-4" />
-              Guild Rank Standing
-            </p>
+            <div className="flex items-center justify-between gap-2">
+              <p className="flex items-center gap-1.5 text-xs font-semibold" style={{ color: themeConfig.accent }}>
+                <Award className="h-4 w-4" />
+                Guild Rank &amp; Combat Power
+              </p>
+              {rewardInfo && (
+                <span className="font-tech-mono text-[11px] font-bold text-emerald-400 tabular-nums">
+                  +{rewardInfo.cpEarned} CP ({rewardInfo.matchupLabel})
+                </span>
+              )}
+            </div>
             <p className="mt-1 font-guild text-lg font-bold" style={{ color: themeConfig.textPrimary }}>
               Rank {rankProgress.rank} · {rankProgress.title}
-              {rewardInfo?.rankPromoted ? ' (Promoted!)' : ''}
+              {rewardInfo?.rankPromoted ? ' (Promoted! +10% Stats)' : ''}
+            </p>
+            <p className="mt-0.5 font-tech-mono text-[11px] tabular-nums" style={{ color: themeConfig.textSecondary }}>
+              {rankProgress.combatPower.toLocaleString()} CP · +{rankProgress.attributeBonusPct}% Rank Stats ·{' '}
+              {rankProgress.nextRank && rankProgress.nextCp
+                ? `${rankProgress.nextCp.toLocaleString()} CP for Rank ${rankProgress.nextRank}`
+                : `${SSS_COMBAT_POWER.toLocaleString()}+ CP SSS Peak`}
             </p>
             <div
               className="mt-1.5 h-2 w-full overflow-hidden rounded"

@@ -145,6 +145,8 @@ export interface AdventurerProfile {
   /** Cumulative Combat Power penalty (-500 per post-onboarding Role/Species switch). */
   combatPowerPenalty?: number;
   skillPoints: number;
+  /** Cumulative Combat Power earned from Guild Arena matches (monotonically increases; never drops on defeat). */
+  battleCombatPower?: number;
   /**
    * Cumulative credit from practice: by-topic drills and Gillesania papers.
    * Feeds the appraisal stats as a slower tier than arena wins, so training
@@ -177,6 +179,10 @@ export interface AppraisalStats {
   critPct: number;
   combatPower: number;
   combatPowerPenalty?: number;
+  /** Attribute multiplier applied from Guild Rank promotions (1.10^rankIndex). */
+  rankMultiplier?: number;
+  /** Cumulative attribute boost percentage from Guild Rank promotions (e.g., 10, 21, 33). */
+  rankPromotionBonusPct?: number;
 }
 
 export interface AppraisalSnapshot {

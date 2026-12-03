@@ -25,11 +25,18 @@ import {
   buildAppraisalSnapshot,
   computeAppraisalStats,
   computeGuildRank,
+  computeMatchCombatPowerGain,
+  computeProfileCombatPower,
+  computeProfileGuildRank,
   createDefaultAdventurerProfile,
   createBotCombatPlayer,
   CURRENT_AWAKENING_VERSION,
+  getRankAttributeMultiplier,
   getSkillBlessingAffinityWeight,
+  INITIAL_COMBAT_POWER,
+  RANK_THRESHOLDS,
   rollHolyBlessingSkills,
+  SSS_COMBAT_POWER,
 } from './arenaRankings';
 import {
   advanceArenaRound,
@@ -41,7 +48,7 @@ import {
 } from './arenaCombat';
 import { shouldCloseLiveRoom, type LivePlayer } from './liveRoom';
 import { normalizeLoadedProfile } from '../services/arenaProfile';
-import { createInitialArenaBattleState } from '../services/arenaRooms';
+import { APPRAISAL_DURATION_MS, createInitialArenaBattleState } from '../services/arenaRooms';
 import type { ArenaBattleState, SkillRarity } from './arenaTypes';
 
 test('topicBanks: every topic has keyed or pending items and drill planning sums cleanly', () => {
@@ -174,10 +181,21 @@ test('arenaCatalog: over 100 skills per rarity, strictly increasing SP cost by r
   assert.ok((timedLv3.durationSeconds ?? 0) > (timedLv1.durationSeconds ?? 0));
 });
 
-test('arenaRankings: progresses from F to SSS, new users await Role/Species + Holy Blessing, and CP penalty applies', () => {
-  assert.equal(computeGuildRank(0, 0, 0).rank, 'F');
-  assert.equal(computeGuildRank(1, 25000, 0).rank, 'E');
-  assert.equal(computeGuildRank(25, 4000, 8).rank, 'SSS');
+test('arenaRankings: CP-based F->SSS promotion (300 to 5000 CP), +10% rank bonus, team-balanced CP rewards, and 10s appraisal', () => {
+  assert.equal(INITIAL_COMBAT_POWER, 300);
+  assert.equal(SSS_COMBAT_POWER, 5000);
+  assert.equal(APPRAISAL_DURATION_MS, 10_000);
+
+  assert.equal(computeGuildRank(300).rank, 'F');
+  assert.equal(computeGuildRank(549).rank, 'F');
+  assert.equal(computeGuildRank(550).rank, 'E');
+  assert.equal(computeGuildRank(4999).rank, 'SS');
+  assert.equal(computeGuildRank(5000).rank, 'SSS');
+
+  // Thresholds climb monotonically from 300 to 5000
+  for (let i = 1; i < RANK_THRESHOLDS.length; i++) {
+    assert.ok(RANK_THRESHOLDS[i].minCp > RANK_THRESHOLDS[i - 1].minCp);
+  }
 
   const starter = createDefaultAdventurerProfile('u1', 'Kael', 'mage', 'elf');
   assert.equal(starter.skillPoints, 3);
@@ -186,8 +204,52 @@ test('arenaRankings: progresses from F to SSS, new users await Role/Species + Ho
   assert.equal(starter.awakeningVersion, CURRENT_AWAKENING_VERSION);
   assert.equal(starter.combatPowerPenalty, 0);
   assert.deepEqual(starter.equippedSkillIds, []);
+  assert.equal(computeProfileCombatPower(starter), 300);
+  assert.equal(computeProfileGuildRank(starter).rank, 'F');
 
-  // Reset Awaken to All: legacy / pre-epoch profiles (awakeningVersion < CURRENT_AWAKENING_VERSION) reset cleanly while keeping wins & refunding SP
+  // Newly awakened Holy Orb profile with 6 Lv.1 starter skills still begins cleanly at 300 CP
+  const awakenedStarter = {
+    ...starter,
+    hasSelectedBuild: true,
+    hasReceivedBlessing: true,
+    unlockedSkills: { s1: 1, s2: 1, s3: 1, s4: 1, s5: 1, s6: 1 },
+  };
+  assert.equal(computeProfileCombatPower(awakenedStarter), 300);
+  assert.equal(computeProfileGuildRank(awakenedStarter).rank, 'F');
+
+  // Rank promotion grants +10% compound attribute multiplier per rank
+  assert.equal(getRankAttributeMultiplier('F'), 1);
+  assert.ok(Math.abs(getRankAttributeMultiplier('E') - 1.1) < 1e-9);
+  assert.ok(Math.abs(getRankAttributeMultiplier('D') - 1.21) < 1e-9);
+
+  // Attributes grow smoothly with CP AND jump ~10% on Rank F -> E promotion (549 -> 550 CP)
+  const beforePromo = computeAppraisalStats({ ...starter, battleCombatPower: 249 }); // 549 CP (F)
+  const atPromo = computeAppraisalStats({ ...starter, battleCombatPower: 250 }); // 550 CP (E)
+  assert.equal(beforePromo.combatPower, 549);
+  assert.equal(atPromo.combatPower, 550);
+  assert.equal(beforePromo.rankPromotionBonusPct, 0);
+  assert.equal(atPromo.rankPromotionBonusPct, 10);
+  assert.ok(atPromo.hp >= Math.round(beforePromo.hp * 1.09));
+  assert.ok(atPromo.atk >= Math.round(beforePromo.atk * 1.08));
+  assert.ok(atPromo.intel >= Math.round(beforePromo.intel * 1.08));
+
+  // Team-size & win/loss balanced CP gain:
+  // 1) Outnumbered win > even win > numerical-advantage win
+  const win1v3 = computeMatchCombatPowerGain({ won: true, allyCount: 1, enemyCount: 3, correctCount: 4, winStreak: 1 });
+  const win2v2 = computeMatchCombatPowerGain({ won: true, allyCount: 2, enemyCount: 2, correctCount: 4, winStreak: 1 });
+  const win3v1 = computeMatchCombatPowerGain({ won: true, allyCount: 3, enemyCount: 1, correctCount: 4, winStreak: 1 });
+  assert.ok(win1v3 > win2v2 && win2v2 > win3v1);
+
+  // 2) Across all 1v4..4v1 matchups, EVERY victory awards strictly more CP than EVERY defeat
+  for (let a = 1; a <= 4; a++) {
+    for (let e = 1; e <= 4; e++) {
+      const minWin = computeMatchCombatPowerGain({ won: true, allyCount: a, enemyCount: e, correctCount: 0, winStreak: 0 });
+      const maxLoss = computeMatchCombatPowerGain({ won: false, allyCount: a, enemyCount: e, correctCount: 5, winStreak: 0 });
+      assert.ok(minWin > maxLoss, `Expected ${a}v${e} min win CP (${minWin}) > max loss CP (${maxLoss})`);
+    }
+  }
+
+  // Reset Awaken to All: legacy / pre-epoch profiles (awakeningVersion < CURRENT_AWAKENING_VERSION) reset cleanly while keeping wins, backfilling battleCombatPower & refunding SP
   const legacyAwakened = {
     ...starter,
     hasSelectedBuild: true,
@@ -211,6 +273,9 @@ test('arenaRankings: progresses from F to SSS, new users await Role/Species + Ho
   assert.deepEqual(resetProf.equippedSkillIds, []);
   assert.equal(resetProf.wins, 4);
   assert.equal(resetProf.skillPoints, 7); // 3 base + 4 wins refunded
+  assert.equal(resetProf.battleCombatPower, 4 * 145);
+  assert.equal(resetProf.rankTier, 'E'); // 300 + 580 = 880 CP -> Rank E (550..899)
+  assert.equal(computeProfileCombatPower(resetProf), 300 + 4 * 145);
 
   // Profiles already at CURRENT_AWAKENING_VERSION are NOT reset again
   const { profile: keepProf, didReset: didResetAgain } = normalizeLoadedProfile(
@@ -221,15 +286,34 @@ test('arenaRankings: progresses from F to SSS, new users await Role/Species + Ho
   assert.equal(keepProf.hasSelectedBuild, true);
   assert.equal(keepProf.hasReceivedBlessing, true);
 
-  // CP penalty strictly subtracts 500 per re-spec
-  const baseStats = computeAppraisalStats(starter);
-  const penalizedStats = computeAppraisalStats({ ...starter, combatPowerPenalty: 500 });
-  assert.equal(baseStats.combatPower - penalizedStats.combatPower, 500);
-  assert.equal(penalizedStats.combatPowerPenalty, 500);
+  // Bots across all teams, slots, and difficulties always equip unique skills (no React duplicate key errors)
+  for (const team of ['red', 'blue'] as const) {
+    for (const diff of ['Novice', 'Veteran', 'Grandmaster'] as const) {
+      for (let slot = 0; slot < 4; slot++) {
+        const bot = createBotCombatPlayer(team, slot, diff);
+        const ids = bot.appraisal.equippedSkills.map((s) => s.id);
+        assert.equal(
+          new Set(ids).size,
+          ids.length,
+          `Duplicate skill IDs for ${team} slot ${slot} (${diff}): ${ids.join(',')}`
+        );
+      }
+    }
+  }
+
+  // CP penalty strictly subtracts 500 per re-spec (clamped cleanly at 0 on starter)
+  const midProfile = { ...starter, battleCombatPower: 600 };
+  const baseMidStats = computeAppraisalStats(midProfile);
+  const penalizedMidStats = computeAppraisalStats({ ...midProfile, combatPowerPenalty: 500 });
+  assert.equal(baseMidStats.combatPower - penalizedMidStats.combatPower, 500);
+  assert.equal(penalizedMidStats.combatPowerPenalty, 500);
+  const clampedStarter = computeAppraisalStats({ ...starter, combatPowerPenalty: 500 });
+  assert.equal(clampedStarter.combatPower, 0);
 
   // Practice grows the appraisal stats without being a match. A profile with
   // training credit but no wins must still out-stat a fresh one, with intel
   // leading the growth because drills are study.
+  const baseStats = computeAppraisalStats(starter);
   const trainedStats = computeAppraisalStats({ ...starter, trainingPoints: 120 });
   assert.equal(starter.trainingPoints ?? 0, 0);
   assert.ok(trainedStats.hp > baseStats.hp);

@@ -7,9 +7,12 @@ import {
   getSpeciesById,
 } from '../data/arenaCatalog';
 import {
-  computeGuildRank,
+  computeMatchCombatPowerGain,
+  computeProfileGuildRank,
   createDefaultAdventurerProfile,
   CURRENT_AWAKENING_VERSION,
+  getRankIndex,
+  resolveBattleCombatPower,
   rollHolyBlessingSkills,
   sortSkillsByRarityDesc,
 } from '../data/arenaRankings';
@@ -89,6 +92,7 @@ export function normalizeLoadedProfile(
     typeof raw.awakeningVersion === 'number' && Number.isFinite(raw.awakeningVersion)
       ? raw.awakeningVersion
       : 1;
+  const battleCombatPower = resolveBattleCombatPower(raw);
 
   if (currentVersion < targetVersion) {
     const refundedSp = Math.max(
@@ -96,36 +100,43 @@ export function normalizeLoadedProfile(
       raw.skillPoints ?? 3,
       3
     );
+    const resetDraft: AdventurerProfile = {
+      ...raw,
+      displayName: displayName || raw.displayName || 'Adventurer',
+      hasSelectedBuild: false,
+      hasReceivedBlessing: false,
+      awakeningVersion: targetVersion,
+      combatPowerPenalty: 0,
+      battleCombatPower,
+      skillPoints: refundedSp,
+      unlockedSkills: {},
+      equippedSkillIds: [],
+      rankTier: raw.rankTier ?? 'F',
+    };
+    resetDraft.rankTier = computeProfileGuildRank(resetDraft).rank;
     return {
       didReset: true,
-      profile: {
-        ...raw,
-        displayName: displayName || raw.displayName || 'Adventurer',
-        hasSelectedBuild: false,
-        hasReceivedBlessing: false,
-        awakeningVersion: targetVersion,
-        combatPowerPenalty: 0,
-        skillPoints: refundedSp,
-        unlockedSkills: {},
-        equippedSkillIds: [],
-        rankTier: computeGuildRank(raw.wins, raw.avgSolveMs, raw.winStreak).rank,
-      },
+      profile: resetDraft,
     };
   }
 
+  const normalizedDraft: AdventurerProfile = {
+    ...raw,
+    displayName: displayName || raw.displayName || 'Adventurer',
+    hasSelectedBuild: Boolean(raw.hasSelectedBuild),
+    hasReceivedBlessing: Boolean(raw.hasReceivedBlessing),
+    awakeningVersion: currentVersion,
+    combatPowerPenalty: Math.max(0, raw.combatPowerPenalty ?? 0),
+    battleCombatPower,
+    unlockedSkills: raw.unlockedSkills ?? {},
+    equippedSkillIds: raw.equippedSkillIds ?? [],
+    rankTier: raw.rankTier ?? 'F',
+  };
+  normalizedDraft.rankTier = computeProfileGuildRank(normalizedDraft).rank;
+
   return {
     didReset: false,
-    profile: {
-      ...raw,
-      displayName: displayName || raw.displayName || 'Adventurer',
-      hasSelectedBuild: Boolean(raw.hasSelectedBuild),
-      hasReceivedBlessing: Boolean(raw.hasReceivedBlessing),
-      awakeningVersion: currentVersion,
-      combatPowerPenalty: Math.max(0, raw.combatPowerPenalty ?? 0),
-      unlockedSkills: raw.unlockedSkills ?? {},
-      equippedSkillIds: raw.equippedSkillIds ?? [],
-      rankTier: computeGuildRank(raw.wins, raw.avgSolveMs, raw.winStreak).rank,
-    },
+    profile: normalizedDraft,
   };
 }
 
@@ -215,8 +226,8 @@ export async function saveAdventurerProfile(
   profile: AdventurerProfile
 ): Promise<AdventurerProfile> {
   const safeUid = sanitizeUid(profile.uid);
-  const rankTier = computeGuildRank(profile.wins, profile.avgSolveMs, profile.winStreak).rank;
-  const next: AdventurerProfile = {
+  const battleCombatPower = resolveBattleCombatPower(profile);
+  const draft: AdventurerProfile = {
     ...profile,
     uid: safeUid,
     hasSelectedBuild: Boolean(profile.hasSelectedBuild),
@@ -226,8 +237,12 @@ export async function saveAdventurerProfile(
       Math.floor(profile.awakeningVersion ?? CURRENT_AWAKENING_VERSION)
     ),
     combatPowerPenalty: Math.max(0, Math.round(profile.combatPowerPenalty ?? 0)),
-    rankTier,
+    battleCombatPower,
     updatedAt: new Date().toISOString(),
+  };
+  const next: AdventurerProfile = {
+    ...draft,
+    rankTier: computeProfileGuildRank(draft).rank,
   };
 
   saveLocalProfile(next);
@@ -462,15 +477,30 @@ export async function recordArenaMatchOutcome(
   profile: AdventurerProfile,
   outcome: {
     won: boolean;
+    allyCount?: number;
+    enemyCount?: number;
     correctCount: number;
     avgRoundMs: number;
   }
-): Promise<{ profile: AdventurerProfile; spEarned: number; rankPromoted: boolean }> {
-  const prevRank = profile.rankTier;
+): Promise<{
+  profile: AdventurerProfile;
+  spEarned: number;
+  cpEarned: number;
+  rankPromoted: boolean;
+}> {
+  const prevRank = computeProfileGuildRank(profile).rank;
   const spEarned = outcome.won ? 1 : 0;
   const nextWins = profile.wins + (outcome.won ? 1 : 0);
   const nextLosses = profile.losses + (outcome.won ? 0 : 1);
   const nextStreak = outcome.won ? profile.winStreak + 1 : 0;
+  const cpEarned = computeMatchCombatPowerGain({
+    won: outcome.won,
+    allyCount: outcome.allyCount ?? 1,
+    enemyCount: outcome.enemyCount ?? 1,
+    correctCount: outcome.correctCount,
+    winStreak: nextStreak,
+  });
+  const nextBattleCp = resolveBattleCombatPower(profile) + cpEarned;
   const nextTotalCorrect = profile.totalCorrectAnswers + Math.max(0, outcome.correctCount);
   const nextTotalMs =
     profile.totalSolveMs +
@@ -481,6 +511,7 @@ export async function recordArenaMatchOutcome(
   const updated = await saveAdventurerProfile({
     ...profile,
     skillPoints: profile.skillPoints + spEarned,
+    battleCombatPower: nextBattleCp,
     wins: nextWins,
     losses: nextLosses,
     matchesPlayed: profile.matchesPlayed + 1,
@@ -493,7 +524,8 @@ export async function recordArenaMatchOutcome(
   return {
     profile: updated,
     spEarned,
-    rankPromoted: updated.rankTier !== prevRank,
+    cpEarned,
+    rankPromoted: getRankIndex(updated.rankTier) > getRankIndex(prevRank),
   };
 }
 

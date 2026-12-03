@@ -2,6 +2,37 @@
   "note": "Release notes shown in the update prompt and the What's new panel. Newest first. Edit this file only — src/data/changelog.ts imports it and re-fetches it from the network so a stale tab can name the build it is about to receive.",
   "releases": [
     {
+      "version": "1.25.0",
+      "date": "2026-12-03",
+      "title": "Combat power rankings, 10-second match appraisal & sharper study trends",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Guild Arena ranks (F through SSS) now promote strictly by Combat Power, starting at 300 CP for newcomers and reaching SSS at 5,000 CP. Each rank promotion boosts all of your adventurer attributes (HP, MP, ATK, DEF, SPD, INT and CRIT) by +10% on top of your live Combat Power scaling."
+        },
+        {
+          "kind": "improved",
+          "text": "Combat Power earned after a Guild Arena match is now balanced around team sizes (Ally vs. Enemy count) and match outcome, rewarding underdog wins most and guaranteeing winning teams always earn more CP than losing teams."
+        },
+        {
+          "kind": "new",
+          "text": "Every Guild Arena match now opens with a 10-second pre-match appraisal showcase displaying all human players and AI companions with their Guild Rank, Combat Power, equipped skills, and full 7-attribute breakdown before Round 1 begins."
+        },
+        {
+          "kind": "improved",
+          "text": "Progress Checker daily trends now plot smooth, semi-curved trend lines for all three exam areas (MSTC, HPGE and PSAD) alongside your daily pace target with sharp, unblurred bars, while badges track remaining unanswered items for the day and let you delete custom topics."
+        },
+        {
+          "kind": "changed",
+          "text": "Opening the Cards section now leads directly with Term Quiz first so you can jump straight into definition drills."
+        },
+        {
+          "kind": "fixed",
+          "text": "Fixed the Appraisal modal close button overlapping the Combat Power readout in the top-right header."
+        }
+      ]
+    },
+    {
       "version": "1.24.0",
       "date": "2026-12-03",
       "title": "You can see what is left, not just the pace",

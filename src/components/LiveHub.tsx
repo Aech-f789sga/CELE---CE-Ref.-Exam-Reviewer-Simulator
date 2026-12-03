@@ -37,6 +37,7 @@ import {
 } from '../services/liveRooms';
 import { initArenaState, joinOrSyncArenaPlayer } from '../services/arenaRooms';
 import { getRoleById, getSpeciesById } from '../data/arenaCatalog';
+import { computeProfileCombatPower } from '../data/arenaRankings';
 import type { AdventurerProfile } from '../data/arenaTypes';
 import {
   isValidRoomCode,
@@ -363,7 +364,11 @@ export function LiveHub({ onJoined, onExit, adventurerProfile, onOpenSanctum }: 
                   </span>
                 ) : (
                   <>
-                    {adventurerProfile.wins}W-{adventurerProfile.losses}L · Skill Points:{' '}
+                    CP{' '}
+                    <span className="font-semibold" style={{ color: themeConfig.accent }}>
+                      {computeProfileCombatPower(adventurerProfile).toLocaleString()}
+                    </span>{' '}
+                    · {adventurerProfile.wins}W-{adventurerProfile.losses}L · Skill Points:{' '}
                     <span className="text-emerald-400 font-semibold">{adventurerProfile.skillPoints} SP</span> ·{' '}
                     {Object.keys(adventurerProfile.unlockedSkills).length} Skills Unlocked
                   </>

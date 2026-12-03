@@ -109,6 +109,7 @@
         "awakeningVersion": { "type": "number", "description": "Awakening epoch version used to enforce global awakening resets." },
         "combatPowerPenalty": { "type": "number", "description": "Cumulative Combat Power reduction from Role/Species switches." },
         "skillPoints": { "type": "number", "description": "Available Skill Points earned (+1 per win or solo training)." },
+        "battleCombatPower": { "type": "number", "description": "Cumulative Combat Power earned from Guild Arena matches." },
         "trainingPoints": { "type": "number", "description": "Cumulative credit from drills and Gillesania papers." },
         "wins": { "type": "number", "description": "Total Guild Arena wins." },
         "losses": { "type": "number", "description": "Total Guild Arena losses." },

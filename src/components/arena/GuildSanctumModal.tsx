@@ -29,6 +29,8 @@ import {
   BLESSING_ALIGNMENT_WEIGHTS,
   BLESSING_RARITY_WEIGHTS,
   buildAppraisalSnapshot,
+  computeProfileCombatPower,
+  computeProfileGuildRank,
 } from '../../data/arenaRankings';
 import type {
   AdventurerProfile,
@@ -280,6 +282,13 @@ export const GuildSanctumModal: React.FC<GuildSanctumModalProps> = ({
                   {activeSpecies.name} · {activeRole.name} · Rank{' '}
                   <span className="font-tech-mono font-bold" style={{ color: themeConfig.accent }}>
                     {profile.rankTier}
+                  </span>{' '}
+                  ·{' '}
+                  <span className="font-tech-mono font-bold tabular-nums" style={{ color: themeConfig.textPrimary }}>
+                    {computeProfileCombatPower(profile).toLocaleString()} CP
+                  </span>{' '}
+                  <span className="font-tech-mono text-emerald-400">
+                    (+{computeProfileGuildRank(profile).attributeBonusPct}% stats)
                   </span>{' '}
                   · Skill Points:{' '}
                   <span className="font-tech-mono font-bold tabular-nums text-emerald-400">

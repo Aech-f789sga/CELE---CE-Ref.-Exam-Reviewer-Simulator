@@ -323,6 +323,8 @@ export async function togglePlayerReady(code: string, uid: string): Promise<void
   }
 }
 
+export const APPRAISAL_DURATION_MS = 10_000;
+
 export async function beginArenaAppraisalPhase(
   code: string,
   questionIds: string[],
@@ -330,7 +332,7 @@ export async function beginArenaAppraisalPhase(
 ): Promise<void> {
   const normalized = code.trim().toUpperCase();
   const now = Date.now();
-  const appraisalDurationMs = 6500;
+  const appraisalDurationMs = APPRAISAL_DURATION_MS;
   const firstRoundDurationSec = getArenaRoundDurationSec(firstQuestionSubject);
 
   await runTransaction(db, async (tx) => {

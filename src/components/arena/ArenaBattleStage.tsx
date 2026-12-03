@@ -319,7 +319,8 @@ export const ArenaBattleStage: React.FC<ArenaBattleStageProps> = ({
       const diff = bot.botDifficulty ?? 'Veteran';
       const baseDelay =
         diff === 'Grandmaster' ? 10000 : diff === 'Veteran' ? 16000 : 24000;
-      const jitter = (bot.uid.charCodeAt(bot.uid.length - 1) % 5) * 900;
+      const uidHash = Array.from(bot.uid).reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 997, 0);
+      const jitter = (uidHash % 7) * 850 + (bot.team === 'blue' ? 425 : 0);
       const glitchPenalty = teamState.glitchedUntil > Date.now() ? 4000 : 0;
 
       const skillTargetAt =

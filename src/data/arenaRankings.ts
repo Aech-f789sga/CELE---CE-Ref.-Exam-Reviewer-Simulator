@@ -27,61 +27,145 @@ import type {
 
 export const GUILD_RANKS: GuildRank[] = ['F', 'E', 'D', 'C', 'B', 'A', 'S', 'SS', 'SSS'];
 
+export const INITIAL_COMBAT_POWER = 300;
+export const SSS_COMBAT_POWER = 5000;
+export const RANK_PROMOTION_STEP_BONUS = 0.1;
+
 export interface RankThreshold {
   rank: GuildRank;
-  minScore: number;
+  /** Minimum Combat Power required to reach this Guild Rank (300 initial -> 5,000 SSS). */
+  minCp: number;
   title: string;
   accentHex: string;
 }
 
 export const RANK_THRESHOLDS: RankThreshold[] = [
-  { rank: 'F', minScore: 0, title: 'Initiate Aspirant', accentHex: '#94a3b8' },
-  { rank: 'E', minScore: 90, title: 'Bronze Squire', accentHex: '#a8a29e' },
-  { rank: 'D', minScore: 200, title: 'Iron Mercenary', accentHex: '#38bdf8' },
-  { rank: 'C', minScore: 360, title: 'Silver Vanguard', accentHex: '#34d399' },
-  { rank: 'B', minScore: 560, title: 'Cobalt Tactician', accentHex: '#818cf8' },
-  { rank: 'A', minScore: 820, title: 'Crimson Knight', accentHex: '#c084fc' },
-  { rank: 'S', minScore: 1150, title: 'Sovereign Paladin', accentHex: '#f59e0b' },
-  { rank: 'SS', minScore: 1580, title: 'Grand Archon', accentHex: '#fb7185' },
-  { rank: 'SSS', minScore: 2150, title: 'Celestial Paragon', accentHex: '#facc15' },
+  { rank: 'F', minCp: 300, title: 'Initiate Aspirant', accentHex: '#94a3b8' },
+  { rank: 'E', minCp: 550, title: 'Bronze Squire', accentHex: '#a8a29e' },
+  { rank: 'D', minCp: 900, title: 'Iron Mercenary', accentHex: '#38bdf8' },
+  { rank: 'C', minCp: 1350, title: 'Silver Vanguard', accentHex: '#34d399' },
+  { rank: 'B', minCp: 1900, title: 'Cobalt Tactician', accentHex: '#818cf8' },
+  { rank: 'A', minCp: 2550, title: 'Crimson Knight', accentHex: '#c084fc' },
+  { rank: 'S', minCp: 3300, title: 'Sovereign Paladin', accentHex: '#f59e0b' },
+  { rank: 'SS', minCp: 4100, title: 'Grand Archon', accentHex: '#fb7185' },
+  { rank: 'SSS', minCp: 5000, title: 'Celestial Paragon', accentHex: '#facc15' },
 ];
 
-/**
- * Computes Guild Rank score strictly from wins and average solving speed:
- * - Each win awards +100 rating points
- * - Fast average solve time (< 30s) grants up to +450 speed mastery bonus
- * - Win streaks award momentum bonus (+25 per streak win, capped at +200)
- */
-export function computeRankScore(
-  wins: number,
-  avgSolveMs: number,
-  winStreak = 0
-): number {
-  const winPoints = Math.max(0, wins) * 100;
-  const avgSec = avgSolveMs > 0 ? avgSolveMs / 1000 : 28;
-  const speedBonus =
-    wins > 0 ? Math.max(0, Math.round((30 - Math.min(30, avgSec)) * 15)) : 0;
-  const streakBonus = Math.min(200, Math.max(0, winStreak) * 25);
-  return winPoints + speedBonus + streakBonus;
+export function getRankIndex(rank: GuildRank): number {
+  const idx = GUILD_RANKS.indexOf(rank);
+  return idx >= 0 ? idx : 0;
 }
 
-export function computeGuildRank(
-  wins: number,
-  avgSolveMs: number,
-  winStreak = 0
-): {
+/**
+ * Each Guild Rank promotion grants a compound +10% bonus to all core attributes
+ * (F: 1.00x, E: 1.10x, D: 1.21x, ..., SSS: 1.10^8 ≈ 2.14x).
+ */
+export function getRankAttributeMultiplier(rank: GuildRank): number {
+  const idx = getRankIndex(rank);
+  return Math.pow(1 + RANK_PROMOTION_STEP_BONUS, idx);
+}
+
+/**
+ * Balances Combat Power gained after a Guild Arena match based on:
+ * - Team size odds (allyCount vs enemyCount)
+ * - Match outcome (winning teams strictly earn more CP than losing teams in all matchups)
+ * - Match performance (correct answers, win streak)
+ */
+export function computeMatchCombatPowerGain(params: {
+  won: boolean;
+  allyCount: number;
+  enemyCount: number;
+  correctCount?: number;
+  winStreak?: number;
+}): number {
+  const ally = Math.max(1, Math.floor(params.allyCount));
+  const enemy = Math.max(1, Math.floor(params.enemyCount));
+  const correct = Math.max(0, Math.floor(params.correctCount ?? 0));
+  const streak = Math.max(0, Math.floor(params.winStreak ?? 0));
+
+  const oddsRatio = enemy / ally;
+  // Fighting outnumbered boosts gain up to 1.85x; having a numerical advantage scales down to 0.45x
+  const oddsMultiplier =
+    oddsRatio >= 1
+      ? Math.min(1.85, 1 + (oddsRatio - 1) * 0.45)
+      : Math.max(0.45, Math.pow(oddsRatio, 0.7));
+
+  if (params.won) {
+    // Min possible win CP (even 4v1 stomp): ~63 CP > max possible loss CP (~49 CP)
+    const baseWin = 140;
+    const perfBonus = Math.min(40, correct * 5);
+    const streakBonus = Math.min(35, streak * 5);
+    return Math.round(baseWin * oddsMultiplier + perfBonus + streakBonus);
+  }
+
+  // Participation CP on defeat (small underdog consolation, strictly less than any victory)
+  const baseLoss = 22;
+  const effortBonus = Math.min(8, correct * 2);
+  return Math.round(baseLoss * oddsMultiplier + effortBonus);
+}
+
+export function resolveBattleCombatPower(
+  profile: Pick<AdventurerProfile, 'battleCombatPower' | 'wins' | 'winStreak'>
+): number {
+  if (
+    typeof profile.battleCombatPower === 'number' &&
+    Number.isFinite(profile.battleCombatPower) &&
+    (profile.battleCombatPower > 0 || (profile.wins ?? 0) === 0)
+  ) {
+    return Math.max(0, Math.round(profile.battleCombatPower));
+  }
+  return (
+    Math.max(0, profile.wins ?? 0) * 145 +
+    Math.min(200, Math.max(0, profile.winStreak ?? 0) * 15)
+  );
+}
+
+export function computeProfileCombatPower(
+  profile: Pick<
+    AdventurerProfile,
+    | 'battleCombatPower'
+    | 'wins'
+    | 'winStreak'
+    | 'unlockedSkills'
+    | 'trainingPoints'
+    | 'combatPowerPenalty'
+    | 'hasReceivedBlessing'
+  >
+): number {
+  const battleCp = resolveBattleCombatPower(profile);
+
+  const unlockedEntries = Object.values(profile.unlockedSkills ?? {});
+  const totalLevels = unlockedEntries.reduce((sum, lvl) => sum + Math.max(1, lvl), 0);
+  // Holy Orb grants 6 Lv.1 starter skills (6 levels) with 0 extra CP so newly awakened players start cleanly at 300 CP
+  const baselineStarterLevels = profile.hasReceivedBlessing ? 6 : 0;
+  const upgradeLevels = Math.max(0, totalLevels - baselineStarterLevels);
+  const skillCp = upgradeLevels * 35;
+
+  const trainingCp = Math.min(700, Math.round(Math.max(0, profile.trainingPoints ?? 0) * 1.5));
+  const penalty = Math.max(0, Math.round(profile.combatPowerPenalty ?? 0));
+
+  return Math.max(0, INITIAL_COMBAT_POWER + battleCp + skillCp + trainingCp - penalty);
+}
+
+/**
+ * Resolves Guild Rank (F -> SSS) from Combat Power (300 initial -> 5,000 SSS).
+ */
+export function computeGuildRank(combatPower: number): {
   rank: GuildRank;
-  score: number;
+  combatPower: number;
   title: string;
   accentHex: string;
+  rankIndex: number;
+  attributeMultiplier: number;
+  attributeBonusPct: number;
   nextRank: GuildRank | null;
-  nextScore: number | null;
+  nextCp: number | null;
   progressPct: number;
 } {
-  const score = computeRankScore(wins, avgSolveMs, winStreak);
+  const cp = Math.max(0, Math.round(combatPower));
   let idx = 0;
   for (let i = RANK_THRESHOLDS.length - 1; i >= 0; i--) {
-    if (score >= RANK_THRESHOLDS[i].minScore) {
+    if (cp >= RANK_THRESHOLDS[i].minCp) {
       idx = i;
       break;
     }
@@ -93,54 +177,88 @@ export function computeGuildRank(
         100,
         Math.max(
           0,
-          Math.round(((score - cur.minScore) / (next.minScore - cur.minScore)) * 100)
+          Math.round(((cp - cur.minCp) / (next.minCp - cur.minCp)) * 100)
         )
       )
     : 100;
+  const attributeMultiplier = getRankAttributeMultiplier(cur.rank);
 
   return {
     rank: cur.rank,
-    score,
+    combatPower: cp,
     title: cur.title,
     accentHex: cur.accentHex,
+    rankIndex: idx,
+    attributeMultiplier,
+    attributeBonusPct: Math.round((attributeMultiplier - 1) * 100),
     nextRank: next?.rank ?? null,
-    nextScore: next?.minScore ?? null,
+    nextCp: next?.minCp ?? null,
     progressPct,
   };
 }
 
-export function computeAppraisalStats(profile: Pick<
-  AdventurerProfile,
-  'speciesId' | 'roleId' | 'wins' | 'unlockedSkills' | 'combatPowerPenalty' | 'trainingPoints'
->): AppraisalStats {
+export function computeProfileGuildRank(
+  profile: Pick<
+    AdventurerProfile,
+    | 'battleCombatPower'
+    | 'wins'
+    | 'winStreak'
+    | 'unlockedSkills'
+    | 'trainingPoints'
+    | 'combatPowerPenalty'
+    | 'hasReceivedBlessing'
+  >
+) {
+  return computeGuildRank(computeProfileCombatPower(profile));
+}
+
+export function computeAppraisalStats(
+  profile: Pick<
+    AdventurerProfile,
+    | 'speciesId'
+    | 'roleId'
+    | 'wins'
+    | 'winStreak'
+    | 'battleCombatPower'
+    | 'unlockedSkills'
+    | 'combatPowerPenalty'
+    | 'trainingPoints'
+    | 'hasReceivedBlessing'
+  >
+): AppraisalStats {
   const role = getRoleById(profile.roleId);
   const species = getSpeciesById(profile.speciesId);
-  const skillMastery = Math.min(30, Object.keys(profile.unlockedSkills).length);
-  const winTier = Math.min(25, profile.wins);
+  const combatPower = computeProfileCombatPower(profile);
+  const rankInfo = computeGuildRank(combatPower);
+  const rankMultiplier = rankInfo.attributeMultiplier;
+  const cpRatio = Math.max(
+    0,
+    Math.min(1.5, (combatPower - INITIAL_COMBAT_POWER) / (SSS_COMBAT_POWER - INITIAL_COMBAT_POWER))
+  );
+
   /*
-   * Practice grows the same attributes as a duel, but on a slower curve and
-   * weighted toward intellect — a drill is study, not a fight. Twelve training
-   * points buy one tier, so a strong ten-item drill is worth less than a win
-   * and a hundred drills still cap out where twenty-five wins would.
+   * Practice grows attributes on a study-weighted curve (leading with INT)
+   * alongside CP scaling and the +10% compound multiplier per rank promotion.
    */
   const trainingTier = Math.min(25, Math.floor((profile.trainingPoints ?? 0) / 12));
 
-  const hp = 720 + role.statBonuses.hp + species.statBonuses.hp + winTier * 14 + trainingTier * 7;
-  const mp = 80 + role.statBonuses.mp + species.statBonuses.mp + skillMastery * 2;
-  const atk = 42 + role.statBonuses.atk + species.statBonuses.atk + winTier * 2 + trainingTier;
-  const def = 20 + role.statBonuses.def + species.statBonuses.def + winTier + Math.floor(trainingTier / 2);
-  const spd = 25 + role.statBonuses.spd + species.statBonuses.spd + Math.floor(winTier / 2) + Math.floor(trainingTier / 3);
-  const intel = 25 + role.statBonuses.intel + species.statBonuses.intel + skillMastery + trainingTier * 2;
-  const critPct = Math.min(
-    65,
-    6 + role.statBonuses.critPct + species.statBonuses.critPct + Math.floor(winTier / 3) + Math.floor(trainingTier / 5)
-  );
+  const baseHp = 580 + role.statBonuses.hp + species.statBonuses.hp + Math.round(cpRatio * 420) + trainingTier * 4;
+  const baseMp = 75 + role.statBonuses.mp + species.statBonuses.mp + Math.round(cpRatio * 95) + trainingTier;
+  const baseAtk = 34 + role.statBonuses.atk + species.statBonuses.atk + Math.round(cpRatio * 36) + trainingTier;
+  const baseDef = 20 + role.statBonuses.def + species.statBonuses.def + Math.round(cpRatio * 26) + Math.floor(trainingTier / 2);
+  const baseSpd = 22 + role.statBonuses.spd + species.statBonuses.spd + Math.round(cpRatio * 24) + Math.floor(trainingTier / 3);
+  const baseIntel = 22 + role.statBonuses.intel + species.statBonuses.intel + Math.round(cpRatio * 34) + trainingTier * 3;
+  const baseCrit = 6 + role.statBonuses.critPct + species.statBonuses.critPct + Math.round(cpRatio * 14) + Math.floor(trainingTier / 5);
 
-  const rawCombatPower = Math.round(
-    hp * 0.45 + mp * 1.1 + atk * 4.8 + def * 3.6 + spd * 3.2 + intel * 4.2 + critPct * 6
-  );
+  const hp = Math.round(baseHp * rankMultiplier);
+  const mp = Math.round(baseMp * rankMultiplier);
+  const atk = Math.round(baseAtk * rankMultiplier);
+  const def = Math.round(baseDef * rankMultiplier);
+  const spd = Math.round(baseSpd * rankMultiplier);
+  const intel = Math.round(baseIntel * rankMultiplier);
+  const critPct = Math.min(75, Math.round(baseCrit * rankMultiplier));
+
   const penalty = Math.max(0, Math.round(profile.combatPowerPenalty ?? 0));
-  const combatPower = Math.max(0, rawCombatPower - penalty);
 
   return {
     hp,
@@ -151,6 +269,8 @@ export function computeAppraisalStats(profile: Pick<
     intel,
     critPct,
     combatPower,
+    rankMultiplier,
+    rankPromotionBonusPct: rankInfo.attributeBonusPct,
     ...(penalty > 0 ? { combatPowerPenalty: penalty } : {}),
   };
 }
@@ -160,7 +280,7 @@ export function buildAppraisalSnapshot(
   team: ArenaTeam,
   extras?: { isBot?: boolean; botDifficulty?: BotDifficulty }
 ): AppraisalSnapshot {
-  const rankInfo = computeGuildRank(profile.wins, profile.avgSolveMs, profile.winStreak);
+  const rankInfo = computeProfileGuildRank(profile);
   const stats = computeAppraisalStats(profile);
   const winRatePct =
     profile.matchesPlayed > 0
@@ -195,7 +315,7 @@ export function buildAppraisalSnapshot(
     speciesId: profile.speciesId,
     roleId: profile.roleId,
     rankTier: rankInfo.rank,
-    rankScore: rankInfo.score,
+    rankScore: rankInfo.combatPower,
     title: rankInfo.title,
     wins: profile.wins,
     losses: profile.losses,
@@ -352,6 +472,8 @@ export function createDefaultAdventurerProfile(
     combatPowerPenalty: 0,
     // Players start with 3 free Skill Points; first 6 skills come from the Holy Orb Blessing
     skillPoints: 3,
+    battleCombatPower: 0,
+    trainingPoints: 0,
     wins: 0,
     losses: 0,
     matchesPlayed: 0,
@@ -394,15 +516,30 @@ export function createBotCombatPlayer(
     difficulty === 'Grandmaster' ? 7200 : difficulty === 'Veteran' ? 12400 : 18500;
 
   const starters = getStarterSkillIds(role.id, species.id);
-  // Equip one signature higher-tier skill for Veteran/Grandmaster bots
+  // Equip one signature higher-tier skill for Veteran/Grandmaster bots without duplicating an existing starter
   const equipped = [...starters];
   if (difficulty !== 'Novice') {
-    equipped[3] = role.id === 'mage' ? 'sig_reveal_rare' : 'sig_bounce_common';
+    const sigCandidates =
+      role.id === 'mage'
+        ? ['sig_reveal_rare', 'sig_hint_rare', 'sig_bounce_common']
+        : ['sig_bounce_common', 'sig_reveal_rare', 'sig_hint_rare'];
+    const replacement = sigCandidates.find((id) => !equipped.slice(0, 3).includes(id));
+    if (replacement) {
+      equipped[3] = replacement;
+    }
   }
+  const uniqueEquipped = Array.from(new Set(equipped)).slice(0, 4);
   const unlockedSkills: Record<string, number> = {};
-  for (const id of equipped) {
+  for (const id of uniqueEquipped) {
     unlockedSkills[id] = difficulty === 'Grandmaster' ? 3 : difficulty === 'Veteran' ? 2 : 1;
   }
+
+  const botBattleCp =
+    difficulty === 'Grandmaster'
+      ? 4550 + slotIndex * 180
+      : difficulty === 'Veteran'
+        ? 1120 + slotIndex * 140
+        : 80 + slotIndex * 40;
 
   const botProfile: AdventurerProfile = {
     uid,
@@ -413,6 +550,8 @@ export function createBotCombatPlayer(
     hasReceivedBlessing: true,
     combatPowerPenalty: 0,
     skillPoints: 0,
+    battleCombatPower: botBattleCp,
+    trainingPoints: 0,
     wins,
     losses: difficulty === 'Novice' ? 3 : 2,
     matchesPlayed: wins + 2,
@@ -420,11 +559,12 @@ export function createBotCombatPlayer(
     totalCorrectAnswers: wins * 6,
     totalSolveMs: wins * 6 * avgSolveMs,
     avgSolveMs,
-    rankTier: computeGuildRank(wins, avgSolveMs, difficulty === 'Grandmaster' ? 4 : 1).rank,
+    rankTier: 'F',
     unlockedSkills,
-    equippedSkillIds: equipped.slice(0, 4),
+    equippedSkillIds: uniqueEquipped,
     updatedAt: new Date().toISOString(),
   };
+  botProfile.rankTier = computeProfileGuildRank(botProfile).rank;
 
   const appraisal = buildAppraisalSnapshot(botProfile, team, {
     isBot: true,
