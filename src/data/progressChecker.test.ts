@@ -12,13 +12,16 @@ import {
   daysUntil,
   deleteTopic,
   emptyStore,
+  findFirstUnansweredItem,
   loadProgress,
+  loadSetScrollTop,
   moveSet,
   moveTopic,
   renameSet,
   renameTopic,
   resolveCurriculum,
   saveProgress,
+  saveSetScrollTop,
   setAreaNote,
   setExamDate,
   setSetNote,
@@ -604,4 +607,54 @@ test('fresh reviewee keeps seed curriculum after setting deadlines, item counts,
   assert.equal(curriculum.sets[0]?.id, 'us-mstc');
   assert.equal(computeTopicStats('ut-mstc', store, now, curriculum.sets).deadline, '2026-12-07');
 });
+
+test('findFirstUnansweredItem points to the next open item or null when empty/complete', () => {
+  assert.equal(findFirstUnansweredItem(0, []), null);
+  assert.equal(findFirstUnansweredItem(100, []), 1);
+  const firstFifty = Array.from({ length: 50 }, (_, i) => i + 1);
+  assert.equal(findFirstUnansweredItem(100, firstFifty), 51);
+  assert.equal(findFirstUnansweredItem(50, firstFifty), null);
+  assert.equal(
+    findFirstUnansweredItem(60, [1, 2, 3, 5, 6]),
+    4
+  );
+});
+
+test('loadSetScrollTop and saveSetScrollTop persist and clear scroll offset per set and owner', () => {
+  const memory = new Map<string, string>();
+  const prevStorage = (globalThis as { localStorage?: Storage }).localStorage;
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (k: string) => memory.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        memory.set(k, v);
+      },
+      removeItem: (k: string) => {
+        memory.delete(k);
+      },
+      clear: () => memory.clear(),
+    },
+  });
+
+  try {
+    assert.equal(loadSetScrollTop('u1', 'us-mstc'), null);
+    saveSetScrollTop('u1', 'us-mstc', 1742.4);
+    assert.equal(loadSetScrollTop('u1', 'us-mstc'), 1742);
+    assert.equal(loadSetScrollTop('u2', 'us-mstc'), null);
+
+    saveSetScrollTop('u1', 'us-mstc', 0);
+    assert.equal(loadSetScrollTop('u1', 'us-mstc'), 0);
+
+    saveSetScrollTop('u1', 'us-mstc', null);
+    assert.equal(loadSetScrollTop('u1', 'us-mstc'), null);
+  } finally {
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: prevStorage,
+    });
+  }
+});
+
+
 

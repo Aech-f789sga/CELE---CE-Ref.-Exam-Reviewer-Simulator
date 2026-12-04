@@ -11,6 +11,7 @@
  */
 import {
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -39,7 +40,9 @@ import {
   computeTopicStats,
   daysUntil,
   deleteTopic,
+  findFirstUnansweredItem,
   loadProgress,
+  loadSetScrollTop,
   markAllSetAnswered,
   moveSet,
   moveTopic,
@@ -47,6 +50,7 @@ import {
   renameTopic,
   resolveCurriculum,
   saveProgress,
+  saveSetScrollTop,
   setAreaNote,
   setExamDate,
   setItemCount,
@@ -395,6 +399,7 @@ function SetCard({
 function SetDetail({
   def,
   store,
+  ownerId,
   palette,
   onClose,
   onChange,
@@ -402,6 +407,7 @@ function SetDetail({
 }: {
   def: ProblemSetDef;
   store: ProgressStore;
+  ownerId: string | null;
   palette: ProgressPalette;
   onClose: () => void;
   onChange: (next: ProgressStore) => void;
@@ -412,6 +418,46 @@ function SetDetail({
   const note = store.setNotes?.[def.id] ?? '';
   const preview = notePreview(note);
   const items = Array.from({ length: set.itemCount }, (_, i) => i + 1);
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const theadRef = useRef<HTMLTableSectionElement | null>(null);
+  const latestScrollTopRef = useRef(0);
+  const hasUserScrolledRef = useRef(false);
+
+  // Restore the exact scroll position where the user left off in this probset;
+  // if none has been saved yet (e.g. a fresh session with items 1–50 marked),
+  // jump straight to the first unanswered item so they never have to re-scroll.
+  useLayoutEffect(() => {
+    const container = scrollContainerRef.current;
+    if (!container) return;
+
+    const savedScroll = loadSetScrollTop(ownerId, def.id);
+    if (savedScroll !== null) {
+      container.scrollTop = savedScroll;
+      latestScrollTopRef.current = container.scrollTop;
+    } else {
+      const targetItem = findFirstUnansweredItem(set.itemCount, set.answered);
+      if (targetItem && targetItem > 1) {
+        const row = container.querySelector<HTMLTableRowElement>(
+          `tr[data-item-number="${targetItem}"]`
+        );
+        if (row) {
+          const containerRect = container.getBoundingClientRect();
+          const rowRect = row.getBoundingClientRect();
+          const theadHeight = theadRef.current?.getBoundingClientRect().height ?? 0;
+          const rowHeight = rowRect.height || 34;
+          const offsetWithinScroll = rowRect.top - containerRect.top + container.scrollTop;
+          container.scrollTop = Math.max(0, offsetWithinScroll - theadHeight - rowHeight);
+          latestScrollTopRef.current = container.scrollTop;
+        }
+      }
+    }
+
+    return () => {
+      if (hasUserScrolledRef.current || latestScrollTopRef.current > 0) {
+        saveSetScrollTop(ownerId, def.id, latestScrollTopRef.current);
+      }
+    };
+  }, [def.id, ownerId]);
 
   return (
     <div
@@ -518,9 +564,20 @@ function SetDetail({
               </p>
             </div>
           ) : (
-            <div className="max-h-[52vh] overflow-y-auto rounded-xl border" style={{ borderColor: palette.border }}>
+            <div
+              ref={scrollContainerRef}
+              onScroll={(e) => {
+                const top = e.currentTarget.scrollTop;
+                hasUserScrolledRef.current = true;
+                latestScrollTopRef.current = top;
+                saveSetScrollTop(ownerId, def.id, top);
+              }}
+              className="max-h-[52vh] overflow-y-auto rounded-xl border"
+              style={{ borderColor: palette.border }}
+            >
               <table className="w-full text-sm">
                 <thead
+                  ref={theadRef}
                   className="sticky top-0"
                   style={{ backgroundColor: palette.accent, color: palette.accentText }}
                 >
@@ -537,6 +594,7 @@ function SetDetail({
                     return (
                       <tr
                         key={item}
+                        data-item-number={item}
                         style={{
                           backgroundColor: index % 2 === 0 ? 'transparent' : `${palette.border}55`,
                           borderTop: `1px solid ${palette.border}`,
@@ -601,7 +659,13 @@ function SetDetail({
           <div className="flex items-center justify-between">
             <button
               type="button"
-              onClick={() => onChange(clearSetProgress(store, def))}
+              onClick={() => {
+                hasUserScrolledRef.current = false;
+                latestScrollTopRef.current = 0;
+                if (scrollContainerRef.current) scrollContainerRef.current.scrollTop = 0;
+                saveSetScrollTop(ownerId, def.id, null);
+                onChange(clearSetProgress(store, def));
+              }}
               className="text-[0.8rem] underline cursor-pointer"
               style={{ color: palette.muted }}
             >
@@ -1401,8 +1465,10 @@ export function ProgressChecker({
 
       {openDef && (
         <SetDetail
+          key={openDef.id}
           def={openDef}
           store={store}
+          ownerId={ownerId}
           palette={palette}
           onClose={() => setOpenSetId(null)}
           onChange={setStore}

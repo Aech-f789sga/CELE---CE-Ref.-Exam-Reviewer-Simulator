@@ -2,6 +2,17 @@
   "note": "Release notes shown in the update prompt and the What's new panel. Newest first. Edit this file only — src/data/changelog.ts imports it and re-fetches it from the network so a stale tab can name the build it is about to receive.",
   "releases": [
     {
+      "version": "1.27.4",
+      "date": "2026-12-04",
+      "title": "Probsets remember where you left off",
+      "changes": [
+        {
+          "kind": "improved",
+          "text": "Reopening a problem set in Progress Checker restores the last scroll position you viewed before closing—and if no prior scroll position is saved yet, automatically jumps to your first unanswered item (such as #51 after marking 1–50)."
+        }
+      ]
+    },
+    {
       "version": "1.27.3",
       "date": "2026-12-04",
       "title": "Cleaner Total probs per day header badge in Progress Checker",

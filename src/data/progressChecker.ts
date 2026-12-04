@@ -383,6 +383,45 @@ export function saveProgress(ownerId: string | null | undefined, store: Progress
   }
 }
 
+const SCROLL_STORAGE_PREFIX = 'ce_progress_checker_scroll_v1';
+const scrollStorageKey = (ownerId?: string | null) =>
+  `${SCROLL_STORAGE_PREFIX}_${ownerId || 'guest'}`;
+
+export function loadSetScrollTop(
+  ownerId: string | null | undefined,
+  setId: string
+): number | null {
+  try {
+    const raw = localStorage.getItem(scrollStorageKey(ownerId));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const val = parsed?.[setId];
+    return typeof val === 'number' && Number.isFinite(val) && val >= 0 ? val : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveSetScrollTop(
+  ownerId: string | null | undefined,
+  setId: string,
+  scrollTop: number | null
+): void {
+  try {
+    const key = scrollStorageKey(ownerId);
+    const raw = localStorage.getItem(key);
+    const map: Record<string, number> = raw ? (JSON.parse(raw) as Record<string, number>) : {};
+    if (scrollTop === null || !Number.isFinite(scrollTop) || scrollTop < 0) {
+      delete map[setId];
+    } else {
+      map[setId] = Math.round(scrollTop);
+    }
+    localStorage.setItem(key, JSON.stringify(map));
+  } catch {
+    // Ignore storage quota or restricted storage errors
+  }
+}
+
 /** A set's ledger, seeded with its default item count the first time it is seen. */
 export function setProgressFor(store: ProgressStore, def: ProblemSetDef): SetProgress {
   const existing = store.sets[def.id];
@@ -461,6 +500,22 @@ export function computeSetStats(def: ProblemSetDef, store: ProgressStore): SetSt
     percent: set.itemCount > 0 ? Math.round((answered / set.itemCount) * 100) : 0,
     difficulties,
   };
+}
+
+/**
+ * Lowest 1-based item index that has not been marked answered yet, or `null`
+ * when the set is empty or every item `1..itemCount` is already answered.
+ */
+export function findFirstUnansweredItem(
+  itemCount: number,
+  answered: readonly number[]
+): number | null {
+  if (itemCount <= 0) return null;
+  const answeredSet = new Set(answered);
+  for (let item = 1; item <= itemCount; item += 1) {
+    if (!answeredSet.has(item)) return item;
+  }
+  return null;
 }
 
 export interface TopicStats {
