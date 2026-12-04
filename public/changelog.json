@@ -2,6 +2,21 @@
   "note": "Release notes shown in the update prompt and the What's new panel. Newest first. Edit this file only — src/data/changelog.ts imports it and re-fetches it from the network so a stale tab can name the build it is about to receive.",
   "releases": [
     {
+      "version": "1.27.1",
+      "date": "2026-12-04",
+      "title": "Update no longer sticks on “Updating…” in the installed app",
+      "changes": [
+        {
+          "kind": "fixed",
+          "text": "Pressing Update in the installed app could leave the card spinning forever while the same build updated fine in a browser tab. The new service worker now takes control of the page it is replacing, and the prompt watches for that handover itself instead of waiting on an event that a freshly launched window never receives."
+        },
+        {
+          "kind": "improved",
+          "text": "If the handover still has not happened after a few seconds, the Update button becomes Reload now so you are never left with a disabled button and no way out."
+        }
+      ]
+    },
+    {
       "version": "1.27.0",
       "date": "2026-12-04",
       "title": "PSAD standard time is now 6 hours",

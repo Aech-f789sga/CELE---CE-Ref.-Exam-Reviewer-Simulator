@@ -42,6 +42,15 @@ import {
 
 const POLL_MS = 30 * 60 * 1000;
 
+/** After this long the card admits it is slow and offers a manual reload. */
+const SLOW_MS = 6000;
+
+/** Hard stop: reload anyway rather than spin forever. */
+const GIVE_UP_MS = 15000;
+
+/** How often to look for the new worker taking over. */
+const SWAP_POLL_MS = 250;
+
 /** How many bullets fit before the card stops being a glance. */
 const PREVIEW_COUNT = 3;
 
@@ -62,8 +71,11 @@ export function UpdatePrompt({ onOpenChangelog }: Props) {
   const { themeConfig } = useTheme();
   const [visible, setVisible] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [slow, setSlow] = useState(false);
   const [releases, setReleases] = useState<Release[]>(RELEASES);
   const regRef = useRef<ServiceWorkerRegistration | null>(null);
+  const pollRef = useRef<number | null>(null);
+  const slowTimerRef = useRef<number | null>(null);
 
   const {
     needRefresh: [needRefresh, setNeedRefresh],
@@ -106,16 +118,70 @@ export function UpdatePrompt({ onOpenChangelog }: Props) {
     };
   }, []);
 
+  const stopWaiting = useCallback(() => {
+    if (pollRef.current !== null) {
+      window.clearInterval(pollRef.current);
+      pollRef.current = null;
+    }
+    if (slowTimerRef.current !== null) {
+      window.clearTimeout(slowTimerRef.current);
+      slowTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => stopWaiting, [stopWaiting]);
+
   const later = useCallback(() => {
     // Hide for this session only. The worker stays waiting, so the next launch
     // (or the next focus check) offers it again rather than silently applying.
+    stopWaiting();
+    setBusy(false);
+    setSlow(false);
     setVisible(false);
-  }, []);
+  }, [stopWaiting]);
+
+  const reloadNow = useCallback(() => {
+    stopWaiting();
+    window.location.reload();
+  }, [stopWaiting]);
 
   const apply = useCallback(() => {
+    if (busy) return;
     setBusy(true);
-    void updateServiceWorker(true);
-  }, [updateServiceWorker]);
+
+    const reg = regRef.current;
+    const previous = reg?.active ?? null;
+
+    /*
+     * Ask the waiting worker to take over, and decide when to reload from the
+     * registration rather than from an event.
+     *
+     * `updateServiceWorker` posts SKIP_WAITING only while `waiting` is set, and
+     * the reload it arranges fires on the `controlling` event only when that
+     * event reports `isUpdate`. `isUpdate` is decided once, at registration,
+     * from whether a controller already existed — so a standalone window
+     * launched cold registers with `controller` still null, `isUpdate` comes
+     * back false, and the reload never happens. That is the installed-app hang:
+     * the worker does update, but the page is never told to come along.
+     */
+    reg?.waiting?.postMessage({ type: 'SKIP_WAITING' });
+    void updateServiceWorker(false);
+
+    slowTimerRef.current = window.setTimeout(() => setSlow(true), SLOW_MS);
+
+    const started = Date.now();
+    pollRef.current = window.setInterval(() => {
+      const now = reg?.active;
+      // A different ServiceWorker object in `active` means the new one is in
+      // charge; the old worker is gone, so a reload now lands on the new build.
+      const swapped = !!now && now !== previous && now.state === 'activated';
+      const expired = Date.now() - started > GIVE_UP_MS;
+      if (swapped || expired) {
+        stopWaiting();
+        window.location.reload();
+      }
+    }, SWAP_POLL_MS);
+  }, [busy, stopWaiting, updateServiceWorker]);
 
   if (!visible || !needRefresh) return null;
 
@@ -156,6 +222,7 @@ export function UpdatePrompt({ onOpenChangelog }: Props) {
         <button
           type="button"
           onClick={() => {
+            stopWaiting();
             setVisible(false);
             setNeedRefresh(false);
           }}
@@ -218,18 +285,37 @@ export function UpdatePrompt({ onOpenChangelog }: Props) {
           >
             Later
           </button>
-          <button
-            type="button"
-            onClick={apply}
-            disabled={busy}
-            className="rounded-lg px-3 py-1.5 text-[11.5px] font-bold transition-opacity hover:opacity-90 disabled:opacity-70 cursor-pointer"
-            style={{
-              backgroundColor: themeConfig.accent,
-              color: themeConfig.accentText,
-            }}
-          >
-            {busy ? 'Updating…' : 'Update now'}
-          </button>
+          {/*
+           * The escape hatch. If the swap has not happened after a few seconds,
+           * the learner gets a button that reloads on demand instead of a
+           * disabled one that spins until they force-quit the app.
+           */}
+          {slow ? (
+            <button
+              type="button"
+              onClick={reloadNow}
+              className="rounded-lg px-3 py-1.5 text-[11.5px] font-bold transition-opacity hover:opacity-90 cursor-pointer"
+              style={{
+                backgroundColor: themeConfig.accent,
+                color: themeConfig.accentText,
+              }}
+            >
+              Reload now
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={apply}
+              disabled={busy}
+              className="rounded-lg px-3 py-1.5 text-[11.5px] font-bold transition-opacity hover:opacity-90 disabled:opacity-70 cursor-pointer"
+              style={{
+                backgroundColor: themeConfig.accent,
+                color: themeConfig.accentText,
+              }}
+            >
+              {busy ? 'Updating…' : 'Update now'}
+            </button>
+          )}
         </div>
       </div>
     </div>

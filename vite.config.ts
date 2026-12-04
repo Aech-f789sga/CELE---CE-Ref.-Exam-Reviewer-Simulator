@@ -98,6 +98,15 @@ export default defineConfig({
           'images/probastat/*.jpg',
         ],
         maximumFileSizeToCacheInBytes: 15 * 1024 * 1024,
+        /*
+         * Without this the new worker activates but leaves the page it is
+         * replacing unclaimed, so `controllerchange` never fires in that page.
+         * The update prompt waits for exactly that event to reload, which is
+         * why an installed window could sit on "Updating…" indefinitely while
+         * the same build updated fine in a browser tab. Claiming is still
+         * gated on the learner pressing Update, because `skipWaiting` is.
+         */
+        clientsClaim: true,
       },
     }),
   ],
