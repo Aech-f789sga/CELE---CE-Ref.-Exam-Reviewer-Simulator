@@ -2,6 +2,17 @@
   "note": "Release notes shown in the update prompt and the What's new panel. Newest first. Edit this file only — src/data/changelog.ts imports it and re-fetches it from the network so a stale tab can name the build it is about to receive.",
   "releases": [
     {
+      "version": "1.27.3",
+      "date": "2026-12-04",
+      "title": "Cleaner Total probs per day header badge in Progress Checker",
+      "changes": [
+        {
+          "kind": "improved",
+          "text": "Removed the duplicate items left indicator from the Total probs per day header badge in Progress Checker, keeping the panel focused on your daily pace while the Due Today card and topic deadlines continue showing items remaining for today."
+        }
+      ]
+    },
+    {
       "version": "1.27.2",
       "date": "2026-12-04",
       "title": "Unique Guild Arena skills, multiplayer stability fixes, and daily completion status",

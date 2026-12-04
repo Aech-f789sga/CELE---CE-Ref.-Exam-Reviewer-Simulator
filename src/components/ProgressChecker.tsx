@@ -1165,46 +1165,6 @@ export function ProgressChecker({
             <span className="text-xs sm:text-sm" style={{ color: palette.muted }}>
               {totalPlannedTopics} topic{totalPlannedTopics === 1 ? '' : 's'}
             </span>
-            {(overall.todayTarget > 0 || (totalPlannedTopics > 0 && overall.totalItems > 0)) ? (
-              <>
-                <span
-                  className="h-4 w-px shrink-0"
-                  style={{ backgroundColor: `${palette.accent}40` }}
-                  aria-hidden
-                />
-                <span
-                  className="inline-flex items-baseline gap-1 rounded-lg px-2 py-0.5"
-                  style={{
-                    backgroundColor:
-                      overall.leftToday > 0 ? `${palette.accent}1f` : 'rgba(16,185,129,0.16)',
-                    color:
-                      overall.leftToday > 0
-                        ? palette.text
-                        : palette.isDark
-                        ? '#34d399'
-                        : '#047857',
-                  }}
-                  title={
-                    overall.leftToday === 0
-                      ? `Finished all recommended items for today (${overall.remaining} left across all probsets)`
-                      : `${overall.leftToday} ${overall.leftToday === 1 ? 'item' : 'items'} left for today's target (${overall.remaining} left across all probsets)`
-                  }
-                >
-                  {overall.leftToday === 0 ? (
-                    <span className="text-[0.7rem] font-bold">finished for the day</span>
-                  ) : (
-                    <>
-                      <span className="font-tech-mono tabular-nums text-sm font-bold leading-none">
-                        {overall.leftToday}
-                      </span>
-                      <span className="text-[0.7rem] font-bold">
-                        {overall.leftToday === 1 ? 'item left' : 'items left'}
-                      </span>
-                    </>
-                  )}
-                </span>
-              </>
-            ) : null}
           </div>
 
           <div
