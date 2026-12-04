@@ -5,19 +5,23 @@ import {
   buildSmoothTrendPath,
   classifyTopicStatus,
   computeDailyTrend,
+  computeDifficultyFocusAnalytics,
   formatDeadlineCountdown,
   getUpcomingDeadlines,
   getUrgentDeadlineTopics,
   isTopicDoneForToday,
+  rankDifficultyInsights,
 } from './progressDashboard';
 import {
   emptyStore,
   resolveCurriculum,
   setExamDate,
   setItemCount,
+  setItemDifficulty,
   setTopicDeadline,
   setsForTopic,
   toggleAnswered,
+  upsertSetTopicRange,
   type TopicStats,
 } from './progressChecker';
 
@@ -250,3 +254,80 @@ test('isTopicDoneForToday marks topics whose daily quota is answered today as do
     true
   );
 });
+
+test('computeDifficultyFocusAnalytics ranks Topics and Covered Subtopics across Hard, Medium, and Easy', () => {
+  let store = emptyStore();
+  const curriculum = resolveCurriculum(store, true); // static curriculum: algebra, calculus, fluid...
+  const algebraSet = setsForTopic('algebra', curriculum.sets)[0];
+  const calculusSet = setsForTopic('calculus', curriculum.sets)[0];
+  const fluidSet = setsForTopic('fluid', curriculum.sets)[0];
+
+  store = setItemCount(store, algebraSet, 40);
+  store = setItemCount(store, calculusSet, 30);
+  store = setItemCount(store, fluidSet, 20);
+
+  // Specific topics covered inside probsets
+  store = upsertSetTopicRange(store, algebraSet, 1, 20, 'Quadratics');
+  store = upsertSetTopicRange(store, algebraSet, 21, 40, 'Logarithms');
+  store = upsertSetTopicRange(store, calculusSet, 1, 15, 'Limits');
+  // Reuse "Quadratics" inside another set to verify case-insensitive cross-set aggregation
+  store = upsertSetTopicRange(store, calculusSet, 16, 30, 'quadratics');
+  store = upsertSetTopicRange(store, fluidSet, 1, 20, 'Bernoulli');
+
+  // Flag items:
+  // Algebra: 3 Hard (1,2,3 in Quadratics), 1 Medium (4 in Quadratics), 4 Easy (21..24 in Logarithms)
+  store = setItemDifficulty(store, algebraSet, 1, 'hard');
+  store = setItemDifficulty(store, algebraSet, 2, 'hard');
+  store = setItemDifficulty(store, algebraSet, 3, 'hard');
+  store = setItemDifficulty(store, algebraSet, 4, 'medium');
+  for (let i = 21; i <= 24; i += 1) store = setItemDifficulty(store, algebraSet, i, 'easy');
+
+  // Calculus: 1 Hard (16 in quadratics), 3 Medium (1,2,3 in Limits)
+  store = setItemDifficulty(store, calculusSet, 16, 'hard');
+  store = setItemDifficulty(store, calculusSet, 1, 'medium');
+  store = setItemDifficulty(store, calculusSet, 2, 'medium');
+  store = setItemDifficulty(store, calculusSet, 3, 'medium');
+
+  // Fluid (HPGE): 5 Easy (1..5 in Bernoulli)
+  for (let i = 1; i <= 5; i += 1) store = setItemDifficulty(store, fluidSet, i, 'easy');
+
+  const all = computeDifficultyFocusAnalytics(store, curriculum.topics, curriculum.sets, 'all');
+  assert.deepEqual(all.totalFlagged, { hard: 4, medium: 4, easy: 9, total: 17 });
+  assert.deepEqual(all.totalCoveredFlagged, { hard: 4, medium: 4, easy: 9, total: 17 });
+
+  // Most Hard Topic = algebra (3H); Most Easy Topic = fluid (5E)
+  const topicsByHard = rankDifficultyInsights(all.topics, 'hard', (r) => r.topic.name);
+  assert.equal(topicsByHard[0].topic.id, 'algebra');
+  assert.equal(topicsByHard[0].counts.hard, 3);
+
+  const topicsByEasy = rankDifficultyInsights(all.topics, 'easy', (r) => r.topic.name);
+  assert.equal(topicsByEasy[0].topic.id, 'fluid');
+  assert.equal(topicsByEasy[0].counts.easy, 5);
+
+  const topicsByMedium = rankDifficultyInsights(all.topics, 'medium', (r) => r.topic.name);
+  assert.equal(topicsByMedium[0].topic.id, 'calculus');
+  assert.equal(topicsByMedium[0].counts.medium, 3);
+
+  // Most Hard Covered Topic = Quadratics (3 + 1 = 4 Hard across Algebra + Calculus!)
+  const coveredByHard = rankDifficultyInsights(all.coveredTopics, 'hard', (r) => r.label);
+  assert.equal(coveredByHard[0].label, 'Quadratics');
+  assert.equal(coveredByHard[0].counts.hard, 4);
+  assert.equal(coveredByHard[0].parentTopics.length, 2);
+
+  // Most Easy Covered Topic = Bernoulli (5 Easy), followed by Logarithms (4 Easy)
+  const coveredByEasy = rankDifficultyInsights(all.coveredTopics, 'easy', (r) => r.label);
+  assert.deepEqual(
+    coveredByEasy.slice(0, 2).map((c) => [c.label, c.counts.easy]),
+    [
+      ['Bernoulli', 5],
+      ['Logarithms', 4],
+    ]
+  );
+
+  // Area filter narrows down to MSTC cleanly
+  const mstcOnly = computeDifficultyFocusAnalytics(store, curriculum.topics, curriculum.sets, 'MSTC');
+  const mstcEasy = rankDifficultyInsights(mstcOnly.coveredTopics, 'easy', (r) => r.label);
+  assert.equal(mstcEasy[0].label, 'Logarithms');
+  assert.equal(mstcEasy[0].counts.easy, 4);
+});
+

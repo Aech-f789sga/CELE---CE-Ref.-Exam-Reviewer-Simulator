@@ -170,6 +170,14 @@ export function resolveCurriculum(store: ProgressStore, isAdmin: boolean): Curri
 export type Difficulty = 'easy' | 'medium' | 'hard';
 export const DIFFICULTIES: Difficulty[] = ['easy', 'medium', 'hard'];
 
+/** A contiguous 1-based item span inside a problem set tagged with the specific topic covered. */
+export interface SetTopicRange {
+  id: string;
+  from: number;
+  to: number;
+  topicLabel: string;
+}
+
 /** One problem set's ledger. Item numbers are 1-based, as printed on paper. */
 export interface SetProgress {
   itemCount: number;
@@ -177,6 +185,8 @@ export interface SetProgress {
    *  stays readable and a shrinking count cannot resurrect stale flags. */
   answered: number[];
   difficulty: Record<number, Difficulty>;
+  /** Optional item-range tags identifying specific subtopics covered inside this set. */
+  topicRanges?: SetTopicRange[];
 }
 
 export interface ProgressStore {
@@ -292,11 +302,29 @@ export function loadProgress(ownerId?: string | null): ProgressStore {
      * a marker on the ledger means the next count the reviewee enters sticks.
      * Only the count is touched — ticks, flags, notes and deadlines survive.
      */
-    const sets = parsed.itemCountsZeroed
+    const baseSets = parsed.itemCountsZeroed
       ? savedSets
       : Object.fromEntries(
           Object.entries(savedSets).map(([id, set]) => [id, { ...set, itemCount: 0 }])
         );
+    const sets: Record<string, SetProgress> = Object.fromEntries(
+      Object.entries(baseSets).map(([id, set]) => {
+        const count = Number.isFinite(Number(set?.itemCount))
+          ? Math.max(0, Math.round(Number(set.itemCount)))
+          : 0;
+        const cleanRanges = sanitizeTopicRanges(set?.topicRanges, count);
+        return [
+          id,
+          {
+            itemCount: count,
+            answered: Array.isArray(set?.answered) ? set.answered : [],
+            difficulty:
+              set?.difficulty && typeof set.difficulty === 'object' ? set.difficulty : {},
+            ...(cleanRanges.length > 0 ? { topicRanges: cleanRanges } : {}),
+          },
+        ];
+      })
+    );
 
     const cleanDailySolved: Record<string, Partial<Record<ReviewAreaId, number>>> = {};
     if (parsed.dailySolved && typeof parsed.dailySolved === 'object') {
@@ -422,6 +450,29 @@ export function saveSetScrollTop(
   }
 }
 
+function sanitizeTopicRanges(raw: unknown, itemCount: number): SetTopicRange[] {
+  if (!Array.isArray(raw) || itemCount <= 0) return [];
+  const valid: SetTopicRange[] = [];
+  for (let i = 0; i < raw.length; i += 1) {
+    const entry = raw[i] as Partial<SetTopicRange> | null | undefined;
+    if (!entry || typeof entry !== 'object') continue;
+    const rawFrom = Number(entry.from);
+    const rawTo = Number(entry.to);
+    const label = typeof entry.topicLabel === 'string' ? entry.topicLabel.trim() : '';
+    if (!Number.isFinite(rawFrom) || !Number.isFinite(rawTo) || !label) continue;
+    const minBound = Math.min(Math.round(rawFrom), Math.round(rawTo));
+    const maxBound = Math.max(Math.round(rawFrom), Math.round(rawTo));
+    if (maxBound < 1 || minBound > itemCount) continue;
+    const from = Math.max(1, minBound);
+    const to = Math.min(itemCount, maxBound);
+    if (from > to) continue;
+    const id = typeof entry.id === 'string' && entry.id.trim() ? entry.id.trim() : `rng-${from}-${to}-${i}`;
+    valid.push({ id, from, to, topicLabel: label });
+  }
+  valid.sort((a, b) => a.from - b.from || a.to - b.to);
+  return valid;
+}
+
 /** A set's ledger, seeded with its default item count the first time it is seen. */
 export function setProgressFor(store: ProgressStore, def: ProblemSetDef): SetProgress {
   const existing = store.sets[def.id];
@@ -429,10 +480,13 @@ export function setProgressFor(store: ProgressStore, def: ProblemSetDef): SetPro
     // Zero is a real count here — a set whose size has not been entered yet —
     // so the stored number wins whenever it is a number at all.
     const stored = Number(existing.itemCount);
+    const itemCount = Number.isFinite(stored) ? Math.max(0, Math.round(stored)) : def.defaultItems;
+    const cleanRanges = sanitizeTopicRanges(existing.topicRanges, itemCount);
     return {
-      itemCount: Number.isFinite(stored) ? Math.max(0, Math.round(stored)) : def.defaultItems,
+      itemCount,
       answered: Array.isArray(existing.answered) ? existing.answered : [],
       difficulty: existing.difficulty && typeof existing.difficulty === 'object' ? existing.difficulty : {},
+      ...(cleanRanges.length > 0 ? { topicRanges: cleanRanges } : {}),
     };
   }
   return { itemCount: def.defaultItems, answered: [], difficulty: {} };
@@ -864,16 +918,25 @@ export function setItemCount(
   return withSet(
     store,
     def,
-    (set) => ({
-      ...set,
-      itemCount,
-      // Shrinking a set must not leave ticks pointing at items that no longer
-      // exist; they would silently inflate every total.
-      answered: set.answered.filter((n) => n >= 1 && n <= itemCount),
-      difficulty: Object.fromEntries(
-        Object.entries(set.difficulty).filter(([item]) => Number(item) >= 1 && Number(item) <= itemCount)
-      ),
-    }),
+    (set) => {
+      const clippedRanges = sanitizeTopicRanges(set.topicRanges, itemCount);
+      const next: SetProgress = {
+        ...set,
+        itemCount,
+        // Shrinking a set must not leave ticks pointing at items that no longer
+        // exist; they would silently inflate every total.
+        answered: set.answered.filter((n) => n >= 1 && n <= itemCount),
+        difficulty: Object.fromEntries(
+          Object.entries(set.difficulty).filter(([item]) => Number(item) >= 1 && Number(item) <= itemCount)
+        ),
+      };
+      if (clippedRanges.length > 0) {
+        next.topicRanges = clippedRanges;
+      } else {
+        delete next.topicRanges;
+      }
+      return next;
+    },
     now
   );
 }
@@ -906,7 +969,171 @@ export function clearSetProgress(
       itemCount: set.itemCount,
       answered: [],
       difficulty: {},
+      ...(set.topicRanges?.length ? { topicRanges: set.topicRanges } : {}),
     }),
+    now
+  );
+}
+
+/**
+ * Resolves the specific covered topic label for a 1-based `item` inside a
+ * problem set's `topicRanges`, or `null` when that item is unlabeled.
+ */
+export function findCoveredTopicForItem(
+  ranges: readonly SetTopicRange[] | undefined,
+  item: number
+): string | null {
+  if (!ranges?.length) return null;
+  for (const r of ranges) {
+    if (item >= r.from && item <= r.to) return r.topicLabel;
+  }
+  return null;
+}
+
+/**
+ * Suggests the lowest 1-based item not yet covered by any `topicRanges` entry,
+ * making sequential section tagging inside a probset effortless.
+ */
+export function nextUnlabeledRangeStart(
+  itemCount: number,
+  ranges: readonly SetTopicRange[] | undefined
+): number {
+  if (itemCount <= 0) return 1;
+  if (!ranges?.length) return 1;
+  for (let i = 1; i <= itemCount; i += 1) {
+    if (!findCoveredTopicForItem(ranges, i)) return i;
+  }
+  return 1;
+}
+
+/**
+ * Distinct covered-topic labels previously entered anywhere in the user's
+ * ledger, sorted alphabetically for quick autocomplete suggestions.
+ */
+export function collectKnownCoveredTopics(store: ProgressStore): string[] {
+  const seen = new Map<string, string>();
+  for (const set of Object.values(store.sets)) {
+    for (const r of set.topicRanges ?? []) {
+      const trimmed = r.topicLabel.trim();
+      if (!trimmed) continue;
+      const key = trimmed.toLowerCase();
+      if (!seen.has(key)) seen.set(key, trimmed);
+    }
+  }
+  return Array.from(seen.values()).sort((a, b) => a.localeCompare(b));
+}
+
+/**
+ * Assigns `topicLabel` to items `[from, to]` inside `def`, splitting or trimming
+ * any overlapping ranges so every item belongs to at most one specific topic
+ * (preventing double-counting in analytics) and merging adjacent same-label spans.
+ */
+export function upsertSetTopicRange(
+  store: ProgressStore,
+  def: ProblemSetDef,
+  fromRaw: number,
+  toRaw: number,
+  topicLabelRaw: string,
+  now: Date = new Date()
+): ProgressStore {
+  const label = topicLabelRaw.trim();
+  if (!label) return store;
+  const current = setProgressFor(store, def);
+  if (current.itemCount <= 0) return store;
+  if (!Number.isFinite(fromRaw) || !Number.isFinite(toRaw)) return store;
+
+  const a = Math.max(1, Math.min(current.itemCount, Math.round(fromRaw)));
+  const b = Math.max(1, Math.min(current.itemCount, Math.round(toRaw)));
+  const from = Math.min(a, b);
+  const to = Math.max(a, b);
+
+  return withSet(
+    store,
+    def,
+    (set) => {
+      const existing = sanitizeTopicRanges(set.topicRanges, set.itemCount);
+      const splitPieces: SetTopicRange[] = [];
+      let suffix = 0;
+
+      for (const r of existing) {
+        if (r.to < from || r.from > to) {
+          splitPieces.push(r);
+          continue;
+        }
+        if (r.from < from) {
+          splitPieces.push({
+            id: `${r.id}-L${suffix++}`,
+            from: r.from,
+            to: from - 1,
+            topicLabel: r.topicLabel,
+          });
+        }
+        if (r.to > to) {
+          splitPieces.push({
+            id: `${r.id}-R${suffix++}`,
+            from: to + 1,
+            to: r.to,
+            topicLabel: r.topicLabel,
+          });
+        }
+      }
+
+      const takenIds = new Set(splitPieces.map((r) => r.id));
+      let newId = `tr-${from}-${to}`;
+      let bump = 1;
+      while (takenIds.has(newId)) {
+        newId = `tr-${from}-${to}-${bump}`;
+        bump += 1;
+      }
+
+      splitPieces.push({ id: newId, from, to, topicLabel: label });
+      splitPieces.sort((x, y) => x.from - y.from || x.to - y.to);
+
+      const merged: SetTopicRange[] = [];
+      for (const r of splitPieces) {
+        const prev = merged[merged.length - 1];
+        if (
+          prev &&
+          prev.to + 1 === r.from &&
+          prev.topicLabel.trim().toLowerCase() === r.topicLabel.trim().toLowerCase()
+        ) {
+          merged[merged.length - 1] = {
+            ...prev,
+            to: r.to,
+          };
+        } else {
+          merged.push(r);
+        }
+      }
+
+      return {
+        ...set,
+        topicRanges: merged,
+      };
+    },
+    now
+  );
+}
+
+export function removeSetTopicRange(
+  store: ProgressStore,
+  def: ProblemSetDef,
+  rangeId: string,
+  now: Date = new Date()
+): ProgressStore {
+  return withSet(
+    store,
+    def,
+    (set) => {
+      const nextRanges = (set.topicRanges ?? []).filter((r) => r.id !== rangeId);
+      const next: SetProgress = { ...set };
+      if (nextRanges.length > 0) {
+        next.topicRanges = nextRanges;
+      } else {
+        delete next.topicRanges;
+      }
+      return next;
+    },
     now
   );
 }

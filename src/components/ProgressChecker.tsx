@@ -16,6 +16,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type FormEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
 import {
@@ -35,17 +36,21 @@ import {
   addSet,
   addTopic,
   clearSetProgress,
+  collectKnownCoveredTopics,
   computeOverall,
   computeSetStats,
   computeTopicStats,
   daysUntil,
   deleteTopic,
+  findCoveredTopicForItem,
   findFirstUnansweredItem,
   loadProgress,
   loadSetScrollTop,
   markAllSetAnswered,
   moveSet,
   moveTopic,
+  nextUnlabeledRangeStart,
+  removeSetTopicRange,
   renameSet,
   renameTopic,
   resolveCurriculum,
@@ -62,6 +67,7 @@ import {
   toggleAnswered,
   todayKey,
   topicsForArea,
+  upsertSetTopicRange,
   type Difficulty,
   type ProblemSetDef,
   type ProgressStore,
@@ -73,10 +79,12 @@ import {
   AREA_ACCENTS,
   classifyTopicStatus,
   computeDailyTrend,
+  computeDifficultyFocusAnalytics,
 } from '../data/progressDashboard';
 import {
   BoardExamBanner,
   DailyTrendChartCard,
+  DifficultyFocusCard,
   DualToneBar,
   RingAnalyticsRow,
   type ProgressPalette,
@@ -254,6 +262,7 @@ function SetCard({
   dragging: boolean;
 }) {
   const stats = computeSetStats(def, store);
+  const rangeCount = setProgressFor(store, def).topicRanges?.length ?? 0;
   const done = stats.total > 0 && stats.remaining === 0;
   const accent = AREA_ACCENTS[areaId];
   const barColor = palette.isDark ? accent.barDark : accent.barLight;
@@ -342,9 +351,18 @@ function SetCard({
               </span>
             </span>
           ))}
-          {store.setNotes?.[def.id] && (
-            <span className="ml-auto text-[0.7rem] font-semibold" style={{ color: palette.accent }}>
-              Note
+          {(rangeCount > 0 || store.setNotes?.[def.id]) && (
+            <span className="ml-auto flex items-center gap-2 text-[0.7rem] font-semibold">
+              {rangeCount > 0 && (
+                <span style={{ color: palette.muted }}>
+                  {rangeCount} {rangeCount === 1 ? 'topic' : 'topics'}
+                </span>
+              )}
+              {store.setNotes?.[def.id] && (
+                <span style={{ color: palette.accent }}>
+                  Note
+                </span>
+              )}
             </span>
           )}
         </div>
@@ -414,6 +432,8 @@ function SetDetail({
   onOpenNotes: () => void;
 }) {
   const set = setProgressFor(store, def);
+  const ranges = set.topicRanges ?? [];
+  const knownCoveredTopics = useMemo(() => collectKnownCoveredTopics(store), [store]);
   const stats = computeSetStats(def, store);
   const note = store.setNotes?.[def.id] ?? '';
   const preview = notePreview(note);
@@ -422,6 +442,59 @@ function SetDetail({
   const theadRef = useRef<HTMLTableSectionElement | null>(null);
   const latestScrollTopRef = useRef(0);
   const hasUserScrolledRef = useRef(false);
+
+  const [rangeFrom, setRangeFrom] = useState<string>(() =>
+    set.itemCount > 0 ? String(nextUnlabeledRangeStart(set.itemCount, ranges)) : '1'
+  );
+  const [rangeTo, setRangeTo] = useState<string>(() =>
+    set.itemCount > 0 ? String(set.itemCount) : ''
+  );
+  const [rangeLabel, setRangeLabel] = useState('');
+
+  useEffect(() => {
+    if (set.itemCount <= 0) {
+      setRangeFrom('1');
+      setRangeTo('');
+      return;
+    }
+    const nextStart = nextUnlabeledRangeStart(set.itemCount, ranges);
+    setRangeFrom(String(nextStart));
+    setRangeTo(String(set.itemCount));
+  }, [def.id, set.itemCount]);
+
+  const scrollToItem = (itemNumber: number) => {
+    const container = scrollContainerRef.current;
+    if (!container) return;
+    const row = container.querySelector<HTMLTableRowElement>(
+      `tr[data-item-number="${itemNumber}"]`
+    );
+    if (!row) return;
+    const containerRect = container.getBoundingClientRect();
+    const rowRect = row.getBoundingClientRect();
+    const theadHeight = theadRef.current?.getBoundingClientRect().height ?? 0;
+    const rowHeight = rowRect.height || 34;
+    const offsetWithinScroll = rowRect.top - containerRect.top + container.scrollTop;
+    container.scrollTop = Math.max(0, offsetWithinScroll - theadHeight - rowHeight);
+    latestScrollTopRef.current = container.scrollTop;
+    hasUserScrolledRef.current = true;
+    saveSetScrollTop(ownerId, def.id, latestScrollTopRef.current);
+  };
+
+  const handleAddTopicRange = (event: FormEvent) => {
+    event.preventDefault();
+    if (set.itemCount <= 0) return;
+    const label = rangeLabel.trim();
+    if (!label) return;
+    const parsedFrom = Number(rangeFrom);
+    const parsedTo = Number(rangeTo);
+    if (!Number.isFinite(parsedFrom) || !Number.isFinite(parsedTo)) return;
+    const nextStore = upsertSetTopicRange(store, def, parsedFrom, parsedTo, label);
+    const nextRanges = setProgressFor(nextStore, def).topicRanges ?? [];
+    onChange(nextStore);
+    setRangeLabel('');
+    setRangeFrom(String(nextUnlabeledRangeStart(set.itemCount, nextRanges)));
+    setRangeTo(String(set.itemCount));
+  };
 
   // Restore the exact scroll position where the user left off in this probset;
   // if none has been saved yet (e.g. a fresh session with items 1–50 marked),
@@ -551,6 +624,115 @@ function SetDetail({
             </button>
           </div>
 
+          <div
+            className="rounded-xl border px-3 py-2.5 space-y-2"
+            style={{ borderColor: palette.border, backgroundColor: palette.subtle }}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-sm font-bold" style={{ color: palette.text }}>
+                Covered topics by item range
+              </p>
+              {ranges.length > 0 && (
+                <span className="font-tech-mono tabular-nums text-[0.75rem]" style={{ color: palette.muted }}>
+                  {ranges.length} {ranges.length === 1 ? 'range' : 'ranges'}
+                </span>
+              )}
+            </div>
+
+            {set.itemCount === 0 ? (
+              <p className="text-[0.8rem]" style={{ color: palette.muted }}>
+                Set how many items this probset has above before labeling topic ranges.
+              </p>
+            ) : (
+              <>
+                <form onSubmit={handleAddTopicRange} className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="number"
+                    min={1}
+                    max={set.itemCount}
+                    value={rangeFrom}
+                    onChange={(e) => setRangeFrom(e.target.value)}
+                    aria-label="Range start item"
+                    className="w-16 px-2 py-1 rounded-lg border font-mono tabular-nums text-[0.8rem] text-center"
+                    style={{ borderColor: palette.border, backgroundColor: palette.card, color: palette.text }}
+                  />
+                  <span className="text-xs font-bold" style={{ color: palette.muted }}>
+                    to
+                  </span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={set.itemCount}
+                    value={rangeTo}
+                    onChange={(e) => setRangeTo(e.target.value)}
+                    aria-label="Range end item"
+                    className="w-16 px-2 py-1 rounded-lg border font-mono tabular-nums text-[0.8rem] text-center"
+                    style={{ borderColor: palette.border, backgroundColor: palette.card, color: palette.text }}
+                  />
+                  <input
+                    type="text"
+                    value={rangeLabel}
+                    onChange={(e) => setRangeLabel(e.target.value)}
+                    list={`covered-topics-${def.id}`}
+                    placeholder="Specific topic covered (e.g. Quadratics)"
+                    aria-label="Specific covered topic"
+                    className="flex-1 min-w-[170px] px-2.5 py-1 rounded-lg border text-[0.8rem]"
+                    style={{ borderColor: palette.border, backgroundColor: palette.card, color: palette.text }}
+                  />
+                  <datalist id={`covered-topics-${def.id}`}>
+                    {knownCoveredTopics.map((topicName) => (
+                      <option key={topicName} value={topicName} />
+                    ))}
+                  </datalist>
+                  <button
+                    type="submit"
+                    disabled={!rangeLabel.trim()}
+                    className="px-3 py-1 rounded-lg text-[0.8rem] font-bold transition-opacity cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                    style={{ backgroundColor: palette.accent, color: palette.accentText }}
+                  >
+                    Add
+                  </button>
+                </form>
+
+                {ranges.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {ranges.map((r) => (
+                      <span
+                        key={r.id}
+                        className="inline-flex items-center gap-1 rounded-lg border pl-2 pr-1 py-0.5 text-[0.75rem]"
+                        style={{ borderColor: palette.border, backgroundColor: palette.card }}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => scrollToItem(r.from)}
+                          title={`Jump to item ${r.from}`}
+                          className="font-semibold cursor-pointer hover:underline text-left"
+                          style={{ color: palette.text }}
+                        >
+                          <span className="font-tech-mono tabular-nums" style={{ color: palette.accent }}>
+                            {r.from === r.to ? r.from : `${r.from}–${r.to}`}
+                          </span>
+                          {' · '}
+                          {r.topicLabel}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onChange(removeSetTopicRange(store, def, r.id))}
+                          aria-label={`Remove topic range ${r.from}–${r.to} ${r.topicLabel}`}
+                          title="Remove range"
+                          className="p-0.5 rounded hover:opacity-75 cursor-pointer"
+                          style={{ color: palette.muted }}
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+
           {items.length === 0 ? (
             <div
               className="rounded-xl border border-dashed px-4 py-8 text-center"
@@ -582,15 +764,17 @@ function SetDetail({
                   style={{ backgroundColor: palette.accent, color: palette.accentText }}
                 >
                   <tr>
-                    <th className="text-left px-3 py-2 font-bold w-16">Item</th>
+                    <th className="text-left px-3 py-2 font-bold w-14">Item</th>
+                    <th className="text-left px-3 py-2 font-bold">Covered topic</th>
                     <th className="text-left px-3 py-2 font-bold">Difficulty</th>
-                    <th className="text-right px-3 py-2 font-bold w-24">Status</th>
+                    <th className="text-right px-3 py-2 font-bold w-20">Status</th>
                   </tr>
                 </thead>
                 <tbody>
                   {items.map((item, index) => {
                     const answered = set.answered.includes(item);
                     const level = set.difficulty[item];
+                    const coveredTopic = findCoveredTopicForItem(ranges, item);
                     return (
                       <tr
                         key={item}
@@ -602,6 +786,24 @@ function SetDetail({
                       >
                         <td className="px-3 py-1.5 font-mono tabular-nums" style={{ color: palette.muted }}>
                           {String(item).padStart(2, '0')}
+                        </td>
+                        <td className="px-3 py-1.5 max-w-[170px]">
+                          {coveredTopic ? (
+                            <span
+                              className="inline-block max-w-full truncate rounded px-1.5 py-0.5 text-[0.72rem] font-semibold"
+                              style={{
+                                backgroundColor: `${palette.accent}18`,
+                                color: palette.text,
+                              }}
+                              title={coveredTopic}
+                            >
+                              {coveredTopic}
+                            </span>
+                          ) : (
+                            <span className="text-[0.75rem]" style={{ color: palette.muted }}>
+                              —
+                            </span>
+                          )}
                         </td>
                         <td className="px-3 py-1.5">
                           <div className="flex items-center gap-1">
@@ -1080,6 +1282,11 @@ export function ProgressChecker({
     [store, curriculum.topics, curriculum.sets, area]
   );
 
+  const difficultyAnalytics = useMemo(
+    () => computeDifficultyFocusAnalytics(store, curriculum.topics, curriculum.sets, area),
+    [store, curriculum.topics, curriculum.sets, area]
+  );
+
   const examDays = daysUntil(store.examDate);
   const examClearingPace =
     examDays !== null && examDays > 0 && overall.remaining > 0
@@ -1363,6 +1570,22 @@ export function ProgressChecker({
 
       {/* Daily Solved vs Supposed Trend Chart */}
       <DailyTrendChartCard trend={dailyTrend} area={area} palette={palette} />
+
+      {/* Difficulty Breakdown (Hard - Easy) by Topic & Covered Subtopic */}
+      <DifficultyFocusCard
+        analytics={difficultyAnalytics}
+        area={area}
+        palette={palette}
+        onSelectTopic={(topicId) => {
+          const targetEl = document.querySelector<HTMLElement>(
+            `[data-topic-id="${CSS.escape(topicId)}"]`
+          );
+          if (targetEl) {
+            targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }
+          setHighlightedTopicId(topicId);
+        }}
+      />
 
       {/* Restored Notes Banner */}
       <div

@@ -6,17 +6,22 @@ import {
   REVIEW_TOPICS,
   addSet,
   addTopic,
+  clearSetProgress,
+  collectKnownCoveredTopics,
   computeOverall,
   computeSetStats,
   computeTopicStats,
   daysUntil,
   deleteTopic,
   emptyStore,
+  findCoveredTopicForItem,
   findFirstUnansweredItem,
   loadProgress,
   loadSetScrollTop,
   moveSet,
   moveTopic,
+  nextUnlabeledRangeStart,
+  removeSetTopicRange,
   renameSet,
   renameTopic,
   resolveCurriculum,
@@ -33,6 +38,7 @@ import {
   solvedOn,
   toggleAnswered,
   topicsForArea,
+  upsertSetTopicRange,
 } from './progressChecker';
 
 /* A set with a known size, for the mechanics tests. The shipped sets start at
@@ -655,6 +661,90 @@ test('loadSetScrollTop and saveSetScrollTop persist and clear scroll offset per 
     });
   }
 });
+
+test('upsertSetTopicRange labels item ranges cleanly, splits overlaps, merges adjacent same labels, and survives clear/save', () => {
+  const memory = new Map<string, string>();
+  const prevStorage = (globalThis as { localStorage?: Storage }).localStorage;
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (k: string) => memory.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        memory.set(k, v);
+      },
+      removeItem: (k: string) => {
+        memory.delete(k);
+      },
+      clear: () => memory.clear(),
+    },
+  });
+
+  try {
+    let store = emptyStore();
+    const def = defFor('algebra');
+    store = setItemCount(store, def, 50);
+
+    // Label 1-40 as Matrices (reversing bounds 40..1 swaps cleanly)
+    store = upsertSetTopicRange(store, def, 40, 1, 'Matrices');
+    assert.equal(nextUnlabeledRangeStart(50, setProgressFor(store, def).topicRanges), 41);
+
+    // Override middle 15-25 as Determinants -> splits Matrices into 1-14 and 26-40
+    store = upsertSetTopicRange(store, def, 15, 25, 'Determinants');
+    const ranges = setProgressFor(store, def).topicRanges ?? [];
+    assert.deepEqual(
+      ranges.map((r) => [r.from, r.to, r.topicLabel]),
+      [
+        [1, 14, 'Matrices'],
+        [15, 25, 'Determinants'],
+        [26, 40, 'Matrices'],
+      ]
+    );
+    assert.equal(findCoveredTopicForItem(ranges, 14), 'Matrices');
+    assert.equal(findCoveredTopicForItem(ranges, 20), 'Determinants');
+    assert.equal(findCoveredTopicForItem(ranges, 30), 'Matrices');
+    assert.equal(findCoveredTopicForItem(ranges, 45), null);
+
+    // Re-labeling 15-25 back to Matrices merges 1-40 cleanly
+    store = upsertSetTopicRange(store, def, 15, 25, 'matrices');
+    assert.deepEqual(
+      (setProgressFor(store, def).topicRanges ?? []).map((r) => [r.from, r.to]),
+      [[1, 40]]
+    );
+
+    // Add second label 41-50 and verify collectKnownCoveredTopics + save/load round-trip
+    store = upsertSetTopicRange(store, def, 41, 50, 'Logarithms');
+    assert.deepEqual(collectKnownCoveredTopics(store), ['Logarithms', 'Matrices']);
+
+    saveProgress('u-ranges', store);
+    const reloaded = loadProgress('u-ranges');
+    assert.equal(setProgressFor(reloaded, def).topicRanges?.length, 2);
+
+    // clearSetProgress preserves topicRanges while resetting answers/difficulty
+    store = toggleAnswered(store, def, 3);
+    store = setItemDifficulty(store, def, 3, 'hard');
+    store = clearSetProgress(store, def);
+    assert.equal(setProgressFor(store, def).answered.length, 0);
+    assert.equal(setProgressFor(store, def).topicRanges?.length, 2);
+
+    // Shrinking itemCount clips ranges and drops ones beyond new itemCount
+    store = setItemCount(store, def, 30);
+    assert.deepEqual(
+      (setProgressFor(store, def).topicRanges ?? []).map((r) => [r.from, r.to, r.topicLabel]),
+      [[1, 30, 'Matrices']]
+    );
+
+    // Removing a range deletes it cleanly
+    const rid = setProgressFor(store, def).topicRanges![0].id;
+    store = removeSetTopicRange(store, def, rid);
+    assert.equal(setProgressFor(store, def).topicRanges, undefined);
+  } finally {
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: prevStorage,
+    });
+  }
+});
+
 
 
 

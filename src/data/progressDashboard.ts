@@ -11,6 +11,7 @@ import {
   daysUntil,
   setProgressFor,
   todayKey,
+  type Difficulty,
   type ProblemSetDef,
   type ProgressStore,
   type ReviewAreaId,
@@ -553,4 +554,198 @@ export function isTopicDoneForToday(stats: TopicStats): boolean {
   const dailyTarget = stats.todayTarget ?? stats.perDay ?? 0;
   return dailyTarget > 0 && stats.leftToday === 0;
 }
+
+export interface DifficultyBreakdownCounts {
+  hard: number;
+  medium: number;
+  easy: number;
+  total: number;
+}
+
+export interface TopicDifficultyInsight {
+  topic: ReviewTopic;
+  counts: DifficultyBreakdownCounts;
+  answered: number;
+  totalItems: number;
+}
+
+export interface CoveredTopicParentRef {
+  topicId: string;
+  topicName: string;
+  area: ReviewAreaId;
+}
+
+export interface CoveredTopicDifficultyInsight {
+  key: string;
+  label: string;
+  counts: DifficultyBreakdownCounts;
+  totalLabeledItems: number;
+  parentTopics: CoveredTopicParentRef[];
+}
+
+export interface DifficultyFocusAnalytics {
+  topics: TopicDifficultyInsight[];
+  coveredTopics: CoveredTopicDifficultyInsight[];
+  totalFlagged: DifficultyBreakdownCounts;
+  totalCoveredFlagged: DifficultyBreakdownCounts;
+}
+
+const emptyCounts = (): DifficultyBreakdownCounts => ({
+  hard: 0,
+  medium: 0,
+  easy: 0,
+  total: 0,
+});
+
+/**
+ * Aggregates Hard / Medium / Easy counts across both parent Topics and
+ * specific Covered Topics labeled via item ranges inside each probset.
+ */
+export function computeDifficultyFocusAnalytics(
+  store: ProgressStore,
+  topics: readonly ReviewTopic[],
+  sets: readonly ProblemSetDef[],
+  area: ReviewAreaId | 'all'
+): DifficultyFocusAnalytics {
+  const scopedTopics = area === 'all' ? topics : topics.filter((t) => t.area === area);
+  const topicInsights: TopicDifficultyInsight[] = [];
+  const totalFlagged = emptyCounts();
+  const totalCoveredFlagged = emptyCounts();
+
+  const coveredMap = new Map<
+    string,
+    {
+      key: string;
+      label: string;
+      counts: DifficultyBreakdownCounts;
+      totalLabeledItems: number;
+      parentTopicMap: Map<string, CoveredTopicParentRef>;
+    }
+  >();
+
+  for (const topic of scopedTopics) {
+    const topicSets = sets.filter((s) => s.topicId === topic.id);
+    const counts = emptyCounts();
+    let answered = 0;
+    let totalItems = 0;
+
+    for (const def of topicSets) {
+      const s = setProgressFor(store, def);
+      totalItems += s.itemCount;
+      answered += s.answered.filter((n) => n >= 1 && n <= s.itemCount).length;
+
+      for (const [itemStr, lvl] of Object.entries(s.difficulty)) {
+        const item = Number(itemStr);
+        if (item < 1 || item > s.itemCount) continue;
+        if (lvl !== 'hard' && lvl !== 'medium' && lvl !== 'easy') continue;
+        counts[lvl] += 1;
+        counts.total += 1;
+        totalFlagged[lvl] += 1;
+        totalFlagged.total += 1;
+      }
+
+      const ranges = s.topicRanges ?? [];
+      if (ranges.length > 0 && s.itemCount > 0) {
+        const seenItemsByKey = new Map<string, Set<number>>();
+        for (const r of ranges) {
+          const label = r.topicLabel.trim();
+          if (!label) continue;
+          const key = label.toLowerCase();
+          const from = Math.max(1, Math.min(s.itemCount, r.from));
+          const to = Math.max(1, Math.min(s.itemCount, r.to));
+          if (from > to) continue;
+
+          let bucket = coveredMap.get(key);
+          if (!bucket) {
+            bucket = {
+              key,
+              label,
+              counts: emptyCounts(),
+              totalLabeledItems: 0,
+              parentTopicMap: new Map(),
+            };
+            coveredMap.set(key, bucket);
+          }
+          if (!bucket.parentTopicMap.has(topic.id)) {
+            bucket.parentTopicMap.set(topic.id, {
+              topicId: topic.id,
+              topicName: topic.name,
+              area: topic.area,
+            });
+          }
+
+          let seenItems = seenItemsByKey.get(key);
+          if (!seenItems) {
+            seenItems = new Set<number>();
+            seenItemsByKey.set(key, seenItems);
+          }
+
+          for (let item = from; item <= to; item += 1) {
+            if (seenItems.has(item)) continue;
+            seenItems.add(item);
+            bucket.totalLabeledItems += 1;
+            const lvl = s.difficulty[item];
+            if (lvl === 'hard' || lvl === 'medium' || lvl === 'easy') {
+              bucket.counts[lvl] += 1;
+              bucket.counts.total += 1;
+              totalCoveredFlagged[lvl] += 1;
+              totalCoveredFlagged.total += 1;
+            }
+          }
+        }
+      }
+    }
+
+    topicInsights.push({
+      topic,
+      counts,
+      answered,
+      totalItems,
+    });
+  }
+
+  const coveredTopics: CoveredTopicDifficultyInsight[] = Array.from(coveredMap.values()).map(
+    (b) => ({
+      key: b.key,
+      label: b.label,
+      counts: b.counts,
+      totalLabeledItems: b.totalLabeledItems,
+      parentTopics: Array.from(b.parentTopicMap.values()),
+    })
+  );
+
+  return {
+    topics: topicInsights,
+    coveredTopics,
+    totalFlagged,
+    totalCoveredFlagged,
+  };
+}
+
+/**
+ * Ranks topic or covered-topic rows by the selected difficulty focus
+ * (`hard` | `medium` | `easy`), placing entries with at least one flagged item
+ * first and sorting highest count -> total flagged -> name.
+ */
+export function rankDifficultyInsights<T extends { counts: DifficultyBreakdownCounts }>(
+  rows: readonly T[],
+  focus: Difficulty,
+  getName: (row: T) => string
+): T[] {
+  return rows
+    .filter((row) => row.counts.total > 0)
+    .slice()
+    .sort((a, b) => {
+      const focusDiff = b.counts[focus] - a.counts[focus];
+      if (focusDiff !== 0) return focusDiff;
+      const totalDiff = b.counts.total - a.counts.total;
+      if (totalDiff !== 0) return totalDiff;
+      if (focus !== 'hard') {
+        const hardDiff = b.counts.hard - a.counts.hard;
+        if (hardDiff !== 0) return hardDiff;
+      }
+      return getName(a).localeCompare(getName(b));
+    });
+}
+
 

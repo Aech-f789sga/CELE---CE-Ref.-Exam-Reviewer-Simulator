@@ -2,6 +2,21 @@
   "note": "Release notes shown in the update prompt and the What's new panel. Newest first. Edit this file only — src/data/changelog.ts imports it and re-fetches it from the network so a stale tab can name the build it is about to receive.",
   "releases": [
     {
+      "version": "1.27.5",
+      "date": "2026-12-04",
+      "title": "Covered topic ranges & Hard–Easy difficulty analytics",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Inside every probset in Progress Checker, you can now tag item ranges (e.g. 1–20 Quadratics, 21–45 Logarithms) with the specific topic covered. Ranges automatically handle overlaps, suggest the next unlabeled item, autocomplete previously entered subtopics, and display inline on each row."
+        },
+        {
+          "kind": "new",
+          "text": "Added a Difficulty Breakdown (Hard – Easy) analytics card ranking which main Topics and which specific Covered Topics inside probsets have the most items flagged Hard, Medium, or Easy."
+        }
+      ]
+    },
+    {
       "version": "1.27.4",
       "date": "2026-12-04",
       "title": "Probsets remember where you left off",

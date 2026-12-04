@@ -1,7 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { CalendarDays } from 'lucide-react';
 import { DIFFICULTIES, type Difficulty, type ReviewAreaId } from '../../data/progressChecker';
-import { AREA_ACCENTS, buildSmoothTrendPath, type DailyTrendSummary } from '../../data/progressDashboard';
+import {
+  AREA_ACCENTS,
+  buildSmoothTrendPath,
+  rankDifficultyInsights,
+  type DailyTrendSummary,
+  type DifficultyBreakdownCounts,
+  type DifficultyFocusAnalytics,
+} from '../../data/progressDashboard';
 
 export interface ProgressPalette {
   text: string;
@@ -794,3 +801,348 @@ export function DailyTrendChartCard({
     </div>
   );
 }
+
+const FOCUS_DIFFICULTIES: readonly { key: Difficulty; label: string; color: string; tint: string }[] = [
+  { key: 'hard', label: 'Hard', color: '#f43f5e', tint: 'rgba(244, 63, 94, 0.14)' },
+  { key: 'medium', label: 'Medium', color: '#f59e0b', tint: 'rgba(245, 158, 11, 0.15)' },
+  { key: 'easy', label: 'Easy', color: '#10b981', tint: 'rgba(16, 185, 129, 0.14)' },
+];
+
+function DifficultyStackedBar({
+  counts,
+  scaleMax,
+  trackColor,
+}: {
+  counts: DifficultyBreakdownCounts;
+  scaleMax: number;
+  trackColor: string;
+}) {
+  const denom = Math.max(1, scaleMax);
+  const totalWidthPct = Math.min(100, Math.round((counts.total / denom) * 1000) / 10);
+  const segments: { key: Difficulty; value: number; color: string }[] = [
+    { key: 'hard', value: counts.hard, color: '#f43f5e' },
+    { key: 'medium', value: counts.medium, color: '#f59e0b' },
+    { key: 'easy', value: counts.easy, color: '#10b981' },
+  ];
+
+  return (
+    <div
+      className="w-full h-2 rounded-full overflow-hidden"
+      style={{ backgroundColor: trackColor }}
+    >
+      <div
+        className="h-full flex rounded-full overflow-hidden transition-all duration-300"
+        style={{ width: `${totalWidthPct}%` }}
+      >
+        {segments.map((seg) => {
+          if (seg.value <= 0) return null;
+          const pctOfFlagged = (seg.value / Math.max(1, counts.total)) * 100;
+          return (
+            <div
+              key={seg.key}
+              style={{
+                width: `${pctOfFlagged}%`,
+                minWidth: '4px',
+                backgroundColor: seg.color,
+              }}
+            />
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Ranks Topics and Specific Covered Topics (tagged via item ranges inside probsets)
+ * by how many items were flagged Hard, Medium, or Easy.
+ */
+export function DifficultyFocusCard({
+  analytics,
+  area,
+  palette,
+  onSelectTopic,
+}: {
+  analytics: DifficultyFocusAnalytics;
+  area: ReviewAreaId | 'all';
+  palette: ProgressPalette;
+  onSelectTopic?: (topicId: string) => void;
+}) {
+  const [focus, setFocus] = useState<Difficulty>('hard');
+
+  const activeMeta = FOCUS_DIFFICULTIES.find((d) => d.key === focus) ?? FOCUS_DIFFICULTIES[0];
+  const rankedTopics = rankDifficultyInsights(analytics.topics, focus, (r) => r.topic.name);
+  const rankedCovered = rankDifficultyInsights(analytics.coveredTopics, focus, (r) => r.label);
+
+  const maxTopicTotal = Math.max(1, ...rankedTopics.map((r) => r.counts.total));
+  const maxCoveredTotal = Math.max(1, ...rankedCovered.map((r) => r.counts.total));
+
+  const mostHardTopic = rankDifficultyInsights(analytics.topics, 'hard', (r) => r.topic.name).find(
+    (r) => r.counts.hard > 0
+  );
+  const mostEasyTopic = rankDifficultyInsights(analytics.topics, 'easy', (r) => r.topic.name).find(
+    (r) => r.counts.easy > 0
+  );
+  const mostHardCovered = rankDifficultyInsights(
+    analytics.coveredTopics,
+    'hard',
+    (r) => r.label
+  ).find((r) => r.counts.hard > 0);
+  const mostEasyCovered = rankDifficultyInsights(
+    analytics.coveredTopics,
+    'easy',
+    (r) => r.label
+  ).find((r) => r.counts.easy > 0);
+
+  return (
+    <div
+      data-themed-card="true"
+      data-difficulty-analytics="true"
+      className="rounded-2xl border p-4 space-y-3.5"
+      style={{ backgroundColor: palette.card, borderColor: palette.border }}
+    >
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-sm font-bold" style={{ color: palette.text }}>
+            Difficulty Breakdown (Hard – Easy)
+          </h2>
+          <p className="text-xs" style={{ color: palette.muted }}>
+            Ranked by {activeMeta.label} flags across {area === 'all' ? 'all areas' : area} topics and probset subtopics
+          </p>
+        </div>
+
+        <div
+          className="inline-flex items-center gap-1 rounded-xl border p-1"
+          style={{ borderColor: palette.border, backgroundColor: palette.subtle }}
+          role="group"
+          aria-label="Sort difficulty breakdown by"
+        >
+          {FOCUS_DIFFICULTIES.map((opt) => {
+            const active = focus === opt.key;
+            return (
+              <button
+                key={opt.key}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setFocus(opt.key)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer"
+                style={{
+                  backgroundColor: active ? opt.tint : 'transparent',
+                  color: active ? opt.color : palette.muted,
+                }}
+              >
+                <span className="w-2 h-2 rounded-full" style={{ backgroundColor: opt.color }} />
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {analytics.totalFlagged.total > 0 && (
+        <div
+          className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border px-3 py-2 text-xs"
+          style={{ borderColor: palette.border, backgroundColor: palette.subtle }}
+        >
+          <span className="font-tech-mono tabular-nums font-bold" style={{ color: palette.text }}>
+            <span style={{ color: '#f43f5e' }}>{analytics.totalFlagged.hard} Hard</span>
+            {' · '}
+            <span style={{ color: '#f59e0b' }}>{analytics.totalFlagged.medium} Medium</span>
+            {' · '}
+            <span style={{ color: '#10b981' }}>{analytics.totalFlagged.easy} Easy</span>
+          </span>
+
+          {(mostHardTopic || mostHardCovered) && (
+            <span style={{ color: palette.muted }}>
+              Most Hard:{' '}
+              <strong style={{ color: '#f43f5e' }}>
+                {mostHardCovered
+                  ? `${mostHardCovered.label} (${mostHardCovered.counts.hard})`
+                  : `${mostHardTopic!.topic.name} (${mostHardTopic!.counts.hard})`}
+              </strong>
+            </span>
+          )}
+
+          {(mostEasyTopic || mostEasyCovered) && (
+            <span style={{ color: palette.muted }}>
+              Most Easy:{' '}
+              <strong style={{ color: '#10b981' }}>
+                {mostEasyCovered
+                  ? `${mostEasyCovered.label} (${mostEasyCovered.counts.easy})`
+                  : `${mostEasyTopic!.topic.name} (${mostEasyTopic!.counts.easy})`}
+              </strong>
+            </span>
+          )}
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        {/* Column 1: Parent Topics */}
+        <div
+          data-difficulty-panel="topics"
+          className="rounded-xl border p-3 space-y-2.5"
+          style={{ borderColor: palette.border, backgroundColor: palette.subtle }}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-xs font-bold uppercase tracking-wider" style={{ color: palette.muted }}>
+              Topics
+            </h3>
+            <span className="font-tech-mono tabular-nums text-[0.7rem]" style={{ color: palette.muted }}>
+              {rankedTopics.length} flagged
+            </span>
+          </div>
+
+          {rankedTopics.length === 0 ? (
+            <p className="text-xs py-4 text-center" style={{ color: palette.muted }}>
+              Rate items Hard, Medium, or Easy inside any probset to rank topics here.
+            </p>
+          ) : (
+            <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+              {rankedTopics.map((row, idx) => {
+                const areaAccent = AREA_ACCENTS[row.topic.area];
+                return (
+                  <div key={row.topic.id} className="space-y-1">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span
+                          className="font-tech-mono tabular-nums text-[0.7rem] w-5 shrink-0"
+                          style={{ color: palette.muted }}
+                        >
+                          #{idx + 1}
+                        </span>
+                        <span
+                          className="px-1.5 py-0.5 rounded text-[0.65rem] font-bold shrink-0"
+                          style={{ backgroundColor: areaAccent.bg, color: areaAccent.ink }}
+                        >
+                          {row.topic.area}
+                        </span>
+                        {onSelectTopic ? (
+                          <button
+                            type="button"
+                            onClick={() => onSelectTopic(row.topic.id)}
+                            title={`Jump to ${row.topic.name}`}
+                            className="font-bold truncate hover:underline cursor-pointer text-left"
+                            style={{ color: palette.text }}
+                          >
+                            {row.topic.name}
+                          </button>
+                        ) : (
+                          <span className="font-bold truncate" style={{ color: palette.text }}>
+                            {row.topic.name}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0 font-tech-mono tabular-nums text-[0.7rem]">
+                        <span style={{ color: palette.muted }}>
+                          {row.counts.hard}H · {row.counts.medium}M · {row.counts.easy}E
+                        </span>
+                        <span
+                          className="px-1.5 py-0.5 rounded font-bold"
+                          style={{ backgroundColor: activeMeta.tint, color: activeMeta.color }}
+                        >
+                          {row.counts[focus]} {activeMeta.label}
+                        </span>
+                      </div>
+                    </div>
+
+                    <DifficultyStackedBar
+                      counts={row.counts}
+                      scaleMax={maxTopicTotal}
+                      trackColor={palette.track}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Column 2: Specific Topics Covered Inside Probsets */}
+        <div
+          data-difficulty-panel="covered-topics"
+          className="rounded-xl border p-3 space-y-2.5"
+          style={{ borderColor: palette.border, backgroundColor: palette.subtle }}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-xs font-bold uppercase tracking-wider" style={{ color: palette.muted }}>
+              Specific Topics (Covered in Probsets)
+            </h3>
+            <span className="font-tech-mono tabular-nums text-[0.7rem]" style={{ color: palette.muted }}>
+              {rankedCovered.length} flagged
+            </span>
+          </div>
+
+          {rankedCovered.length === 0 ? (
+            <p className="text-xs py-4 text-center" style={{ color: palette.muted }}>
+              {analytics.coveredTopics.length === 0
+                ? 'Open a probset and tag item ranges (e.g. 1–20) with their specific covered topic.'
+                : 'Covered topic ranges are saved — rate items Hard, Medium, or Easy to rank them here.'}
+            </p>
+          ) : (
+            <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+              {rankedCovered.map((row, idx) => {
+                const parentPreview = row.parentTopics.slice(0, 2);
+                const extraParents = Math.max(0, row.parentTopics.length - parentPreview.length);
+                return (
+                  <div key={row.key} className="space-y-1">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span
+                          className="font-tech-mono tabular-nums text-[0.7rem] w-5 shrink-0"
+                          style={{ color: palette.muted }}
+                        >
+                          #{idx + 1}
+                        </span>
+                        <span className="font-bold truncate" style={{ color: palette.text }}>
+                          {row.label}
+                        </span>
+                        {parentPreview.map((p) => (
+                          <span
+                            key={p.topicId}
+                            className="px-1.5 py-0.5 rounded text-[0.65rem] font-semibold truncate max-w-[110px] shrink-0"
+                            style={{
+                              backgroundColor: AREA_ACCENTS[p.area].bg,
+                              color: AREA_ACCENTS[p.area].ink,
+                            }}
+                            title={p.topicName}
+                          >
+                            {p.topicName}
+                          </span>
+                        ))}
+                        {extraParents > 0 && (
+                          <span className="text-[0.65rem] shrink-0" style={{ color: palette.muted }}>
+                            +{extraParents}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0 font-tech-mono tabular-nums text-[0.7rem]">
+                        <span style={{ color: palette.muted }}>
+                          {row.counts.hard}H · {row.counts.medium}M · {row.counts.easy}E
+                        </span>
+                        <span
+                          className="px-1.5 py-0.5 rounded font-bold"
+                          style={{ backgroundColor: activeMeta.tint, color: activeMeta.color }}
+                        >
+                          {row.counts[focus]} {activeMeta.label}
+                        </span>
+                      </div>
+                    </div>
+
+                    <DifficultyStackedBar
+                      counts={row.counts}
+                      scaleMax={maxCoveredTotal}
+                      trackColor={palette.track}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
