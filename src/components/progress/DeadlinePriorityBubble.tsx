@@ -146,10 +146,12 @@ export function DeadlinePriorityBubble({
   const doneTodayCount = shownTopics.filter((item) => isTopicDoneForToday(item.stats)).length;
   const allDoneToday = hasItems && doneTodayCount === shownTopics.length;
 
-  // Off the Progress Checker the bubble is only a reminder of work due this
-  // week. The upcoming fallback is context for the deadline panel, not an
-  // alert, so it stays on that tab rather than following the learner around.
-  if (!isOnProgressTab && !hasUrgent) {
+  // The bubble belongs to the Progress Checker and nowhere else. An earlier
+  // version let it follow the learner whenever a deadline was inside the week,
+  // which turned a panel readout into something that sat over every screen —
+  // it is not a notification, and the deadline panel it summarises is one tab
+  // away. Nothing about the data changes this: off the tab, render nothing.
+  if (!isOnProgressTab) {
     return null;
   }
 
