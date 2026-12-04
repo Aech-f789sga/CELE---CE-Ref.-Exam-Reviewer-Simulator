@@ -70,7 +70,7 @@ export const SUBJECT_CONFIGS: Record<SubjectArea, SubjectConfig> = {
     fullName: 'Structural Engineering & Construction',
     weight: 0.35,
     weightPercent: 35,
-    defaultMinutes: 300,
+    defaultMinutes: 360,
     passingRate: 70,
     colorClass: 'emerald',
     accentHex: '#10b981',

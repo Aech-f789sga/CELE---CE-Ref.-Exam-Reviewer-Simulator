@@ -2,6 +2,21 @@
   "note": "Release notes shown in the update prompt and the What's new panel. Newest first. Edit this file only — src/data/changelog.ts imports it and re-fetches it from the network so a stale tab can name the build it is about to receive.",
   "releases": [
     {
+      "version": "1.27.0",
+      "date": "2026-12-04",
+      "title": "PSAD standard time is now 6 hours",
+      "changes": [
+        {
+          "kind": "changed",
+          "text": "PSAD (Structural Engineering & Construction) now defaults to a 6-hour exam instead of 5, matching the longer afternoon paper. The countdown, the auto-submit point and the per-item pace shown in analytics all follow the new length."
+        },
+        {
+          "kind": "fixed",
+          "text": "The Std. Time shown on each subject card is now read from the same setting that drives the timer, so the label can no longer disagree with the clock it describes."
+        }
+      ]
+    },
+    {
       "version": "1.26.1",
       "date": "2026-12-03",
       "title": "Accurate daily items left & Priority Deadlines daily completion",

@@ -450,7 +450,9 @@ export const SubjectSelector: React.FC<SubjectSelectorProps> = ({
               </div>
             </div>
             <div className="mt-4 pt-3 border-t border-slate-800 flex items-center justify-between text-[11px] text-slate-400">
-              <span className="text-amber-400 font-tech-mono">Std. Time: 5 Hours</span>
+              <span className="text-amber-400 font-tech-mono">
+                Std. Time: {SUBJECT_CONFIGS.MSTC.defaultMinutes / 60} Hours
+              </span>
               {selectedSubject === 'MSTC' && (
                 <CheckCircle2 className="w-4 h-4 text-amber-400" />
               )}
@@ -488,7 +490,9 @@ export const SubjectSelector: React.FC<SubjectSelectorProps> = ({
               </div>
             </div>
             <div className="mt-4 pt-3 border-t border-slate-800 flex items-center justify-between text-[11px] text-slate-400">
-              <span className="text-cyan-400 font-tech-mono">Std. Time: 4 Hours</span>
+              <span className="text-cyan-400 font-tech-mono">
+                Std. Time: {SUBJECT_CONFIGS.HPGE.defaultMinutes / 60} Hours
+              </span>
               {selectedSubject === 'HPGE' && (
                 <CheckCircle2 className="w-4 h-4 text-cyan-400" />
               )}
@@ -526,7 +530,9 @@ export const SubjectSelector: React.FC<SubjectSelectorProps> = ({
               </div>
             </div>
             <div className="mt-4 pt-3 border-t border-slate-800 flex items-center justify-between text-[11px] text-slate-400">
-              <span className="text-emerald-400 font-tech-mono">Std. Time: 5 Hours</span>
+              <span className="text-emerald-400 font-tech-mono">
+                Std. Time: {SUBJECT_CONFIGS.PSAD.defaultMinutes / 60} Hours
+              </span>
               {selectedSubject === 'PSAD' && (
                 <CheckCircle2 className="w-4 h-4 text-emerald-400" />
               )}
