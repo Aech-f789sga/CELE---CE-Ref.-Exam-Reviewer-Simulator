@@ -32,6 +32,7 @@ import { useTheme } from '../context/ThemeContext';
 import {
   createRoom,
   joinRoom,
+  leaveRoom,
   listPublicRooms,
   RoomError,
 } from '../services/liveRooms';
@@ -168,6 +169,14 @@ export function LiveHub({ onJoined, onExit, adventurerProfile, onOpenSanctum }: 
    * selecting "Term quiz" pulls it once and fills the deck picker.
    */
   useEffect(() => {
+    if (config.kind !== 'paper' || papers.length === 0) return;
+    const matches = papers.some((p) => p.year === config.year && p.month === config.month);
+    if (!matches) {
+      setConfig((cur) => ({ ...cur, year: papers[0].year, month: papers[0].month }));
+    }
+  }, [config.kind, config.year, config.month, papers]);
+
+  useEffect(() => {
     if (config.kind !== 'terms') return;
     let alive = true;
     void loadTermBook()
@@ -238,6 +247,7 @@ export function LiveHub({ onJoined, onExit, adventurerProfile, onOpenSanctum }: 
       const room = await joinRoom(normalised, { uid, name, photoURL: profile?.photoURL });
       if (room.mode === 'arena') {
         if (needsSanctumAwakening) {
+          await leaveRoom(normalised, uid, false, room.phase).catch(() => {});
           setError(
             'Complete your Role, Species, and Holy Orb Blessing in Guild Sanctum before entering Guild Arena.'
           );
@@ -245,7 +255,16 @@ export function LiveHub({ onJoined, onExit, adventurerProfile, onOpenSanctum }: 
           return;
         }
         if (adventurerProfile) {
-          await joinOrSyncArenaPlayer(normalised, adventurerProfile, room.hostId === uid);
+          const syncRes = await joinOrSyncArenaPlayer(
+            normalised,
+            adventurerProfile,
+            room.hostId === uid
+          );
+          if (syncRes.error) {
+            await leaveRoom(normalised, uid, false, room.phase).catch(() => {});
+            setError(syncRes.error);
+            return;
+          }
         }
       }
       onJoined(normalised, room);
@@ -822,7 +841,11 @@ export function LiveHub({ onJoined, onExit, adventurerProfile, onOpenSanctum }: 
                   {visibility === 'private' ? 'code only' : 'public'}
                 </>
               ) : (
-                'Pick at least one topic to see the paper size.'
+                config.kind === 'paper'
+                  ? 'No paper matches that area and date.'
+                  : config.kind === 'terms'
+                    ? 'Waiting for the definition book or pick at least one deck.'
+                    : 'Pick at least one topic to see the paper size.'
               )}
             </p>
             {mode === 'arena' && needsSanctumAwakening && onOpenSanctum ? (

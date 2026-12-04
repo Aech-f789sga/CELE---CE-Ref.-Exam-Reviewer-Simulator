@@ -104,7 +104,7 @@ export const AppraisalCard: React.FC<AppraisalCardProps> = ({
         className="flex flex-wrap items-start justify-between gap-4 border-b pb-4"
         style={{ borderColor: themeConfig.border }}
       >
-        <div className="flex items-center gap-3.5">
+        <div className="flex min-w-0 flex-1 items-center gap-3.5">
           <div
             className="relative h-14 w-14 shrink-0 overflow-hidden rounded-xl border bg-slate-950"
             style={{ borderColor: `${themeConfig.accent}66` }}
@@ -125,11 +125,11 @@ export const AppraisalCard: React.FC<AppraisalCardProps> = ({
               {snapshot.rankTier}
             </span>
           </div>
-          <div>
+          <div className="min-w-0">
             <p className="text-[11px] font-medium" style={{ color: themeConfig.accent }}>
               Isekai Appraisal · {rankMeta.title}
             </p>
-            <h3 className="font-guild text-xl font-bold" style={{ color: themeConfig.textPrimary }}>
+            <h3 className="truncate font-guild text-xl font-bold" style={{ color: themeConfig.textPrimary }}>
               {snapshot.name}
             </h3>
             <p className="mt-0.5 text-xs" style={{ color: themeConfig.textSecondary }}>
@@ -141,8 +141,8 @@ export const AppraisalCard: React.FC<AppraisalCardProps> = ({
           </div>
         </div>
 
-        <div className="flex items-start gap-3">
-          <div className="text-right">
+        <div className="flex shrink-0 flex-nowrap items-start gap-3">
+          <div className="text-right whitespace-nowrap">
             <p className="text-[11px]" style={{ color: themeConfig.textMuted }}>
               Combat Power
             </p>

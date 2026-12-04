@@ -8,7 +8,7 @@ import { useTheme } from '../context/ThemeContext';
 import { useLiveRoom } from '../hooks/useLiveRoom';
 import { leaveRoom } from '../services/liveRooms';
 import { loadAdventurerProfile } from '../services/arenaProfile';
-import { joinOrSyncArenaPlayer } from '../services/arenaRooms';
+import { joinOrSyncArenaPlayer, leaveArenaLobbyPlayer } from '../services/arenaRooms';
 import { loadTermBook } from '../services/formulaCards';
 import { termBookReady } from '../data/livePaper';
 import type { AdventurerProfile } from '../data/arenaTypes';
@@ -129,12 +129,18 @@ function LiveSessionBody({ onExit, locked = false }: Props) {
     void joinOrSyncArenaPlayer(code, adventurerProfile, live.room.hostId === uid);
   }, [code, uid, adventurerProfile, live.room?.mode, live.room?.phase, live.room?.hostId]);
 
-  const exit = async () => {
+  const leaveCurrentRoom = async () => {
     if (code && uid && live.room) {
+      if (
+        live.room.mode === 'arena' &&
+        live.room.phase === 'lobby' &&
+        live.room.hostId !== uid
+      ) {
+        await leaveArenaLobbyPlayer(code, uid).catch(() => {});
+      }
       await leaveRoom(code, uid, live.room.hostId === uid, live.room.phase).catch(() => {});
     }
     setCode(null);
-    onExit();
   };
 
   return (
@@ -224,7 +230,7 @@ function LiveSessionBody({ onExit, locked = false }: Props) {
             arenaState={live.arenaState}
             profile={adventurerProfile}
             onOpenSanctum={() => setSanctumOpen(true)}
-            onLeave={() => void exit()}
+            onLeave={() => void leaveCurrentRoom()}
           />
         ) : live.room.phase === 'appraisal' ? (
           <ArenaAppraisalIntro
@@ -237,7 +243,7 @@ function LiveSessionBody({ onExit, locked = false }: Props) {
             room={live.room}
             arenaState={live.arenaState}
             uid={adventurerProfile.uid}
-            onExit={() => void exit()}
+            onExit={() => void leaveCurrentRoom()}
           />
         ) : (
           <ArenaResultsView
@@ -245,7 +251,7 @@ function LiveSessionBody({ onExit, locked = false }: Props) {
             profile={adventurerProfile}
             onProfileUpdated={setAdventurerProfile}
             onOpenSanctum={() => setSanctumOpen(true)}
-            onExit={() => setCode(null)}
+            onExit={() => void leaveCurrentRoom()}
           />
         )
       ) : live.room.phase === 'lobby' ? (
@@ -253,7 +259,7 @@ function LiveSessionBody({ onExit, locked = false }: Props) {
           room={live.room}
           players={live.players}
           uid={uid!}
-          onLeave={() => void exit()}
+          onLeave={() => void leaveCurrentRoom()}
         />
       ) : live.room.phase === 'live' ? (
         <LiveExam
@@ -261,7 +267,7 @@ function LiveSessionBody({ onExit, locked = false }: Props) {
           players={live.players}
           answers={live.answers}
           uid={uid!}
-          onExit={() => void exit()}
+          onExit={() => void leaveCurrentRoom()}
         />
       ) : (
         <LiveResults
@@ -270,7 +276,7 @@ function LiveSessionBody({ onExit, locked = false }: Props) {
           answers={live.answers}
           reactions={live.reactions}
           uid={uid!}
-          onExit={() => void exit()}
+          onExit={() => void leaveCurrentRoom()}
         />
       )}
 

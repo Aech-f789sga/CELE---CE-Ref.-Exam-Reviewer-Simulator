@@ -552,6 +552,91 @@ const SIGNATURE_SKILLS: SkillDefinition[] = [
     maxLevel: 3,
     description: 'Universal God-Tier art: reveals the exact right answer and grants +30% strike power.',
   },
+  {
+    id: 'sig_second_wind_rare',
+    name: 'Second Wind Decree',
+    rarity: 'Rare',
+    branch: 'Support & Wisdom',
+    roleId: 'universal',
+    effectType: 'LOCKOUT_BREAKER',
+    manaCost: 30,
+    cooldownRounds: 3,
+    baseMagnitude: 110,
+    spCost: RARITY_SP_COST.Rare,
+    maxLevel: 4,
+    description: 'Breaks team round lockout and clears wrong-attempt locks so allies can retry, or raises a 110 HP barrier and +20% Strike if un-locked.',
+  },
+  {
+    id: 'sig_mana_conduit_epic',
+    name: 'Leyline Choir',
+    rarity: 'Epic',
+    branch: 'Chronomancy',
+    roleId: 'support',
+    effectType: 'TEAM_MP_SURGE',
+    manaCost: 14,
+    cooldownRounds: 3,
+    baseMagnitude: 38,
+    spCost: RARITY_SP_COST.Epic,
+    maxLevel: 5,
+    description: 'Channels a shared mana surge that restores 38 MP to every ally on your squad.',
+  },
+  {
+    id: 'sig_chain_overdrive_epic',
+    name: 'Spellblade Crescendo',
+    rarity: 'Epic',
+    branch: 'Offense',
+    roleId: 'fighter',
+    effectType: 'CHAIN_OVERDRIVE',
+    manaCost: 26,
+    cooldownRounds: 2,
+    baseMagnitude: 28,
+    spCost: RARITY_SP_COST.Epic,
+    maxLevel: 5,
+    description: 'Grants +28% next strike power plus +15% per skill your squad has cast this match (up to +90% combo bonus).',
+  },
+  {
+    id: 'sig_aegis_conv_legendary',
+    name: 'Oathkeeper Aegis',
+    rarity: 'Legendary',
+    branch: 'Defense & Reflection',
+    roleId: 'paladin',
+    effectType: 'AEGIS_CONVERSION',
+    manaCost: 32,
+    cooldownRounds: 3,
+    baseMagnitude: 62,
+    spCost: RARITY_SP_COST.Legendary,
+    maxLevel: 5,
+    description: 'Arms 62% Deflect and converts 50% of mitigated incoming damage into Team HP plus +15 MP.',
+  },
+  {
+    id: 'sig_scramble_legendary',
+    name: 'Labyrinth Cipher',
+    rarity: 'Legendary',
+    branch: 'Arcane & Sabotage',
+    roleId: 'assassin',
+    effectType: 'OPTION_SCRAMBLE',
+    manaCost: 34,
+    cooldownRounds: 3,
+    baseMagnitude: 8,
+    durationSeconds: 8,
+    spCost: RARITY_SP_COST.Legendary,
+    maxLevel: 5,
+    description: 'Scrambles enemy choice order and masks labels for 8s while halving their active strike buff.',
+  },
+  {
+    id: 'sig_guard_break_mythical',
+    name: 'Sundering Shatterlance',
+    rarity: 'Mythical',
+    branch: 'Offense',
+    roleId: 'berserker',
+    effectType: 'GUARD_BREAK',
+    manaCost: 36,
+    cooldownRounds: 3,
+    baseMagnitude: 60,
+    spCost: RARITY_SP_COST.Mythical,
+    maxLevel: 5,
+    description: 'Shatters all opposing Barrier, Deflect, and Mirror Bounce wards while empowering your next strike by +60%.',
+  },
 ];
 
 // 20 Racial Exclusive Skills (2 per Species)
@@ -659,7 +744,7 @@ const RACIAL_SKILLS: SkillDefinition[] = [
     baseMagnitude: 95,
     spCost: RARITY_SP_COST.Epic,
     maxLevel: 5,
-    description: 'Dragonkin Exclusive: Scorches enemy team for 95 burn damage.',
+    description: 'Dragonkin Exclusive: Inflicts immediate burn damage and ignites persistent round-end scorch.',
   },
   {
     id: 'race_dragonkin_2',
@@ -689,7 +774,7 @@ const RACIAL_SKILLS: SkillDefinition[] = [
     baseMagnitude: 60,
     spCost: RARITY_SP_COST.Epic,
     maxLevel: 5,
-    description: 'Abyssal Demon Exclusive: Steals 60% of your next strike damage as HP.',
+    description: 'Abyssal Demon Exclusive: Steals 60% of your next strike damage as Team HP (+15% Strike).',
   },
   {
     id: 'race_demon_2',
@@ -750,7 +835,7 @@ const RACIAL_SKILLS: SkillDefinition[] = [
     baseMagnitude: 45,
     spCost: RARITY_SP_COST.Rare,
     maxLevel: 5,
-    description: 'Beastkin Exclusive: Boosts next strike damage by +45%.',
+    description: 'Beastkin Exclusive: Boosts next strike by +45%, refunds 35% MP, and adds +12% crit.',
   },
   {
     id: 'race_beastkin_2',
@@ -765,7 +850,7 @@ const RACIAL_SKILLS: SkillDefinition[] = [
     baseMagnitude: 85,
     spCost: RARITY_SP_COST.Legendary,
     maxLevel: 5,
-    description: 'Beastkin Exclusive: Deals +85% execution damage against wounded enemies.',
+    description: 'Beastkin Exclusive: Deals +85% execution damage against foes below 50% HP.',
   },
   {
     id: 'race_lich_1',
@@ -780,7 +865,7 @@ const RACIAL_SKILLS: SkillDefinition[] = [
     baseMagnitude: 35,
     spCost: RARITY_SP_COST.Epic,
     maxLevel: 5,
-    description: 'Arch-Lich Exclusive: Saps enemy MP reserves while boosting spell edge by +35%.',
+    description: 'Arch-Lich Exclusive: Drains enemy MP, transfers energy to you, and adds +15% Strike.',
   },
   {
     id: 'race_lich_2',
@@ -825,7 +910,7 @@ const RACIAL_SKILLS: SkillDefinition[] = [
     baseMagnitude: 78,
     spCost: RARITY_SP_COST.Mythical,
     maxLevel: 5,
-    description: 'Rune Automaton Exclusive: Locks hull integrity to deflect 78% of the next hit.',
+    description: 'Rune Automaton Exclusive: Deflects 78% of the next hit, adds Barrier HP, and clears Glitch/Silence.',
   },
   {
     id: 'race_fae_1',
@@ -883,8 +968,8 @@ const ARCHETYPES: ArchetypeBlueprint[] = [
     effectType: 'POWER_STRIKE',
     branch: 'Offense',
     roleId: 'fighter',
-    prefixes: ['Valor', 'Iron', 'Sovereign', 'Titan', 'Warlord', 'Crushing'],
-    nouns: ['Slash', 'Impact', 'Cleave', 'Breaker', 'Onslaught', 'Tempest'],
+    prefixes: ['Valor', 'Ironclad', 'Sovereign', 'Titan', 'Warlord', 'Tempest', 'Halberd', 'Valkyrie'],
+    nouns: ['Slash', 'Impact', 'Cleave', 'Breaker', 'Onslaught', 'Thrust', 'Judgement', 'Strike'],
     manaBase: 18,
     cdBase: 1,
     magBase: 24,
@@ -894,19 +979,20 @@ const ARCHETYPES: ArchetypeBlueprint[] = [
     effectType: 'EXECUTE_STRIKE',
     branch: 'Offense',
     roleId: 'assassin',
-    prefixes: ['Phantom', 'Nightblade', 'Viper', 'Eclipse', 'Reaper', 'Silent'],
-    nouns: ['Fang', 'Verdict', 'Ambush', 'Execution', 'Rend', 'Severance'],
+    prefixes: ['Phantom', 'Nightblade', 'Viper', 'Eclipse', 'Reaper', 'Silent', 'Duskfang', 'Wraith'],
+    nouns: ['Fang', 'Verdict', 'Ambush', 'Execution', 'Rend', 'Severance', 'Mercy', 'Coup'],
     manaBase: 22,
     cdBase: 2,
-    magBase: 30,
-    descTemplate: (m) => `Deals +${m}% critical execution damage when enemies fall below half HP.`,
+    magBase: 36,
+    descTemplate: (m) =>
+      `Deals +${m}% execution damage when enemies are below 50% HP (+${Math.round(m * 0.35)}% otherwise).`,
   },
   {
     effectType: 'PIERCE_ARMOR',
     branch: 'Offense',
     roleId: 'ranger',
-    prefixes: ['Hawkeye', 'Gale', 'Siege', 'Longbow', 'Starfall', 'Aether'],
-    nouns: ['Volley', 'Arrow', 'Shot', 'Lance', 'Bolt', 'Skewer'],
+    prefixes: ['Hawkeye', 'Gale', 'Siege', 'Longbow', 'Starfall', 'Aether', 'Vanguard', 'Stormpiercer'],
+    nouns: ['Volley', 'Arrow', 'Shot', 'Lance', 'Bolt', 'Skewer', 'Broadhead', 'Quarrel'],
     manaBase: 20,
     cdBase: 2,
     magBase: 35,
@@ -916,19 +1002,20 @@ const ARCHETYPES: ArchetypeBlueprint[] = [
     effectType: 'LIFESTEAL_STRIKE',
     branch: 'Offense',
     roleId: 'berserker',
-    prefixes: ['Crimson', 'Fury', 'Blood', 'Ravager', 'Feral', 'Wrath'],
-    nouns: ['Reaver', 'Siphon', 'Hunger', 'Howl', 'Tribute', 'Harvest'],
+    prefixes: ['Crimson', 'Fury', 'Blood', 'Ravager', 'Feral', 'Wrath', 'Scarlet', 'Vampiric'],
+    nouns: ['Reaver', 'Siphon', 'Hunger', 'Howl', 'Tribute', 'Harvest', 'Feast', 'Bite'],
     manaBase: 22,
     cdBase: 2,
-    magBase: 28,
-    descTemplate: (m) => `Next correct answer heals your team for ${m}% of damage dealt.`,
+    magBase: 32,
+    descTemplate: (m) =>
+      `Grants +15% Strike and drains ${Math.min(100, m)}% of damage dealt on your next hit as Team HP.`,
   },
   {
     effectType: 'CRIT_SURGE',
     branch: 'Offense',
     roleId: 'assassin',
-    prefixes: ['Razor', 'Keen', 'Shadow', 'Lethal', 'Apex', 'Fated'],
-    nouns: ['Focus', 'Precision', 'Edge', 'Rhythm', 'Gaze', 'Gambit'],
+    prefixes: ['Razor', 'Keen', 'Shadow', 'Lethal', 'Apex', 'Fated', 'Silver', 'Deadly'],
+    nouns: ['Focus', 'Precision', 'Edge', 'Rhythm', 'Gaze', 'Gambit', 'Deadspot', 'Finesse'],
     manaBase: 20,
     cdBase: 2,
     magBase: 32,
@@ -938,19 +1025,43 @@ const ARCHETYPES: ArchetypeBlueprint[] = [
     effectType: 'COUNTER_AMPLIFY',
     branch: 'Offense',
     roleId: 'fighter',
-    prefixes: ['Bastion', 'Duelist', 'Stalwart', 'Counter', 'Vengeance', 'Champion'],
-    nouns: ['Riposte', 'Retort', 'Reprisal', 'Backlash', 'Parry', 'Clash'],
+    prefixes: ['Bastion', 'Duelist', 'Stalwart', 'Blade', 'Vengeance', 'Champion', 'Crossguard', 'Gallant'],
+    nouns: ['Riposte', 'Retort', 'Reprisal', 'Backlash', 'Parry', 'Clash', 'Counter', 'Rebuttal'],
     manaBase: 19,
     cdBase: 2,
     magBase: 32,
     descTemplate: (m) => `Amplifies your team counter-attack multiplier by +${m}% on enemy misses.`,
   },
   {
+    effectType: 'CHAIN_OVERDRIVE',
+    branch: 'Offense',
+    roleId: 'fighter',
+    prefixes: ['Crescendo', 'Combo', 'Cascading', 'Stormchain', 'Momentum', 'Fervor', 'Surgeblade', 'Unbroken'],
+    nouns: ['Chain', 'Overdrive', 'Flurry', 'Cadence', 'Sequence', 'Escalation', 'Chorus', 'Rumble'],
+    manaBase: 24,
+    cdBase: 2,
+    magBase: 22,
+    descTemplate: (m) =>
+      `Grants +${m}% Strike plus +15% bonus per skill cast by your team this match (up to +90% extra).`,
+  },
+  {
+    effectType: 'GUARD_BREAK',
+    branch: 'Offense',
+    roleId: 'berserker',
+    prefixes: ['Shatter', 'Sundering', 'Breaker', 'Colossus', 'Ruin', 'Earthshaker', 'Wrecking', 'Seismic'],
+    nouns: ['Maul', 'Cleaver', 'Breach', 'Fracture', 'Hammer', 'Smash', 'Crush', 'Split'],
+    manaBase: 28,
+    cdBase: 3,
+    magBase: 26,
+    descTemplate: (m) =>
+      `Shatters all enemy Barrier, Deflect, and Mirror Bounce wards and grants +${m}% next strike power.`,
+  },
+  {
     effectType: 'GLITCH_ENEMY',
     branch: 'Arcane & Sabotage',
     roleId: 'assassin',
-    prefixes: ['Void', 'Hex', 'Glitch', 'Mirage', 'Cipher', 'Dusk'],
-    nouns: ['Static', 'Veil', 'Scramble', 'Illusion', 'Corruptor', 'Fog'],
+    prefixes: ['Void', 'Hex', 'Static', 'Mirage', 'Cipher', 'Dusk', 'Spectral', 'Phantom'],
+    nouns: ['Veil', 'Scramble', 'Illusion', 'Corruptor', 'Fog', 'Shroud', 'Jitter', 'Haze'],
     manaBase: 24,
     cdBase: 2,
     magBase: 3,
@@ -959,24 +1070,37 @@ const ARCHETYPES: ArchetypeBlueprint[] = [
       `Glitches and obscures the shared question for enemies for ${d}s at round start.`,
   },
   {
+    effectType: 'OPTION_SCRAMBLE',
+    branch: 'Arcane & Sabotage',
+    roleId: 'assassin',
+    prefixes: ['Labyrinth', 'Riddle', 'Twisted', 'Kaleido', 'Trickster', 'Vertigo', 'Maelstrom', 'Delirium'],
+    nouns: ['Cipher', 'Maze', 'Shuffle', 'Shufflehex', 'Swap', 'Jumble', 'Blur', 'Whirl'],
+    manaBase: 26,
+    cdBase: 3,
+    magBase: 5,
+    durBase: 5,
+    descTemplate: (_m, d = 5) =>
+      `Scrambles opposing A/B/C/D choice order and masks labels for ${d}s while halving their strike buff.`,
+  },
+  {
     effectType: 'HASTE_ENEMY_CLOCK',
     branch: 'Chronomancy',
     roleId: 'chronomancer',
-    prefixes: ['Chrono', 'Temporal', 'Sandglass', 'Warp', 'Haste', 'Paradox'],
-    nouns: ['Pulse', 'Fracture', 'Drift', 'Surge', 'Hourglass', 'Rift'],
+    prefixes: ['Chrono', 'Temporal', 'Sandglass', 'Warp', 'Slipstream', 'Paradox', 'Tachyon', 'Pendulum'],
+    nouns: ['Pulse', 'Fracture', 'Drift', 'Surge', 'Hourglass', 'Rift', 'Quickening', 'Vortex'],
     manaBase: 24,
     cdBase: 2,
     magBase: 55,
     durBase: 5,
     descTemplate: (m, d = 5) =>
-      `Accelerates enemy round timer speed by +${m}% for ${d}s to force errors.`,
+      `Accelerates enemy round timer speed by +${m}% for ${d}s without snapping backward.`,
   },
   {
     effectType: 'SILENCE_ENEMY',
     branch: 'Arcane & Sabotage',
     roleId: 'mage',
-    prefixes: ['Null', 'Rune', 'Bind', 'Suppress', 'Censor', 'Arcane'],
-    nouns: ['Seal', 'Silence', 'Gag', 'Lock', 'Ward', 'Shackle'],
+    prefixes: ['Null', 'Rune', 'Bind', 'Suppress', 'Censor', 'Mute', 'Forbidding', 'Stillwater'],
+    nouns: ['Seal', 'Silence', 'Gag', 'Lock', 'Ward', 'Shackle', 'Edict', 'Hush'],
     manaBase: 26,
     cdBase: 3,
     magBase: 4,
@@ -987,19 +1111,20 @@ const ARCHETYPES: ArchetypeBlueprint[] = [
     effectType: 'BURN_DOT',
     branch: 'Arcane & Sabotage',
     roleId: 'mage',
-    prefixes: ['Pyre', 'Solar', 'Ember', 'Inferno', 'Cinder', 'Draconic'],
-    nouns: ['Flare', 'Brand', 'Combustion', 'Blaze', 'Meteor', 'Torrent'],
+    prefixes: ['Pyre', 'Solar', 'Ember', 'Inferno', 'Cinder', 'Draconic', 'Hellfire', 'Sunflare'],
+    nouns: ['Flare', 'Brand', 'Combustion', 'Blaze', 'Meteor', 'Torrent', 'Ashfall', 'Cauterize'],
     manaBase: 24,
     cdBase: 2,
     magBase: 45,
-    descTemplate: (m) => `Applies ${m} scorching burn damage to the opposing team.`,
+    descTemplate: (m) =>
+      `Deals ${Math.round(m * 0.6)} immediate Burn DMG and inflicts ${Math.round(m * 0.65)} round-end Burn DoT.`,
   },
   {
     effectType: 'DEFLECT_SHIELD',
     branch: 'Defense & Reflection',
     roleId: 'tank',
-    prefixes: ['Aegis', 'Tower', 'Iron', 'Obsidian', 'Adamant', 'Sentinel'],
-    nouns: ['Deflection', 'Shield', 'Ward', 'Wall', 'Bulwark', 'Guard'],
+    prefixes: ['Aegis', 'Tower', 'Iron', 'Obsidian', 'Adamant', 'Sentinel', 'Granite', 'Ironbark'],
+    nouns: ['Deflection', 'Shield', 'Ward', 'Wall', 'Bulwark', 'Guard', 'Pavise', 'Rampart'],
     manaBase: 20,
     cdBase: 2,
     magBase: 32,
@@ -1009,8 +1134,8 @@ const ARCHETYPES: ArchetypeBlueprint[] = [
     effectType: 'BOUNCE_THORNS',
     branch: 'Defense & Reflection',
     roleId: 'tank',
-    prefixes: ['Mirror', 'Thorn', 'Spiked', 'Karmic', 'Reflective', 'Echo'],
-    nouns: ['Carapace', 'Rebound', 'Mail', 'Prism', 'Retribution', 'Shell'],
+    prefixes: ['Mirror', 'Thorn', 'Spiked', 'Karmic', 'Reflective', 'Echo', 'Bramble', 'Prismguard'],
+    nouns: ['Carapace', 'Rebound', 'Mail', 'Prism', 'Retribution', 'Shell', 'Barbs', 'Spire'],
     manaBase: 24,
     cdBase: 2,
     magBase: 30,
@@ -1020,8 +1145,8 @@ const ARCHETYPES: ArchetypeBlueprint[] = [
     effectType: 'TEAM_BARRIER',
     branch: 'Defense & Reflection',
     roleId: 'paladin',
-    prefixes: ['Radiant', 'Holy', 'Templar', 'Dawn', 'Oath', 'Vanguard'],
-    nouns: ['Barrier', 'Sanctuary', 'Shell', 'Curtain', 'Aegis', 'Mantle'],
+    prefixes: ['Radiant', 'Holy', 'Templar', 'Dawn', 'Oath', 'Vanguard', 'Aurelian', 'Sunshield'],
+    nouns: ['Barrier', 'Sanctuary', 'Shell', 'Curtain', 'Aegis', 'Mantle', 'Dome', 'Citadel'],
     manaBase: 24,
     cdBase: 2,
     magBase: 110,
@@ -1031,19 +1156,32 @@ const ARCHETYPES: ArchetypeBlueprint[] = [
     effectType: 'STASIS_GUARD',
     branch: 'Defense & Reflection',
     roleId: 'paladin',
-    prefixes: ['Sacred', 'Citadel', 'Immortal', 'Steel', 'Guardian', 'Unbroken'],
-    nouns: ['Phalanx', 'Stance', 'Anchor', 'Bastion', 'Stand', 'Covenant'],
+    prefixes: ['Sacred', 'Citadel', 'Immortal', 'Steel', 'Guardian', 'Unbroken', 'Stasis', 'Vigil'],
+    nouns: ['Phalanx', 'Stance', 'Anchor', 'Bastion', 'Stand', 'Covenant', 'Lockdown', 'Redoubt'],
     manaBase: 28,
     cdBase: 3,
-    magBase: 42,
-    descTemplate: (m) => `Mitigates ${m}% of incoming damage and reinforces team posture.`,
+    magBase: 40,
+    descTemplate: (m) =>
+      `Deflects ${m}%, adds +${Math.round(m * 1.5)} Barrier HP, and clears Glitch and Silence from your team.`,
+  },
+  {
+    effectType: 'AEGIS_CONVERSION',
+    branch: 'Defense & Reflection',
+    roleId: 'paladin',
+    prefixes: ['Oathkeeper', 'Martyr', 'Savior', 'Blessed', 'Virtue', 'Consecrated', 'Valorheart', 'Solaris'],
+    nouns: ['Vow', 'Conversion', 'Pledge', 'Reprieve', 'Chalice', 'Bastion', 'Grace', 'Ward'],
+    manaBase: 26,
+    cdBase: 3,
+    magBase: 35,
+    descTemplate: (m) =>
+      `Arms ${Math.min(85, m)}% Deflect and converts 50% of mitigated incoming damage into Team HP + 15 MP.`,
   },
   {
     effectType: 'HINT_SELF',
     branch: 'Support & Wisdom',
     roleId: 'mage',
-    prefixes: ['Axiom', 'Scholar', 'Theorem', 'Lexicon', 'Insight', 'Sage'],
-    nouns: ['Whisper', 'Deduction', 'Clue', 'Notation', 'Key', 'Proof'],
+    prefixes: ['Axiom', 'Scholar', 'Theorem', 'Lexicon', 'Insight', 'Sage', 'Astute', 'Codex'],
+    nouns: ['Whisper', 'Deduction', 'Clue', 'Notation', 'Key', 'Proof', 'Margin', 'Glint'],
     manaBase: 20,
     cdBase: 2,
     magBase: 1,
@@ -1054,8 +1192,8 @@ const ARCHETYPES: ArchetypeBlueprint[] = [
     effectType: 'HINT_ALLIES',
     branch: 'Support & Wisdom',
     roleId: 'support',
-    prefixes: ['Guild', 'Tactician', 'Herald', 'Unity', 'Banner', 'Oracle'],
-    nouns: ['Beacon', 'Signal', 'Counsel', 'Briefing', 'Resonance', 'Directive'],
+    prefixes: ['Guild', 'Tactician', 'Herald', 'Unity', 'Banner', 'Oracle', 'Rally', 'Chorus'],
+    nouns: ['Beacon', 'Signal', 'Counsel', 'Briefing', 'Resonance', 'Directive', 'Clarion', 'Call'],
     manaBase: 24,
     cdBase: 2,
     magBase: 1,
@@ -1066,8 +1204,8 @@ const ARCHETYPES: ArchetypeBlueprint[] = [
     effectType: 'REVEAL_ANSWER',
     branch: 'Support & Wisdom',
     roleId: 'mage',
-    prefixes: ['True', 'Diviner', 'Omniscient', 'Celestial', 'Grand', 'Akashic'],
-    nouns: ['Sight', 'Revelation', 'Answer', 'Verdict', 'Scripture', 'Vision'],
+    prefixes: ['True', 'Diviner', 'Omniscient', 'Celestial', 'Grand', 'Akashic', 'Prophet', 'Starborn'],
+    nouns: ['Sight', 'Revelation', 'Answer', 'Verdict', 'Scripture', 'Vision', 'Oracle', 'Epiphany'],
     manaBase: 46,
     cdBase: 4,
     magBase: 10,
@@ -1078,8 +1216,8 @@ const ARCHETYPES: ArchetypeBlueprint[] = [
     effectType: 'TEAM_HEAL',
     branch: 'Support & Wisdom',
     roleId: 'cleric',
-    prefixes: ['Vital', 'Benediction', 'Spring', 'Seraphic', 'Renewing', 'Grace'],
-    nouns: ['Mend', 'Hymn', 'Prayer', 'Elixir', 'Pulse', 'Chant'],
+    prefixes: ['Vital', 'Benediction', 'Spring', 'Seraphic', 'Renewing', 'Grace', 'Solace', 'Mending'],
+    nouns: ['Mend', 'Hymn', 'Prayer', 'Elixir', 'Pulse', 'Chant', 'Balm', 'Revival'],
     manaBase: 24,
     cdBase: 2,
     magBase: 115,
@@ -1089,30 +1227,54 @@ const ARCHETYPES: ArchetypeBlueprint[] = [
     effectType: 'CLEANSE_TEAM',
     branch: 'Support & Wisdom',
     roleId: 'cleric',
-    prefixes: ['Pure', 'Clarity', 'Bell', 'Sanctified', 'Luminous', 'Dawn'],
-    nouns: ['Cleanse', 'Dispel', 'Absolution', 'Wash', 'Rite', 'Chime'],
+    prefixes: ['Pure', 'Clarity', 'Bell', 'Sanctified', 'Luminous', 'Dawn', 'Silver', 'Crystal'],
+    nouns: ['Cleanse', 'Dispel', 'Absolution', 'Wash', 'Rite', 'Chime', 'Purge', 'Release'],
     manaBase: 18,
     cdBase: 2,
     magBase: 60,
-    descTemplate: (m) => `Removes all active hexes (glitch, haste, silence) and heals ${m} HP.`,
+    descTemplate: (m) =>
+      `Removes all active hexes (Glitch, Clock Haste, Silence, Scramble) and heals ${m} HP.`,
+  },
+  {
+    effectType: 'LOCKOUT_BREAKER',
+    branch: 'Support & Wisdom',
+    roleId: 'support',
+    prefixes: ['Second', 'Unbowed', 'Resilient', 'Defiant', 'Dawnbreak', 'Phoenix', 'Tactical', 'Revive'],
+    nouns: ['Wind', 'Chance', 'Reprieve', 'Rally', 'Uprising', 'Comeback', 'Turnaround', 'Rebound'],
+    manaBase: 28,
+    cdBase: 3,
+    magBase: 75,
+    descTemplate: (m) =>
+      `Clears team round lockout & wrong-answer locks so your squad can strike again (or grants ${m} Barrier HP + 20% Strike).`,
   },
   {
     effectType: 'MANA_SURGE',
     branch: 'Chronomancy',
     roleId: 'support',
-    prefixes: ['Aether', 'Wellspring', 'Arcane', 'Flow', 'Font', 'Leyline'],
-    nouns: ['Surge', 'Conduit', 'Bloom', 'Infusion', 'Stream', 'Core'],
+    prefixes: ['Aether', 'Wellspring', 'Arcane', 'Flow', 'Font', 'Leyline', 'Mana', 'Astral'],
+    nouns: ['Surge', 'Conduit', 'Bloom', 'Infusion', 'Stream', 'Core', 'Tide', 'Spark'],
     manaBase: 8,
     cdBase: 3,
     magBase: 35,
     descTemplate: (m) => `Channels leyline energy to restore ${m} MP immediately.`,
   },
   {
+    effectType: 'TEAM_MP_SURGE',
+    branch: 'Chronomancy',
+    roleId: 'support',
+    prefixes: ['Squad', 'Choir', 'Resonant', 'Shared', 'Conclave', 'Harmonic', 'Sympathy', 'Beacon'],
+    nouns: ['Well', 'Cadence', 'Reservoir', 'Chorus', 'Vessel', 'Wave', 'Ripple', 'Tribute'],
+    manaBase: 12,
+    cdBase: 3,
+    magBase: 24,
+    descTemplate: (m) => `Restores ${m} MP simultaneously to every member of your team.`,
+  },
+  {
     effectType: 'COOLDOWN_RESET',
     branch: 'Chronomancy',
     roleId: 'chronomancer',
-    prefixes: ['Rewind', 'Cycle', 'Echo', 'Loop', 'Reset', 'Flux'],
-    nouns: ['Dial', 'Chime', 'Snap', 'Spiral', 'Pendulum', 'Turn'],
+    prefixes: ['Rewind', 'Cycle', 'Echo', 'Loop', 'Reset', 'Flux', 'Reverse', 'Spiral'],
+    nouns: ['Dial', 'Chime', 'Snap', 'Pendulum', 'Turn', 'Tick', 'Pulse', 'Anchor'],
     manaBase: 26,
     cdBase: 3,
     magBase: 1,
@@ -1122,30 +1284,32 @@ const ARCHETYPES: ArchetypeBlueprint[] = [
     effectType: 'MANA_DRAIN',
     branch: 'Arcane & Sabotage',
     roleId: 'mage',
-    prefixes: ['Siphon', 'Leech', 'Wither', 'Hollow', 'Dusk', 'Void'],
-    nouns: ['Tap', 'Drain', 'Bite', 'Tether', 'Rupture', 'Vortex'],
+    prefixes: ['Siphon', 'Leech', 'Wither', 'Hollow', 'Dusk', 'Void', 'Nether', 'Abyssal'],
+    nouns: ['Tap', 'Drain', 'Bite', 'Tether', 'Rupture', 'Vortex', 'Snare', 'Feast'],
     manaBase: 22,
     cdBase: 2,
     magBase: 24,
-    descTemplate: (m) => `Restores ${Math.round(m * 0.6)} MP and boosts spell strike power by +${m}%.`,
+    descTemplate: (m) =>
+      `Drains up to ${Math.round(m * 0.65)} MP from opposing combatants to replenish yours and adds +15% Strike.`,
   },
   {
     effectType: 'SPEED_CAST',
     branch: 'Offense',
     roleId: 'ranger',
-    prefixes: ['Swift', 'Wind', 'Falcon', 'Quicksilver', 'Fleet', 'Zephyr'],
-    nouns: ['Step', 'Draw', 'Dash', 'Reflex', 'Tempo', 'Gale'],
+    prefixes: ['Swift', 'Wind', 'Falcon', 'Quicksilver', 'Fleet', 'Zephyr', 'Snap', 'Lightning'],
+    nouns: ['Step', 'Draw', 'Dash', 'Reflex', 'Tempo', 'Gale', 'Feather', 'Flash'],
     manaBase: 18,
     cdBase: 2,
-    magBase: 26,
-    descTemplate: (m) => `Accelerates strike speed for +${m}% quick-answer damage.`,
+    magBase: 24,
+    descTemplate: (m) =>
+      `Grants +${m}% quick-strike power, +12% Crit Chance, and refunds 35% of MP spent.`,
   },
   {
     effectType: 'DOMAIN_EXPANSION',
     branch: 'Chronomancy',
     roleId: 'chronomancer',
-    prefixes: ['Sovereign', 'Astral', 'Eternal', 'Royal', 'Crown', 'Mythic'],
-    nouns: ['Domain', 'Sanctum', 'Horizon', 'Citadel', 'Throne', 'Eclipse'],
+    prefixes: ['Sovereign', 'Astral', 'Eternal', 'Royal', 'Crown', 'Mythic', 'Celestial', 'Infinite'],
+    nouns: ['Domain', 'Sanctum', 'Horizon', 'Citadel', 'Throne', 'Eclipse', 'Realm', 'Sanctuary'],
     manaBase: 44,
     cdBase: 4,
     magBase: 50,
@@ -1164,14 +1328,29 @@ const RARITY_MULTIPLIER: Record<SkillRarity, number> = {
   'God Tier': 2.9,
 };
 
-const RARITY_SUFFIX: Record<SkillRarity, string[]> = {
-  Common: ['I', 'Apprentice', 'Initiate'],
-  Rare: ['II', 'Adept', 'Vanguard'],
-  Epic: ['III', 'Master', 'Arcanum'],
-  Legendary: ['IV', 'Grandmaster', 'Sovereign'],
-  Mythical: ['V', 'Mythic', 'Transcendent'],
-  'God Tier': ['VI', 'Deific', 'Omnipotent'],
+const RARITY_TITLE_MODS: Record<SkillRarity, string[]> = {
+  Common: ['Initiate', 'Novice', 'Field', 'Guild', 'Squire'],
+  Rare: ['Adept', 'Tempered', 'Runed', 'Keen', 'Vanguard'],
+  Epic: ['Master', 'Arcane', 'Exalted', 'Grand', 'High'],
+  Legendary: ['Sovereign', 'Imperium', 'Crown', 'Archon', 'Heroic'],
+  Mythical: ['Mythic', 'Astral', 'Transcendent', 'Elder', 'Radiant'],
+  'God Tier': ['Deific', 'Omnipotent', 'Celestial', 'Empyrean', 'Prime'],
 };
+
+const REALM_TAGS: string[] = [
+  'the Spire',
+  'Solstice',
+  'Bastion',
+  'Ironwatch',
+  'Starfall',
+  'Silverleaf',
+  'Abyssal Dawn',
+  'Citadel',
+  'Aether',
+  'Stormreach',
+  'Vanguard',
+  'Highgate',
+];
 
 interface TacticalStyle {
   tag: string;
@@ -1180,6 +1359,7 @@ interface TacticalStyle {
   cdDelta: number;
   durDelta: number;
   universalRole: boolean;
+  flavorWords: string[];
   note: string;
 }
 
@@ -1191,6 +1371,7 @@ const TACTICAL_STYLES: TacticalStyle[] = [
     cdDelta: 0,
     durDelta: 0,
     universalRole: false,
+    flavorWords: ['Art', 'Form', 'Rite', 'Technique'],
     note: '',
   },
   {
@@ -1200,6 +1381,7 @@ const TACTICAL_STYLES: TacticalStyle[] = [
     cdDelta: -1,
     durDelta: -0.5,
     universalRole: false,
+    flavorWords: ['Quickdraw', 'Flash', 'Haste', 'Snap'],
     note: 'Swift-cast discipline: lower MP cost & faster cooldown.',
   },
   {
@@ -1209,6 +1391,7 @@ const TACTICAL_STYLES: TacticalStyle[] = [
     cdDelta: 1,
     durDelta: 0.5,
     universalRole: false,
+    flavorWords: ['Surge', 'Apex', 'Burst', 'Storm'],
     note: 'Overcharged discipline: amplified output at higher MP & cooldown.',
   },
   {
@@ -1218,6 +1401,7 @@ const TACTICAL_STYLES: TacticalStyle[] = [
     cdDelta: 0,
     durDelta: 0,
     universalRole: true,
+    flavorWords: ['Accord', 'Union', 'Pact', 'Concord'],
     note: 'Universal Guild adaptation: full 100% power for any Role.',
   },
   {
@@ -1227,12 +1411,66 @@ const TACTICAL_STYLES: TacticalStyle[] = [
     cdDelta: 0,
     durDelta: 1.5,
     universalRole: true,
+    flavorWords: ['Zenith', 'Focus', 'Resolve', 'Oath'],
     note: 'Focused universal discipline: reinforced effect & extended window.',
   },
 ];
 
+function hasAdjacentDuplicateWords(text: string): boolean {
+  return /\b(\w+)\s+\1\b/i.test(text);
+}
+
+function buildUniqueSkillName(
+  arch: ArchetypeBlueprint,
+  rarity: SkillRarity,
+  style: TacticalStyle,
+  seq: number,
+  occurrence: number,
+  usedNames: Set<string>
+): string {
+  const mods = RARITY_TITLE_MODS[rarity];
+  const prefix = arch.prefixes[(occurrence * 3 + seq) % arch.prefixes.length];
+  const noun = arch.nouns[(seq * 5 + occurrence * 2 + 1) % arch.nouns.length];
+  const mod = mods[(seq + occurrence) % mods.length];
+  const flavor = style.flavorWords[(seq + occurrence) % style.flavorWords.length];
+  const realm = REALM_TAGS[(seq * 3 + occurrence) % REALM_TAGS.length];
+
+  const candidates = [
+    `${prefix} ${noun}`,
+    `${mod} ${prefix} ${noun}`,
+    `${prefix} ${noun} of ${realm}`,
+    `${flavor} of ${prefix} ${noun}`,
+    `${prefix} ${flavor}: ${noun}`,
+    `${mod} ${prefix} ${noun} of ${realm}`,
+  ];
+
+  for (const cand of candidates) {
+    if (!hasAdjacentDuplicateWords(cand) && !usedNames.has(cand)) {
+      usedNames.add(cand);
+      return cand;
+    }
+  }
+
+  for (let i = 0; i < arch.prefixes.length * arch.nouns.length; i++) {
+    const p = arch.prefixes[(seq + i) % arch.prefixes.length];
+    const n = arch.nouns[(occurrence + i * 3) % arch.nouns.length];
+    const r = REALM_TAGS[(seq + i) % REALM_TAGS.length];
+    const m = mods[(seq + i) % mods.length];
+    const cand = `${m} ${p} ${n} of ${r}`;
+    if (!hasAdjacentDuplicateWords(cand) && !usedNames.has(cand)) {
+      usedNames.add(cand);
+      return cand;
+    }
+  }
+
+  const fallback = `${mod} ${prefix} ${noun} #${seq + 1}`;
+  usedNames.add(fallback);
+  return fallback;
+}
+
 function buildFullSkillCatalog(): SkillDefinition[] {
   const list: SkillDefinition[] = [...SIGNATURE_SKILLS, ...RACIAL_SKILLS];
+  const usedNames = new Set<string>(list.map((s) => s.name));
   const countsByRarity: Record<SkillRarity, number> = {
     Common: 0,
     Rare: 0,
@@ -1243,22 +1481,18 @@ function buildFullSkillCatalog(): SkillDefinition[] {
   };
   for (const s of list) countsByRarity[s.rarity] += 1;
 
-  // Guarantee at least 108 unique skills per rarity tier across all 6 rarities (648+ skills total)
+  // Guarantee 108 unique skills per rarity tier across all 6 rarities (648 total skills)
   const TARGET_PER_RARITY = 108;
 
   for (const rarity of SKILL_RARITIES) {
     const mult = RARITY_MULTIPLIER[rarity];
     const spCost = RARITY_SP_COST[rarity];
-    const suffixes = RARITY_SUFFIX[rarity];
     let seq = 0;
 
     while (countsByRarity[rarity] < TARGET_PER_RARITY) {
       const arch = ARCHETYPES[seq % ARCHETYPES.length];
       const occurrence = Math.floor(seq / ARCHETYPES.length);
       const style = TACTICAL_STYLES[occurrence % TACTICAL_STYLES.length];
-      const prefix = arch.prefixes[(occurrence + seq) % arch.prefixes.length];
-      const noun = arch.nouns[(seq + occurrence * 2) % arch.nouns.length];
-      const tierTag = suffixes[seq % suffixes.length];
 
       const isDiscrete =
         arch.effectType === 'HINT_SELF' ||
@@ -1301,8 +1535,7 @@ function buildFullSkillCatalog(): SkillDefinition[] {
 
       const slug = rarity.toLowerCase().replace(/\s+/g, '_');
       const id = `gen_${slug}_${seq + 1}`;
-      const styleLabel = style.tag === 'Balanced' ? '' : ` · ${style.tag}`;
-      const name = `${prefix} ${noun} (${tierTag}${styleLabel})`;
+      const name = buildUniqueSkillName(arch, rarity, style, seq, occurrence, usedNames);
       const baseDesc = arch.descTemplate(mag, dur);
       const description = style.note ? `${baseDesc} ${style.note}` : baseDesc;
 

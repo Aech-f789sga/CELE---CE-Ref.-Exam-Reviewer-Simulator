@@ -74,6 +74,7 @@ export function createInitialArenaBattleState(
     correctCount: 0,
     wrongCount: 0,
     skillsCast: 0,
+    totalSolveMs: 0,
     ready: true,
     appraisal,
   };
@@ -151,9 +152,10 @@ export async function joinOrSyncArenaPlayer(
   profile: AdventurerProfile,
   isHost: boolean,
   preferredTeam?: ArenaTeam
-): Promise<void> {
+): Promise<{ switched: boolean; error?: string }> {
   const ref = arenaDocRef(code);
   const path = `liveRooms/${code.toUpperCase()}/arenaState/current`;
+  let outcome: { switched: boolean; error?: string } = { switched: true };
 
   try {
     await runTransaction(db, async (tx) => {
@@ -169,8 +171,25 @@ export async function joinOrSyncArenaPlayer(
         (p) => p.team === 'blue' && !p.isBot
       ).length;
 
+      if (cur.status === 'lobby') {
+        if (preferredTeam && existing?.team !== preferredTeam) {
+          const targetCount = preferredTeam === 'red' ? redHumans : blueHumans;
+          if (targetCount >= cur.teamSizeCap) {
+            outcome = { switched: false, error: 'That team is already full.' };
+            return;
+          }
+        } else if (!existing && redHumans >= cur.teamSizeCap && blueHumans >= cur.teamSizeCap) {
+          outcome = { switched: false, error: 'Both teams in this Arena room are full.' };
+          return;
+        }
+      }
+
       const assignedTeam: ArenaTeam =
-        preferredTeam ?? existing?.team ?? (blueHumans < redHumans ? 'blue' : 'red');
+        preferredTeam ??
+        existing?.team ??
+        (blueHumans < cur.teamSizeCap && (blueHumans < redHumans || redHumans >= cur.teamSizeCap)
+          ? 'blue'
+          : 'red');
 
       const appraisal = buildAppraisalSnapshot(profile, assignedTeam);
       const nextPlayer: ArenaCombatPlayerState = {
@@ -188,6 +207,7 @@ export async function joinOrSyncArenaPlayer(
         correctCount: existing?.correctCount ?? 0,
         wrongCount: existing?.wrongCount ?? 0,
         skillsCast: existing?.skillsCast ?? 0,
+        totalSolveMs: existing?.totalSolveMs ?? 0,
         ready: existing?.ready ?? true,
         appraisal,
       };
@@ -233,6 +253,54 @@ export async function joinOrSyncArenaPlayer(
         ...cur,
         red: nextRed,
         blue: nextBlue,
+        players: nextPlayers,
+        updatedAt: Date.now(),
+      });
+    });
+  } catch (err) {
+    logFirestoreError(err, OperationType.UPDATE, path);
+    return { switched: false, error: 'Could not update your Arena team.' };
+  }
+  return outcome;
+}
+
+export async function leaveArenaLobbyPlayer(code: string, uid: string): Promise<void> {
+  const ref = arenaDocRef(code);
+  const path = `liveRooms/${code.toUpperCase()}/arenaState/current`;
+  try {
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists()) return;
+      const cur = snap.data() as ArenaBattleState;
+      if (cur.status !== 'lobby' || !cur.players[uid]) return;
+
+      const nextPlayers: Record<string, ArenaCombatPlayerState> = {};
+      for (const [id, p] of Object.entries(cur.players)) {
+        if (!p.isBot && id !== uid) nextPlayers[id] = p;
+      }
+
+      if (cur.allowBots) {
+        const redCount = Object.values(nextPlayers).filter((p) => p.team === 'red').length;
+        const blueCount = Object.values(nextPlayers).filter((p) => p.team === 'blue').length;
+        const redBotsNeeded = Math.max(0, cur.teamSizeCap - redCount);
+        const blueBotsNeeded = Math.max(0, cur.teamSizeCap - blueCount);
+
+        for (let i = 0; i < redBotsNeeded; i++) {
+          const bot = createBotCombatPlayer('red', i, cur.botDifficulty);
+          nextPlayers[bot.uid] = bot;
+        }
+        for (let i = 0; i < blueBotsNeeded; i++) {
+          const bot = createBotCombatPlayer('blue', i, cur.botDifficulty);
+          nextPlayers[bot.uid] = bot;
+        }
+      }
+
+      const redMembers = Object.values(nextPlayers).filter((p) => p.team === 'red');
+      const blueMembers = Object.values(nextPlayers).filter((p) => p.team === 'blue');
+      tx.set(ref, {
+        ...cur,
+        red: createTeamState(redMembers),
+        blue: createTeamState(blueMembers),
         players: nextPlayers,
         updatedAt: Date.now(),
       });
@@ -356,6 +424,7 @@ export async function beginArenaAppraisalPhase(
         correctCount: 0,
         wrongCount: 0,
         skillsCast: 0,
+        totalSolveMs: 0,
       };
     }
 

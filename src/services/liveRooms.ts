@@ -74,8 +74,15 @@ export async function joinRoom(
     throw new RoomError('That session has already finished.');
   }
 
-  const now = new Date().toISOString();
   const playerRef = doc(db, 'liveRooms', roomCode, 'players', player.uid);
+  if (room.phase !== 'lobby' && (room.mode === 'arena' || room.mode === 'versus')) {
+    const existingPlayerSnap = await getDoc(playerRef);
+    if (!existingPlayerSnap.exists()) {
+      throw new RoomError('That match has already started.');
+    }
+  }
+
+  const now = new Date().toISOString();
   const playerDoc: LivePlayer = {
     uid: player.uid,
     name: player.name,

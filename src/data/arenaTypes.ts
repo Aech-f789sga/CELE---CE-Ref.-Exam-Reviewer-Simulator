@@ -68,7 +68,13 @@ export type SkillEffectType =
   | 'BURN_DOT'
   | 'SPEED_CAST'
   | 'STASIS_GUARD'
-  | 'DOMAIN_EXPANSION';
+  | 'DOMAIN_EXPANSION'
+  | 'LOCKOUT_BREAKER'
+  | 'TEAM_MP_SURGE'
+  | 'CHAIN_OVERDRIVE'
+  | 'AEGIS_CONVERSION'
+  | 'OPTION_SCRAMBLE'
+  | 'GUARD_BREAK';
 
 export interface SkillDefinition {
   id: string;
@@ -231,10 +237,18 @@ export interface ArenaTeamState {
   /** Timestamp (epoch ms) until which round clock ticks faster for this team. */
   clockHasteUntil: number;
   clockHasteFactor: number;
+  /** Timestamp (epoch ms) when the active clock haste window started, used to integrate extra elapsed time without rewinding. */
+  clockHasteStartAt?: number;
+  /** Accumulated extra clock seconds already drained by completed clock-haste effects in this round. */
+  clockPenaltySec?: number;
   /** Timestamp (epoch ms) until which active skills are silenced for this team. */
   silencedUntil: number;
+  /** Timestamp (epoch ms) until which answer option order and labels are scrambled for this team. */
+  scrambleUntil?: number;
   /** Active deflect mitigation percentage (0..85) awaiting the next incoming attack. */
   deflectPct: number;
+  /** Percentage (0..100) of deflected damage converted into Team HP + MP when triggered. */
+  deflectHealPct?: number;
   /** Active mirror bounce percentage (0..85) returning damage to the attacker on hit. */
   bouncePct: number;
   /** Next attack power multiplier bonus (e.g. +0.35 = +35%). */
@@ -243,6 +257,8 @@ export interface ArenaTeamState {
   armorPiercePct: number;
   /** Next attack extra crit chance bonus (0..100). */
   bonusCritPct: number;
+  /** Percentage of next strike's final damage converted into Team HP (0..100). */
+  lifestealPct?: number;
   /** Temporary HP barrier absorbed before team HP. */
   barrierHp: number;
   /** Burn damage applied at round transition. */
@@ -270,6 +286,8 @@ export interface ArenaCombatPlayerState {
   correctCount: number;
   wrongCount: number;
   skillsCast: number;
+  /** Cumulative milliseconds spent on correctly solved rounds for real match avgSolveMs calculation. */
+  totalSolveMs?: number;
   ready: boolean;
   appraisal: AppraisalSnapshot;
 }

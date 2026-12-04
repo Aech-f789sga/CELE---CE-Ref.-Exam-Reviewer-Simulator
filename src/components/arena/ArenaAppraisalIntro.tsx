@@ -22,16 +22,26 @@ export const ArenaAppraisalIntro: React.FC<ArenaAppraisalIntroProps> = ({
 }) => {
   const { themeConfig } = useTheme();
   const [remainingMs, setRemainingMs] = useState(() =>
-    Math.max(0, arenaState.appraisalEndsAt - Date.now() || APPRAISAL_DURATION_MS)
+    arenaState.appraisalEndsAt > 0
+      ? Math.max(0, arenaState.appraisalEndsAt - Date.now())
+      : APPRAISAL_DURATION_MS
   );
   const [inspected, setInspected] = useState<AppraisalSnapshot | null>(null);
   const [entering, setEntering] = useState(false);
 
   useEffect(() => {
     const tick = () => {
-      const remMs = Math.max(0, arenaState.appraisalEndsAt - Date.now());
+      const now = Date.now();
+      const remMs =
+        arenaState.appraisalEndsAt > 0
+          ? Math.max(0, arenaState.appraisalEndsAt - now)
+          : APPRAISAL_DURATION_MS;
       setRemainingMs(remMs);
-      if (remMs === 0 && isHost && !entering) {
+      const shouldEnter =
+        arenaState.appraisalEndsAt > 0 &&
+        !entering &&
+        (isHost ? remMs === 0 : now > arenaState.appraisalEndsAt + 2500);
+      if (shouldEnter) {
         setEntering(true);
         void enterArenaLiveCombat(roomCode).catch(() => setEntering(false));
       }

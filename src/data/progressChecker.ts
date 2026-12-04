@@ -137,19 +137,20 @@ export function seedUserCurriculum(): Curriculum {
   return { topics, sets };
 }
 
+const STATIC_TOPIC_IDS = new Set(REVIEW_TOPICS.map((t) => t.id));
+const STATIC_SET_IDS = new Set(PROBLEM_SETS.map((s) => s.id));
+
 /**
- * Whether this ledger has anything in it. A reviewee who has been ticking
- * items against the written taxonomy must keep seeing it: the seed uses new
- * ids, so switching them over would hide every tick they have made. Only a
- * genuinely empty ledger is offered the blank one.
+ * Whether this ledger already points at the static taxonomy (a reviewee who
+ * ticked `PROBLEM_SETS` or set `REVIEW_TOPICS` deadlines before the blank seed
+ * existed). New accounts editing `ut-*` / `us-*`, setting an exam date, or
+ * writing area notes stay on the blank seed so their work never vanishes.
  */
-function hasHistory(store: ProgressStore): boolean {
+function hasStaticTaxonomyHistory(store: ProgressStore): boolean {
   return (
-    Object.keys(store.sets).length > 0 ||
-    Object.keys(store.topicDeadlines).length > 0 ||
-    Object.keys(store.areaNotes ?? {}).length > 0 ||
-    Object.keys(store.setNotes ?? {}).length > 0 ||
-    Boolean(store.examDate)
+    Object.keys(store.sets).some((id) => STATIC_SET_IDS.has(id)) ||
+    Object.keys(store.topicDeadlines).some((id) => STATIC_TOPIC_IDS.has(id)) ||
+    Object.keys(store.setNotes ?? {}).some((id) => STATIC_SET_IDS.has(id))
   );
 }
 
@@ -162,7 +163,8 @@ function hasHistory(store: ProgressStore): boolean {
  */
 export function resolveCurriculum(store: ProgressStore, isAdmin: boolean): Curriculum {
   if (store.curriculum) return store.curriculum;
-  return isAdmin || hasHistory(store) ? staticCurriculum() : seedUserCurriculum();
+  if (isAdmin) return staticCurriculum();
+  return hasStaticTaxonomyHistory(store) ? staticCurriculum() : seedUserCurriculum();
 }
 
 export type Difficulty = 'easy' | 'medium' | 'hard';

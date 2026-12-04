@@ -55,12 +55,17 @@ export const ArenaResultsView: React.FC<ArenaResultsViewProps> = ({
     recordedRef.current = true;
     playArenaSfx(didWin ? 'victory' : 'deflect', true);
 
+    const avgRoundMs =
+      me.correctCount > 0 && (me.totalSolveMs ?? 0) > 0
+        ? Math.round((me.totalSolveMs ?? 0) / me.correctCount)
+        : 9500;
+
     void recordArenaMatchOutcome(profile, {
       won: didWin,
       allyCount,
       enemyCount,
       correctCount: me.correctCount,
-      avgRoundMs: 9500,
+      avgRoundMs,
     }).then((res) => {
       onProfileUpdated(res.profile);
       setRewardInfo({

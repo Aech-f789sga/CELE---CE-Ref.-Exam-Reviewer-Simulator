@@ -859,10 +859,24 @@ function TopicSection({
                           : '#047857'
                         : palette.muted,
                     }}
-                    title={`${topicLeftToday} left for today (${stats.remaining} of ${stats.totalItems} left in ${topic.name})`}
+                    title={
+                      stats.isComplete
+                        ? `All ${stats.totalItems} items answered in ${topic.name}`
+                        : topicLeftToday === 0
+                        ? `Finished for the day (${stats.remaining} of ${stats.totalItems} left in ${topic.name})`
+                        : `${topicLeftToday} left for today (${stats.remaining} of ${stats.totalItems} left in ${topic.name})`
+                    }
                   >
-                    <span className="text-[0.8rem] leading-none">{topicLeftToday}</span>
-                    <span>{stats.isComplete ? 'all answered' : 'left'}</span>
+                    {stats.isComplete ? (
+                      <span>all answered</span>
+                    ) : topicLeftToday === 0 ? (
+                      <span>finished for the day</span>
+                    ) : (
+                      <>
+                        <span className="text-[0.8rem] leading-none">{topicLeftToday}</span>
+                        <span>left</span>
+                      </>
+                    )}
                   </span>
                 );
               })()}
@@ -1170,14 +1184,24 @@ export function ProgressChecker({
                         ? '#34d399'
                         : '#047857',
                   }}
-                  title={`${overall.leftToday} ${overall.leftToday === 1 ? 'item' : 'items'} left for today's target (${overall.remaining} left across all probsets)`}
+                  title={
+                    overall.leftToday === 0
+                      ? `Finished all recommended items for today (${overall.remaining} left across all probsets)`
+                      : `${overall.leftToday} ${overall.leftToday === 1 ? 'item' : 'items'} left for today's target (${overall.remaining} left across all probsets)`
+                  }
                 >
-                  <span className="font-tech-mono tabular-nums text-sm font-bold leading-none">
-                    {overall.leftToday}
-                  </span>
-                  <span className="text-[0.7rem] font-bold">
-                    {overall.leftToday === 1 ? 'item left' : 'items left'}
-                  </span>
+                  {overall.leftToday === 0 ? (
+                    <span className="text-[0.7rem] font-bold">finished for the day</span>
+                  ) : (
+                    <>
+                      <span className="font-tech-mono tabular-nums text-sm font-bold leading-none">
+                        {overall.leftToday}
+                      </span>
+                      <span className="text-[0.7rem] font-bold">
+                        {overall.leftToday === 1 ? 'item left' : 'items left'}
+                      </span>
+                    </>
+                  )}
                 </span>
               </>
             ) : null}

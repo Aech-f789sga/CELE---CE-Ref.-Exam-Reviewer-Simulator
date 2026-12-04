@@ -10,7 +10,7 @@
 import { useState } from 'react';
 import { Check, Copy, Loader2, LogOut, Play, Users, Wifi } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
-import { leaveRoom, startRoom } from '../services/liveRooms';
+import { startRoom } from '../services/liveRooms';
 import { buildLivePaper, expectedItemCount, termDecks } from '../data/livePaper';
 import { isPlayerStale, roomTitle, type LivePlayer, type LiveRoom } from '../data/liveRoom';
 import { topicName } from './LiveHub';
@@ -61,8 +61,7 @@ export function LiveLobby({ room, players, uid, onLeave }: Props) {
     }
   };
 
-  const handleLeave = async () => {
-    await leaveRoom(room.code, uid, isHost, room.phase);
+  const handleLeave = () => {
     onLeave();
   };
 

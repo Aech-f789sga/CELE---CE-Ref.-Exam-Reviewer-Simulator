@@ -23,6 +23,7 @@ import {
 import {
   classifyQuestionDifficulty,
   getArenaRoundDurationSec,
+  getEffectiveRoundRemainingSec,
   opposingTeam,
   playArenaSfx,
   teamLabel,
@@ -181,29 +182,23 @@ export const ArenaBattleStage: React.FC<ArenaBattleStageProps> = ({
     }
   }, [arenaState.red.hp, arenaState.blue.hp, arenaState.logs, soundEnabled]);
 
-  // Clear local personal hint / reveal on round advance
+  // Clear transient notices and stale round hints only when the round advances
   useEffect(() => {
     setCastNotice(null);
-    if (personalHint && personalHint.round !== arenaState.roundIndex) {
-      setPersonalHint(null);
-    }
-    if (revealedAnswer && revealedAnswer.round !== arenaState.roundIndex) {
-      setRevealedAnswer(null);
-    }
-  }, [arenaState.roundIndex, personalHint, revealedAnswer]);
+    setPersonalHint((prev) => (prev && prev.round !== arenaState.roundIndex ? null : prev));
+    setRevealedAnswer((prev) => (prev && prev.round !== arenaState.roundIndex ? null : prev));
+  }, [arenaState.roundIndex]);
 
-  // Compute round timer using subject board pacing (PSAD/HPGE 4.8m = 288s, MSTC 4.0m = 240s) + Clock Haste
+  // Compute monotonic round timer using subject pacing (PSAD/HPGE 4.8m, MSTC 4.0m) + Clock Haste
   const effectiveRoundDurationSec = currentQuestion
     ? getArenaRoundDurationSec(currentQuestion.subject)
     : arenaState.roundDurationSec;
-  const elapsedRawMs = Math.max(0, now - arenaState.roundStartedAt);
   const isClockHasted = myTeam.clockHasteUntil > now;
-  const hasteFactor = isClockHasted ? myTeam.clockHasteFactor : 1.0;
-  // Approximate accelerated display drain
-  const effectiveElapsedSec = (elapsedRawMs / 1000) * hasteFactor;
-  const roundRemainingSec = Math.max(
-    0,
-    Math.ceil(effectiveRoundDurationSec - effectiveElapsedSec)
+  const roundRemainingSec = getEffectiveRoundRemainingSec(
+    effectiveRoundDurationSec,
+    arenaState.roundStartedAt,
+    myTeam,
+    now
   );
 
   const roundClaimed = arenaState.roundClaimedBy !== null;
@@ -327,13 +322,22 @@ export const ArenaBattleStage: React.FC<ArenaBattleStageProps> = ({
         arenaState.roundStartedAt + Math.max(2200, baseDelay * 0.4 + jitter * 0.5);
       const skillWaitMs = Math.max(500, skillTargetAt - Date.now());
 
-      // Bot occasionally casts a skill early in the round
+      // Bot occasionally casts a skill early in the round (respecting Silence)
       const skillTimer = window.setTimeout(() => {
         if (Math.random() < 0.55) {
+          const silencedNow = teamState.silencedUntil > Date.now();
           const usable = bot.appraisal.equippedSkills.find((s) => {
             const def = getSkillById(s.id);
+            if (!def) return false;
+            if (
+              silencedNow &&
+              def.effectType !== 'CLEANSE_TEAM' &&
+              def.effectType !== 'STASIS_GUARD'
+            ) {
+              return false;
+            }
             const cd = bot.cooldowns[s.id] ?? 0;
-            return def && bot.mp >= def.manaCost && cd <= arenaState.roundIndex;
+            return bot.mp >= def.manaCost && cd <= arenaState.roundIndex;
           });
           if (usable) {
             void castArenaSkill(room.code, bot.uid, usable.id, currentQuestion).catch(
@@ -414,12 +418,30 @@ export const ArenaBattleStage: React.FC<ArenaBattleStageProps> = ({
     0,
     Math.ceil((myTeam.glitchedUntil - now) / 1000)
   );
+  const isScrambled = (myTeam.scrambleUntil ?? 0) > now;
+  const scrambleSeconds = Math.max(
+    0,
+    Math.ceil(((myTeam.scrambleUntil ?? 0) - now) / 1000)
+  );
   const isSilenced = myTeam.silencedUntil > now;
   const isTeamLockedOut = myTeam.lockedOutRound === arenaState.roundIndex;
   const roundResults = arenaState.roundPlayerResults ?? {};
   const myRoundAttempt = roundResults[uid] ?? null;
   const hasActedThisRound = myRoundAttempt !== null;
   const roundResolved = arenaState.roundClaimedBy !== null;
+
+  const displayedOptions = useMemo(() => {
+    const opts = currentQuestion.options;
+    if (!isScrambled || opts.length <= 1) return opts;
+    const copy = [...opts];
+    let seed = (arenaState.roundIndex + 1) * 97 + ((myTeam.scrambleUntil ?? 0) % 997);
+    for (let i = copy.length - 1; i > 0; i--) {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      const j = seed % (i + 1);
+      [copy[i], copy[j]] = [copy[j], copy[i]];
+    }
+    return copy;
+  }, [currentQuestion.options, isScrambled, arenaState.roundIndex, myTeam.scrambleUntil]);
 
   // Combine personal eliminated options + team ally hint eliminated options
   const activeHintText =
@@ -548,11 +570,23 @@ export const ArenaBattleStage: React.FC<ArenaBattleStageProps> = ({
           {teamState.deflectPct > 0 && (
             <span className="text-emerald-400">Deflect {teamState.deflectPct}%</span>
           )}
+          {(teamState.deflectHealPct ?? 0) > 0 && (
+            <span className="text-emerald-300">Aegis Heal {teamState.deflectHealPct}%</span>
+          )}
           {teamState.bouncePct > 0 && (
             <span className="text-violet-400">Mirror Bounce {teamState.bouncePct}%</span>
           )}
+          {(teamState.lifestealPct ?? 0) > 0 && (
+            <span className="text-rose-300">Lifesteal {teamState.lifestealPct}%</span>
+          )}
+          {(teamState.burnDamage ?? 0) > 0 && (
+            <span className="text-orange-400">Burn DoT {teamState.burnDamage}/rnd</span>
+          )}
           {teamState.glitchedUntil > now && (
             <span className="text-fuchsia-400">Question Glitched</span>
+          )}
+          {(teamState.scrambleUntil ?? 0) > now && (
+            <span className="text-purple-400">Options Scrambled</span>
           )}
           {teamState.clockHasteUntil > now && (
             <span className="text-amber-400">
@@ -697,7 +731,7 @@ export const ArenaBattleStage: React.FC<ArenaBattleStageProps> = ({
           className="themed-card relative rounded-2xl border p-5 lg:col-span-2"
           style={{ backgroundColor: themeConfig.bgCard, borderColor: themeConfig.border }}
         >
-          {/* Glitch Veil Overlay */}
+          {/* Glitch / Scramble Veil Overlays */}
           {isGlitched && !roundResolved && (
             <div className="mb-4 rounded-xl border border-fuchsia-500/60 bg-fuchsia-950/40 px-4 py-3 text-xs text-fuchsia-200">
               <p className="font-bold">
@@ -705,6 +739,16 @@ export const ArenaBattleStage: React.FC<ArenaBattleStageProps> = ({
               </p>
               <p className="mt-0.5 text-fuchsia-300/80">
                 Cleanse skills immediately dispel prompt corruption.
+              </p>
+            </div>
+          )}
+          {isScrambled && !roundResolved && (
+            <div className="mb-4 rounded-xl border border-purple-500/60 bg-purple-950/35 px-4 py-2.5 text-xs text-purple-200">
+              <p className="font-bold">
+                Options Scrambled by Enemy Labyrinth Cipher — Clearing in {scrambleSeconds}s
+              </p>
+              <p className="mt-0.5 text-purple-300/80">
+                Choice order and letter tags are concealed until cleansed or expired.
               </p>
             </div>
           )}
@@ -794,7 +838,7 @@ export const ArenaBattleStage: React.FC<ArenaBattleStageProps> = ({
 
           {/* Combat Answer Options */}
           <div className="mt-5 grid gap-2.5 sm:grid-cols-2">
-            {currentQuestion.options.map((opt) => {
+            {displayedOptions.map((opt) => {
               const eliminated = eliminatedSet.has(opt.label);
               const isOracle = oracleLabel === opt.label;
               const disabled =
@@ -841,7 +885,7 @@ export const ArenaBattleStage: React.FC<ArenaBattleStageProps> = ({
                           }
                     }
                   >
-                    {opt.label}
+                    {isScrambled && !isOracle ? '✦' : opt.label}
                   </span>
                   <div className="min-w-0 flex-1 text-sm leading-snug">
                     {isGlitched ? (

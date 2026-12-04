@@ -554,5 +554,54 @@ test('leftToday stays accurate when dailySolved has legacy or deleted-topic coun
   assert.equal(overall.leftToday, 13);
 });
 
+test('unanswered items from yesterday increase todayTarget today so topic still finishes on deadline', () => {
+  const yesterday = new Date(2026, 11, 2);
+  const today = new Date(2026, 11, 3);
+  let store = emptyStore();
+  const curriculum = resolveCurriculum(store, false);
+  const mstcSet = setsForTopic('ut-mstc', curriculum.sets)[0];
+  const topicIds = curriculum.topics.map((t) => t.id);
 
+  // 40 items set on Dec 2 due Dec 6 (4 days left on Dec 2 => 10/day).
+  // Answer only 4 on Dec 2 (leaving 6 scheduled items unanswered from yesterday).
+  store = setItemCount(store, mstcSet, 40, yesterday);
+  store = setTopicDeadline(store, 'ut-mstc', '2026-12-06', yesterday);
+  for (let i = 1; i <= 4; i += 1) {
+    store = toggleAnswered(store, mstcSet, i, yesterday);
+  }
+
+  // On Dec 3, 36 items remain with 3 days left -> pace bumps up cleanly to 12/day (not stuck at 10)
+  let todayStats = computeTopicStats('ut-mstc', store, today, curriculum.sets);
+  assert.equal(todayStats.daysLeft, 3);
+  assert.equal(todayStats.todayTarget, 12);
+  assert.equal(todayStats.leftToday, 12);
+  assert.equal(computeOverall(store, topicIds, today, curriculum.sets).leftToday, 12);
+
+  // Answering all 12 items today brings leftToday down to 0 ("finished for the day") while 24 remain
+  for (let i = 5; i <= 16; i += 1) {
+    store = toggleAnswered(store, mstcSet, i, today);
+  }
+  todayStats = computeTopicStats('ut-mstc', store, today, curriculum.sets);
+  assert.equal(todayStats.leftToday, 0);
+  assert.equal(todayStats.remaining, 24);
+  assert.equal(computeOverall(store, topicIds, today, curriculum.sets).leftToday, 0);
+});
+
+test('fresh reviewee keeps seed curriculum after setting deadlines, item counts, or examDate', () => {
+  const now = new Date(2026, 11, 4);
+  let store = emptyStore();
+  let curriculum = resolveCurriculum(store, false);
+  assert.equal(curriculum.topics[0]?.id, 'ut-mstc');
+
+  store = setExamDate(store, '2026-12-20');
+  store = setTopicDeadline(store, 'ut-mstc', '2026-12-07', now);
+  const seedSet = setsForTopic('ut-mstc', curriculum.sets)[0];
+  store = setItemCount(store, seedSet, 16, now);
+  store = toggleAnswered(store, seedSet, 1, now);
+
+  curriculum = resolveCurriculum(store, false);
+  assert.equal(curriculum.topics[0]?.id, 'ut-mstc');
+  assert.equal(curriculum.sets[0]?.id, 'us-mstc');
+  assert.equal(computeTopicStats('ut-mstc', store, now, curriculum.sets).deadline, '2026-12-07');
+});
 

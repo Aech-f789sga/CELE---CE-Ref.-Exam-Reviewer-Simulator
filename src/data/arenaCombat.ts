@@ -100,18 +100,52 @@ export function createTeamState(members: ArenaCombatPlayerState[]): ArenaTeamSta
     glitchedUntil: 0,
     clockHasteUntil: 0,
     clockHasteFactor: 1.0,
+    clockHasteStartAt: 0,
+    clockPenaltySec: 0,
     silencedUntil: 0,
+    scrambleUntil: 0,
     deflectPct: 0,
+    deflectHealPct: 0,
     bouncePct: 0,
     nextStrikeBonus: 0,
     armorPiercePct: 0,
     bonusCritPct: 0,
+    lifestealPct: 0,
     barrierHp: startingBarrier,
     burnDamage: 0,
     allyHintRound: null,
     allyHintText: null,
     allyEliminatedOptions: [],
   };
+}
+
+/**
+ * Computes effective remaining round seconds without ever jumping backward when Clock Haste expires.
+ */
+export function getEffectiveRoundRemainingSec(
+  roundDurationSec: number,
+  roundStartedAt: number,
+  teamState: Pick<
+    ArenaTeamState,
+    'clockHasteUntil' | 'clockHasteFactor' | 'clockHasteStartAt' | 'clockPenaltySec'
+  >,
+  now = Date.now()
+): number {
+  const rawElapsedSec = Math.max(0, (now - roundStartedAt) / 1000);
+  let activeExtraSec = 0;
+  const hasteStart = teamState.clockHasteStartAt ?? 0;
+  const hasteEnd = teamState.clockHasteUntil ?? 0;
+  const hasteFactor = teamState.clockHasteFactor ?? 1;
+  if (hasteFactor > 1 && hasteEnd > hasteStart && now > hasteStart) {
+    const windowStart = Math.max(roundStartedAt, hasteStart);
+    const windowEnd = Math.min(now, hasteEnd);
+    if (windowEnd > windowStart) {
+      activeExtraSec = ((windowEnd - windowStart) / 1000) * (hasteFactor - 1);
+    }
+  }
+  const totalElapsedSec =
+    rawElapsedSec + (teamState.clockPenaltySec ?? 0) + activeExtraSec;
+  return Math.max(0, Math.ceil(roundDurationSec - totalElapsedSec));
 }
 
 export function opposingTeam(team: ArenaTeam): ArenaTeam {
@@ -428,13 +462,21 @@ export function resolveAnswerSubmission(
     raw *= 0.88;
   }
 
-  // Deflect Ward mitigation
+  // Deflect Ward mitigation (+ Aegis Conversion healing/MP)
   let deflectedAmount = 0;
+  let aegisHeal = 0;
   if (defenderTeam.deflectPct > 0) {
     const effectiveDeflect = Math.min(85, defenderTeam.deflectPct * (1 - piercePct / 200));
     deflectedAmount = Math.round(raw * (effectiveDeflect / 100));
     raw -= deflectedAmount;
     defenderTeam.deflectPct = 0;
+
+    if ((defenderTeam.deflectHealPct ?? 0) > 0 && deflectedAmount > 0) {
+      aegisHeal = Math.round(deflectedAmount * ((defenderTeam.deflectHealPct ?? 0) / 100));
+      defenderTeam.deflectHealPct = 0;
+    } else {
+      defenderTeam.deflectHealPct = 0;
+    }
   }
 
   let finalDamage = Math.max(Math.round(25 * waveMultiplier), Math.round(raw));
@@ -453,6 +495,18 @@ export function resolveAnswerSubmission(
   }
   defenderTeam.hp = Math.max(0, defenderTeam.hp - hpDamage);
 
+  // Apply Aegis Conversion recovery if defender survived the strike
+  if (aegisHeal > 0 && defenderTeam.hp > 0) {
+    defenderTeam.hp = Math.min(defenderTeam.maxHp, defenderTeam.hp + aegisHeal);
+    for (const defMember of defenderMembers) {
+      const existing = players[defMember.uid] ?? defMember;
+      players[defMember.uid] = {
+        ...existing,
+        mp: Math.min(existing.maxMp, existing.mp + 15),
+      };
+    }
+  }
+
   // Mirror Bounce damage back onto attacking team!
   let bouncedDamage = 0;
   if (defenderTeam.bouncePct > 0) {
@@ -463,10 +517,14 @@ export function resolveAnswerSubmission(
     defenderTeam.bouncePct = 0;
   }
 
-  // Demon Soul Siphon passive heal on strike
+  // Demon Soul Siphon (first-strike of the round) + Lifesteal Strike conversion
   let selfHeal = 0;
-  if (actor.appraisal.speciesId === 'demon') {
+  if (actor.appraisal.speciesId === 'demon' && hitSequence.length === 1) {
     selfHeal += 35;
+  }
+  if ((attackerTeam.lifestealPct ?? 0) > 0) {
+    selfHeal += Math.round((finalDamage * Math.min(100, attackerTeam.lifestealPct ?? 0)) / 100);
+    attackerTeam.lifestealPct = 0;
   }
   if (selfHeal > 0) {
     attackerTeam.hp = Math.min(attackerTeam.maxHp, attackerTeam.hp + selfHeal);
@@ -481,6 +539,8 @@ export function resolveAnswerSubmission(
   updatedActor.correctCount += 1;
   updatedActor.damageDealt += finalDamage;
   updatedActor.healingDone += selfHeal;
+  updatedActor.totalSolveMs =
+    (updatedActor.totalSolveMs ?? 0) + Math.min(180_000, solveElapsedMs);
   players[actorUid] = updatedActor;
 
   const logsToAdd: ArenaCombatLogEntry[] = [
@@ -503,7 +563,9 @@ export function resolveAnswerSubmission(
         defenderTeamKey,
         teamLabel(defenderTeamKey),
         'deflect',
-        `${teamLabel(defenderTeamKey)} Deflect Ward absorbed ${deflectedAmount} DMG!`,
+        aegisHeal > 0
+          ? `${teamLabel(defenderTeamKey)} Aegis absorbed ${deflectedAmount} DMG and converted +${aegisHeal} HP & +15 MP!`
+          : `${teamLabel(defenderTeamKey)} Deflect Ward absorbed ${deflectedAmount} DMG!`,
         deflectedAmount
       )
     );
@@ -582,6 +644,29 @@ export function resolveAnswerSubmission(
   };
 }
 
+function applyClockHaste(
+  team: ArenaTeamState,
+  factor: number,
+  durMs: number,
+  now: number,
+  roundStartedAt: number
+): void {
+  const prevStart = team.clockHasteStartAt ?? 0;
+  const prevEnd = team.clockHasteUntil ?? 0;
+  if (team.clockHasteFactor > 1 && prevEnd > prevStart && now > prevStart) {
+    const doneStart = Math.max(roundStartedAt, prevStart);
+    const doneEnd = Math.min(now, prevEnd);
+    if (doneEnd > doneStart) {
+      team.clockPenaltySec =
+        (team.clockPenaltySec ?? 0) +
+        ((doneEnd - doneStart) / 1000) * (team.clockHasteFactor - 1);
+    }
+  }
+  team.clockHasteStartAt = now;
+  team.clockHasteUntil = Math.max(prevEnd, now + durMs);
+  team.clockHasteFactor = Math.max(team.clockHasteFactor, factor);
+}
+
 /**
  * Executes an equipped active skill cast with Mana, Cooldown, and 50% Off-Role enforcement.
  */
@@ -609,7 +694,11 @@ export function resolveSkillCast(
   const casterTeam = { ...state[casterTeamKey] };
   const enemyTeam = { ...state[enemyTeamKey] };
 
-  if (casterTeam.silencedUntil > now && skill.effectType !== 'CLEANSE_TEAM') {
+  if (
+    casterTeam.silencedUntil > now &&
+    skill.effectType !== 'CLEANSE_TEAM' &&
+    skill.effectType !== 'STASIS_GUARD'
+  ) {
     return { nextState: state, error: 'Your team is currently Silenced!' };
   }
 
@@ -623,7 +712,9 @@ export function resolveSkillCast(
 
   const manaCost =
     actor.appraisal.roleId === 'support' &&
-    (skill.effectType === 'HINT_ALLIES' || skill.effectType === 'TEAM_HEAL')
+    (skill.effectType === 'HINT_ALLIES' ||
+      skill.effectType === 'TEAM_HEAL' ||
+      skill.effectType === 'TEAM_MP_SURGE')
       ? Math.max(4, Math.round(skill.manaCost * 0.85))
       : skill.manaCost;
 
@@ -659,13 +750,28 @@ export function resolveSkillCast(
     },
   };
 
+  const players: Record<string, ArenaCombatPlayerState> = {
+    ...state.players,
+    [actorUid]: updatedActor,
+  };
+  let nextRoundResults: Record<string, 'correct' | 'wrong'> | undefined =
+    state.roundPlayerResults ? { ...state.roundPlayerResults } : undefined;
+
   let logText = `${actor.name} cast ${skill.name}${eff.isOffRole ? ' (50% Off-Role)' : ''}`;
   let personalHint: { hintText: string; eliminatedOptions: string[] } | undefined;
   let revealedAnswer: string | undefined;
 
+  const applyPaladinSacredVow = () => {
+    if (actor.appraisal.roleId === 'paladin') {
+      casterTeam.hp = Math.min(casterTeam.maxHp, casterTeam.hp + 35);
+      updatedActor.healingDone += 35;
+      players[actorUid] = updatedActor;
+    }
+  };
+
   switch (skill.effectType) {
     case 'GLITCH_ENEMY': {
-      const autoResist = Object.values(state.players).some(
+      const autoResist = Object.values(players).some(
         (p) => p.team === enemyTeamKey && p.appraisal.speciesId === 'automaton'
       );
       const finalDur = Math.round((durMs + faeBonusMs) * (autoResist ? 0.6 : 1));
@@ -673,10 +779,16 @@ export function resolveSkillCast(
       logText += ` — Glitched enemy question for ${(finalDur / 1000).toFixed(1)}s!`;
       break;
     }
+    case 'OPTION_SCRAMBLE': {
+      const finalDur = durMs + faeBonusMs;
+      enemyTeam.scrambleUntil = Math.max(enemyTeam.scrambleUntil ?? 0, now + finalDur);
+      enemyTeam.nextStrikeBonus = Math.round(enemyTeam.nextStrikeBonus * 0.5 * 100) / 100;
+      logText += ` — Scrambled enemy options for ${(finalDur / 1000).toFixed(1)}s and halved their Strike buff!`;
+      break;
+    }
     case 'HASTE_ENEMY_CLOCK': {
       const finalDur = durMs + faeBonusMs;
-      enemyTeam.clockHasteUntil = Math.max(enemyTeam.clockHasteUntil, now + finalDur);
-      enemyTeam.clockHasteFactor = Math.max(enemyTeam.clockHasteFactor, 1 + mag / 100);
+      applyClockHaste(enemyTeam, 1 + mag / 100, finalDur, now, state.roundStartedAt);
       logText += ` — Accelerated enemy clock (${enemyTeam.clockHasteFactor.toFixed(1)}x)!`;
       break;
     }
@@ -700,17 +812,33 @@ export function resolveSkillCast(
       logText += ` — Broadcast Hint & eliminated ${hint.eliminatedOptions.length} option(s) for allies!`;
       break;
     }
-    case 'DEFLECT_SHIELD':
+    case 'DEFLECT_SHIELD': {
+      casterTeam.deflectPct = Math.min(85, Math.max(casterTeam.deflectPct, mag));
+      applyPaladinSacredVow();
+      logText += ` — Armed ${casterTeam.deflectPct}% Damage Deflection!`;
+      break;
+    }
     case 'STASIS_GUARD': {
       casterTeam.deflectPct = Math.min(85, Math.max(casterTeam.deflectPct, mag));
-      if (actor.appraisal.roleId === 'paladin') {
-        casterTeam.hp = Math.min(casterTeam.maxHp, casterTeam.hp + 35);
-      }
-      logText += ` — Armed ${casterTeam.deflectPct}% Damage Deflection!`;
+      const bonusBarrier = Math.round(mag * 1.5);
+      casterTeam.barrierHp += bonusBarrier;
+      casterTeam.glitchedUntil = 0;
+      casterTeam.silencedUntil = 0;
+      casterTeam.scrambleUntil = 0;
+      applyPaladinSacredVow();
+      logText += ` — Stasis Guard: ${casterTeam.deflectPct}% Deflect, +${bonusBarrier} Barrier & Cleansed Glitch/Silence!`;
+      break;
+    }
+    case 'AEGIS_CONVERSION': {
+      casterTeam.deflectPct = Math.min(85, Math.max(casterTeam.deflectPct, mag));
+      casterTeam.deflectHealPct = 50;
+      applyPaladinSacredVow();
+      logText += ` — Oathkeeper Aegis: ${casterTeam.deflectPct}% Deflect (converts 50% blocked DMG to HP + MP)!`;
       break;
     }
     case 'BOUNCE_THORNS': {
       casterTeam.bouncePct = Math.min(85, Math.max(casterTeam.bouncePct, mag));
+      applyPaladinSacredVow();
       logText += ` — Armed ${casterTeam.bouncePct}% Mirror Damage Bounce!`;
       break;
     }
@@ -724,29 +852,71 @@ export function resolveSkillCast(
       if (actor.appraisal.roleId === 'cleric') {
         casterTeam.glitchedUntil = 0;
         casterTeam.silencedUntil = 0;
+        casterTeam.scrambleUntil = 0;
         casterTeam.barrierHp += Math.round(healAmt * 0.1);
       }
+      players[actorUid] = updatedActor;
       logText += ` — Restored +${healAmt} Team HP!`;
       break;
     }
     case 'TEAM_BARRIER': {
       casterTeam.barrierHp += mag;
+      applyPaladinSacredVow();
       logText += ` — Raised +${mag} HP Barrier!`;
       break;
     }
     case 'CLEANSE_TEAM': {
       casterTeam.glitchedUntil = 0;
       casterTeam.clockHasteUntil = 0;
+      casterTeam.clockHasteStartAt = 0;
       casterTeam.clockHasteFactor = 1.0;
       casterTeam.silencedUntil = 0;
+      casterTeam.scrambleUntil = 0;
       casterTeam.hp = Math.min(casterTeam.maxHp, casterTeam.hp + mag);
       updatedActor.healingDone += mag;
+      players[actorUid] = updatedActor;
       logText += ` — Cleansed all debuffs & healed +${mag} HP!`;
+      break;
+    }
+    case 'LOCKOUT_BREAKER': {
+      const wasLocked = casterTeam.lockedOutRound === state.roundIndex;
+      let clearedWrong = 0;
+      casterTeam.lockedOutRound = null;
+      if (nextRoundResults) {
+        for (const member of Object.values(players)) {
+          if (member.team === casterTeamKey && nextRoundResults[member.uid] === 'wrong') {
+            delete nextRoundResults[member.uid];
+            clearedWrong += 1;
+          }
+        }
+      }
+      if (wasLocked || clearedWrong > 0) {
+        logText += ` — Second Wind! Broke team lockout & restored ${Math.max(1, clearedWrong)} retry attempt(s)!`;
+      } else {
+        casterTeam.barrierHp += mag;
+        casterTeam.nextStrikeBonus += 0.2;
+        logText += ` — Guarded +${mag} Barrier HP & +20% Strike!`;
+      }
       break;
     }
     case 'MANA_SURGE': {
       updatedActor.mp = Math.min(updatedActor.maxMp, updatedActor.mp + mag);
+      players[actorUid] = updatedActor;
       logText += ` — Restored +${mag} MP!`;
+      break;
+    }
+    case 'TEAM_MP_SURGE': {
+      let restoredCount = 0;
+      for (const [id, p] of Object.entries(players)) {
+        if (p.team === casterTeamKey) {
+          players[id] = {
+            ...p,
+            mp: Math.min(p.maxMp, p.mp + mag),
+          };
+          restoredCount += 1;
+        }
+      }
+      logText += ` — Restored +${mag} MP across ${restoredCount} squadmate(s)!`;
       break;
     }
     case 'COOLDOWN_RESET': {
@@ -755,6 +925,7 @@ export function resolveSkillCast(
           updatedActor.cooldowns[key] = Math.max(0, updatedActor.cooldowns[key] - mag);
         }
       }
+      players[actorUid] = updatedActor;
       logText += ` — Reduced skill cooldowns by ${mag} round(s)!`;
       break;
     }
@@ -769,6 +940,16 @@ export function resolveSkillCast(
       logText += ` — Next hit ignores ${casterTeam.armorPiercePct}% DEF!`;
       break;
     }
+    case 'GUARD_BREAK': {
+      const wipedBarrier = enemyTeam.barrierHp;
+      enemyTeam.barrierHp = 0;
+      enemyTeam.deflectPct = 0;
+      enemyTeam.deflectHealPct = 0;
+      enemyTeam.bouncePct = 0;
+      casterTeam.nextStrikeBonus += mag / 100;
+      logText += ` — Shattered enemy wards${wipedBarrier > 0 ? ` (-${wipedBarrier} Shield)` : ''} & +${mag}% Strike!`;
+      break;
+    }
     case 'CRIT_SURGE': {
       casterTeam.bonusCritPct = Math.min(90, casterTeam.bonusCritPct + mag);
       logText += ` — +${mag}% Critical Chance armed!`;
@@ -780,42 +961,87 @@ export function resolveSkillCast(
       break;
     }
     case 'BURN_DOT': {
-      enemyTeam.hp = Math.max(1, enemyTeam.hp - mag);
-      updatedActor.damageDealt += mag;
-      logText += ` — Scorched enemy for ${mag} Burn DMG!`;
+      const immediateBurn = Math.round(mag * 0.6);
+      const persistentDot = Math.round(mag * 0.65);
+      let burnHpDmg = immediateBurn;
+      if (enemyTeam.barrierHp > 0) {
+        const absorbed = Math.min(enemyTeam.barrierHp, burnHpDmg);
+        enemyTeam.barrierHp -= absorbed;
+        burnHpDmg -= absorbed;
+      }
+      enemyTeam.hp = Math.max(1, enemyTeam.hp - burnHpDmg);
+      enemyTeam.burnDamage += persistentDot;
+      updatedActor.damageDealt += immediateBurn;
+      players[actorUid] = updatedActor;
+      logText += ` — Scorched enemy for ${immediateBurn} DMG + ${persistentDot} Burn DoT at round end!`;
       break;
     }
     case 'MANA_DRAIN': {
+      const perEnemyDrain = Math.round(mag * 0.65);
+      let totalDrained = 0;
+      for (const [id, p] of Object.entries(players)) {
+        if (p.team === enemyTeamKey && p.mp > 0) {
+          const drained = Math.min(p.mp, perEnemyDrain);
+          players[id] = { ...p, mp: p.mp - drained };
+          totalDrained += drained;
+        }
+      }
+      const gainedMp = Math.max(Math.round(mag * 0.4), Math.round(totalDrained * 0.65));
+      updatedActor.mp = Math.min(updatedActor.maxMp, updatedActor.mp + gainedMp);
+      players[actorUid] = updatedActor;
       casterTeam.nextStrikeBonus += 0.15;
-      updatedActor.mp = Math.min(updatedActor.maxMp, updatedActor.mp + Math.round(mag * 0.6));
-      logText += ` — Siphoned arcane power (+15% Strike & MP)!`;
+      logText += ` — Drained ${totalDrained} enemy MP (+${gainedMp} MP, +15% Strike)!`;
       break;
     }
     case 'DOMAIN_EXPANSION': {
       enemyTeam.glitchedUntil = Math.max(enemyTeam.glitchedUntil, now + durMs);
-      enemyTeam.clockHasteUntil = Math.max(enemyTeam.clockHasteUntil, now + durMs);
-      enemyTeam.clockHasteFactor = Math.max(enemyTeam.clockHasteFactor, 1.8);
+      applyClockHaste(enemyTeam, 1.8, durMs, now, state.roundStartedAt);
       casterTeam.nextStrikeBonus += mag / 100;
       logText += ` — Expanded Domain (Glitch + Clock Haste + +${mag}% Strike)!`;
       break;
     }
+    case 'EXECUTE_STRIKE': {
+      const isLowHp = enemyTeam.hp <= enemyTeam.maxHp * 0.5;
+      const bonusPct = isLowHp ? mag : Math.max(10, Math.round(mag * 0.35));
+      casterTeam.nextStrikeBonus += bonusPct / 100;
+      logText += isLowHp
+        ? ` — Execution Threshold active! (+${bonusPct}% Strike vs low-HP foe)`
+        : ` — Armed +${bonusPct}% Strike (scales to +${mag}% below 50% HP)!`;
+      break;
+    }
+    case 'LIFESTEAL_STRIKE': {
+      const stealPct = Math.min(100, mag);
+      casterTeam.lifestealPct = Math.min(100, Math.max(casterTeam.lifestealPct ?? 0, stealPct));
+      casterTeam.nextStrikeBonus += 0.15;
+      logText += ` — Next hit steals ${casterTeam.lifestealPct}% damage as Team HP (+15% Strike)!`;
+      break;
+    }
+    case 'SPEED_CAST': {
+      const refund = Math.round(manaCost * 0.35);
+      updatedActor.mp = Math.min(updatedActor.maxMp, updatedActor.mp + refund);
+      players[actorUid] = updatedActor;
+      casterTeam.nextStrikeBonus += mag / 100;
+      casterTeam.bonusCritPct = Math.min(90, casterTeam.bonusCritPct + 12);
+      logText += ` — Quick-Strike +${mag}%, +12% Crit & refunded +${refund} MP!`;
+      break;
+    }
     case 'POWER_STRIKE':
-    case 'EXECUTE_STRIKE':
-    case 'LIFESTEAL_STRIKE':
-    case 'SPEED_CAST':
     default: {
       casterTeam.nextStrikeBonus += mag / 100;
-      if (skill.effectType === 'LIFESTEAL_STRIKE') {
-        const heal = Math.round(mag * 1.4);
-        casterTeam.hp = Math.min(casterTeam.maxHp, casterTeam.hp + heal);
-        updatedActor.healingDone += heal;
-      }
       logText += ` — Empowered next strike (+${mag}%)!`;
       break;
     }
   }
 
-  const players = { ...state.players, [actorUid]: updatedActor };
+  const teamTotalCasts = Object.values(players)
+    .filter((p) => p.team === casterTeamKey)
+    .reduce((s, p) => s + p.skillsCast, 0);
+  if (skill.effectType === 'CHAIN_OVERDRIVE') {
+    const comboBonus = Math.min(90, teamTotalCasts * 15);
+    casterTeam.nextStrikeBonus += (mag + comboBonus) / 100;
+    logText = `${actor.name} cast ${skill.name}${eff.isOffRole ? ' (50% Off-Role)' : ''} — Chain Overdrive (+${mag}% + ${comboBonus}% Combo = +${mag + comboBonus}% Strike)!`;
+  }
+
   const logEntry = makeLog(
     state.roundIndex + 1,
     casterTeamKey,
@@ -830,6 +1056,7 @@ export function resolveSkillCast(
       [casterTeamKey]: casterTeam,
       [enemyTeamKey]: enemyTeam,
       players,
+      ...(nextRoundResults !== undefined ? { roundPlayerResults: nextRoundResults } : {}),
       logs: appendLogs(state.logs, [logEntry]),
       updatedAt: now,
     },
@@ -839,7 +1066,7 @@ export function resolveSkillCast(
 }
 
 /**
- * Advances to the next round and regenerates MP for all combatants.
+ * Advances to the next round, ticks Burn DoT, applies Chronomancer Temporal Flux, and regenerates MP.
  */
 export function advanceArenaRound(
   state: ArenaBattleState,
@@ -864,14 +1091,69 @@ export function advanceArenaRound(
     };
   }
 
+  // Chronomancer · Temporal Flux triggers on every 3rd round (rounds 3, 6, 9 -> nextIndex 2, 5, 8...)
+  const isTemporalFluxRound = (nextIndex + 1) % 3 === 0;
   const players: Record<string, ArenaCombatPlayerState> = {};
   for (const [uid, p] of Object.entries(state.players)) {
     const mpRegen = 18 + (p.appraisal.speciesId === 'automaton' ? 8 : 0);
+    let nextCooldowns = p.cooldowns;
+    if (isTemporalFluxRound && p.appraisal.roleId === 'chronomancer') {
+      nextCooldowns = {};
+      for (const [skId, readyRound] of Object.entries(p.cooldowns)) {
+        nextCooldowns[skId] = Math.max(0, readyRound - 1);
+      }
+    }
     players[uid] = {
       ...p,
       mp: Math.min(p.maxMp, p.mp + mpRegen),
+      cooldowns: nextCooldowns,
     };
   }
+
+  const transitionLogs: ArenaCombatLogEntry[] = [];
+  const tickTeamForNewRound = (teamKey: ArenaTeam, teamState: ArenaTeamState): ArenaTeamState => {
+    let nextHp = teamState.hp;
+    let nextBarrier = teamState.barrierHp;
+    if (teamState.burnDamage > 0) {
+      let rem = teamState.burnDamage;
+      if (nextBarrier > 0) {
+        const absorbed = Math.min(nextBarrier, rem);
+        nextBarrier -= absorbed;
+        rem -= absorbed;
+      }
+      nextHp = Math.max(1, nextHp - rem);
+      transitionLogs.push(
+        makeLog(
+          nextIndex + 1,
+          teamKey,
+          'Burn DoT',
+          'skill',
+          `${teamLabel(teamKey)} took ${teamState.burnDamage} Burn DoT entering Round ${nextIndex + 1}!`,
+          teamState.burnDamage
+        )
+      );
+    }
+
+    return {
+      ...teamState,
+      hp: nextHp,
+      barrierHp: nextBarrier,
+      burnDamage: 0,
+      lockedOutRound: null,
+      counterMultiplier: 1.0,
+      clockHasteUntil: 0,
+      clockHasteStartAt: 0,
+      clockHasteFactor: 1.0,
+      clockPenaltySec: 0,
+      scrambleUntil: 0,
+      allyHintRound: null,
+      allyHintText: null,
+      allyEliminatedOptions: [],
+    };
+  };
+
+  const nextRed = tickTeamForNewRound('red', state.red);
+  const nextBlue = tickTeamForNewRound('blue', state.blue);
 
   return {
     ...state,
@@ -885,23 +1167,10 @@ export function advanceArenaRound(
     roundClaimedBy: null,
     roundClaimedTeam: null,
     roundSummaryText: null,
-    red: {
-      ...state.red,
-      lockedOutRound: null,
-      counterMultiplier: 1.0,
-      allyHintRound: null,
-      allyHintText: null,
-      allyEliminatedOptions: [],
-    },
-    blue: {
-      ...state.blue,
-      lockedOutRound: null,
-      counterMultiplier: 1.0,
-      allyHintRound: null,
-      allyHintText: null,
-      allyEliminatedOptions: [],
-    },
+    red: nextRed,
+    blue: nextBlue,
     players,
+    logs: transitionLogs.length > 0 ? appendLogs(state.logs, transitionLogs) : state.logs,
     updatedAt: now,
   };
 }

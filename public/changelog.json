@@ -2,6 +2,25 @@
   "note": "Release notes shown in the update prompt and the What's new panel. Newest first. Edit this file only — src/data/changelog.ts imports it and re-fetches it from the network so a stale tab can name the build it is about to receive.",
   "releases": [
     {
+      "version": "1.27.2",
+      "date": "2026-12-04",
+      "title": "Unique Guild Arena skills, multiplayer stability fixes, and daily completion status",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Rebuilt the 648-skill Guild Arena catalog so every single skill carries a distinct name without repetitive tier tags, differentiated six signature mechanics (Execution, Lifesteal, Speed Cast, Stasis Guard, Mana Drain, Burn DoT), and added six new tactical skills: Second Wind Decree (Lockout Breaker), Leyline Choir (Team Mana Surge), Spellblade Crescendo (Chain Overdrive), Oathkeeper Aegis (Aegis Conversion), Labyrinth Cipher (Option Scramble), and Sundering Shatterlance (Guard Break)."
+        },
+        {
+          "kind": "fixed",
+          "text": "Fixed Guild Arena and Co-op/Versus multiplayer edge cases: leaving a room returns you to the room hub and clears your lobby slot cleanly, team size caps are enforced on team join/switch, late joiners cannot enter live Versus/Arena matches, Co-op/Versus exams restore your picks on refresh, Versus ties show a Draw headline, Clock Haste no longer jumps backward on expiration, Paladin Sacred Vow, Chronomancer Temporal Flux, and Demon first-strike Soul Siphon now trigger cleanly, and Appraisal averages use your real solve times."
+        },
+        {
+          "kind": "improved",
+          "text": "Progress Checker topic cards and the Total probs per day header pill now show \"finished for the day\" in emerald green once today's adjusted recommended quota hits zero."
+        }
+      ]
+    },
+    {
       "version": "1.27.1",
       "date": "2026-12-04",
       "title": "Update no longer sticks on “Updating…” in the installed app",

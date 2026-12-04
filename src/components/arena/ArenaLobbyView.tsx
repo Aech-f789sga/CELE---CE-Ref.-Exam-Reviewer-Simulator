@@ -27,7 +27,6 @@ import {
   joinOrSyncArenaPlayer,
   togglePlayerReady,
 } from '../../services/arenaRooms';
-import { leaveRoom } from '../../services/liveRooms';
 import { AppraisalCard, AppraisalModal } from './AppraisalCard';
 
 const BANNERS_IMG = '/src/assets/images/crimson_azure_banners_1796095446280.jpg';
@@ -60,6 +59,11 @@ export const ArenaLobbyView: React.FC<ArenaLobbyViewProps> = ({
   const me = arenaState.players[profile.uid];
   const drawCount = expectedItemCount(room.config);
 
+  const redHumans = redPlayers.filter((p) => !p.isBot).length;
+  const blueHumans = bluePlayers.filter((p) => !p.isBot).length;
+  const redFull = redHumans >= arenaState.teamSizeCap;
+  const blueFull = blueHumans >= arenaState.teamSizeCap;
+
   const canStart = isHost && redPlayers.length >= 1 && bluePlayers.length >= 1;
 
   const handleCopy = async () => {
@@ -73,7 +77,9 @@ export const ArenaLobbyView: React.FC<ArenaLobbyViewProps> = ({
   };
 
   const handleSwitchTeam = async (team: ArenaTeam) => {
-    await joinOrSyncArenaPlayer(room.code, profile, isHost, team);
+    setError(null);
+    const res = await joinOrSyncArenaPlayer(room.code, profile, isHost, team);
+    if (res.error) setError(res.error);
   };
 
   const handleLobbyConfig = async (
@@ -109,8 +115,7 @@ export const ArenaLobbyView: React.FC<ArenaLobbyViewProps> = ({
     }
   };
 
-  const handleLeave = async () => {
-    await leaveRoom(room.code, profile.uid, isHost, room.phase);
+  const handleLeave = () => {
     onLeave();
   };
 
@@ -292,10 +297,10 @@ export const ArenaLobbyView: React.FC<ArenaLobbyViewProps> = ({
             <button
               type="button"
               onClick={() => void handleSwitchTeam('red')}
-              disabled={me?.team === 'red'}
-              className="rounded-lg border border-rose-500/40 bg-rose-500/15 px-3 py-1.5 text-xs font-semibold text-rose-300 hover:bg-rose-500/25 disabled:opacity-45 cursor-pointer"
+              disabled={me?.team === 'red' || redFull}
+              className="rounded-lg border border-rose-500/40 bg-rose-500/15 px-3 py-1.5 text-xs font-semibold text-rose-300 hover:bg-rose-500/25 disabled:cursor-not-allowed disabled:opacity-45 cursor-pointer"
             >
-              {me?.team === 'red' ? 'Your Team' : 'Join Crimson'}
+              {me?.team === 'red' ? 'Your Team' : redFull ? 'Team Full' : 'Join Crimson'}
             </button>
           </div>
           <div className="mt-3 space-y-2">
@@ -341,10 +346,10 @@ export const ArenaLobbyView: React.FC<ArenaLobbyViewProps> = ({
             <button
               type="button"
               onClick={() => void handleSwitchTeam('blue')}
-              disabled={me?.team === 'blue'}
-              className="rounded-lg border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-xs font-semibold text-sky-300 hover:bg-sky-500/25 disabled:opacity-45 cursor-pointer"
+              disabled={me?.team === 'blue' || blueFull}
+              className="rounded-lg border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-xs font-semibold text-sky-300 hover:bg-sky-500/25 disabled:cursor-not-allowed disabled:opacity-45 cursor-pointer"
             >
-              {me?.team === 'blue' ? 'Your Team' : 'Join Azure'}
+              {me?.team === 'blue' ? 'Your Team' : blueFull ? 'Team Full' : 'Join Azure'}
             </button>
           </div>
           <div className="mt-3 space-y-2">

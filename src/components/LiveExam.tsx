@@ -84,6 +84,28 @@ export function LiveExam({ room, players, answers, uid, onExit }: Props) {
   const coop = room.mode === 'coop';
   const active = players.filter((p) => !isPlayerStale(p));
 
+  useEffect(() => {
+    if (!questions || questions.length === 0) return;
+    setMine((cur) => {
+      let changed = false;
+      const next = { ...cur };
+      for (const q of questions) {
+        const recorded = answers[q.id]?.[uid];
+        if (recorded && !next[q.id]) {
+          next[q.id] = recorded;
+          changed = true;
+        }
+      }
+      return changed ? next : cur;
+    });
+  }, [questions, answers, uid]);
+
+  useEffect(() => {
+    if (!submitted && players.some((p) => p.uid === uid && Boolean(p.finishedAt))) {
+      setSubmitted(true);
+    }
+  }, [players, uid, submitted]);
+
   /* ---- clock ------------------------------------------------------------- */
 
   useEffect(() => {

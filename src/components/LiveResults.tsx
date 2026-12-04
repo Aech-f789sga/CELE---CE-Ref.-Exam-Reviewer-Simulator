@@ -200,7 +200,12 @@ export function LiveResults({ room, players, answers, reactions, uid, onExit }: 
         ) : (
           <>
             <h2 className="mt-3 font-arnie text-xl font-bold" style={{ color: themeConfig.textPrimary }}>
-              {standings[0]?.name ?? 'Nobody'} wins
+              {standings.length > 1 &&
+              standings[0] &&
+              standings[1] &&
+              standings[0].correct === standings[1].correct
+                ? 'Draw — level at the top'
+                : `${standings[0]?.name ?? 'Nobody'} wins`}
             </h2>
             <p className="mt-1 text-[12.5px]" style={{ color: themeConfig.textSecondary }}>
               {standings.length > 1 &&

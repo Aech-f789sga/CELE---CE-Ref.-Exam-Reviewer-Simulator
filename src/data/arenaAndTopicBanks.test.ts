@@ -42,6 +42,7 @@ import {
   advanceArenaRound,
   createTeamState,
   getArenaRoundDurationSec,
+  getEffectiveRoundRemainingSec,
   getSequentialAttackMultiplier,
   resolveAnswerSubmission,
   resolveSkillCast,
@@ -49,7 +50,7 @@ import {
 import { shouldCloseLiveRoom, type LivePlayer } from './liveRoom';
 import { normalizeLoadedProfile } from '../services/arenaProfile';
 import { APPRAISAL_DURATION_MS, createInitialArenaBattleState } from '../services/arenaRooms';
-import type { ArenaBattleState, SkillRarity } from './arenaTypes';
+import type { ArenaBattleState, SkillEffectType, SkillRarity } from './arenaTypes';
 
 test('topicBanks: every topic has keyed or pending items and drill planning sums cleanly', () => {
   assert.equal(TOPICS.length, 52);
@@ -802,4 +803,308 @@ test('arenaCombat: subject round timers (PSAD/HPGE 4.8m, MSTC 4m) and 2v2 wave a
   assert.equal(nextMstc.roundDurationSec, 240);
   const nextHpge = advanceArenaRound(nextMstc, 5, 60000, 'HPGE');
   assert.equal(nextHpge.roundDurationSec, 288);
+});
+
+test('arenaCatalog: 648 unique non-repetitive skill names and all 30 SkillEffectTypes covered', () => {
+  assert.equal(ARENA_SKILLS.length, 648);
+  assert.ok(ARENA_SKILLS.length <= 750);
+
+  const uniqueNames = new Set(ARENA_SKILLS.map((s) => s.name));
+  assert.equal(uniqueNames.size, ARENA_SKILLS.length, 'All 648 skill names must be unique');
+
+  for (const sk of ARENA_SKILLS) {
+    assert.ok(
+      !/\((?:Apprentice|Adept|Vanguard|Archon|Transcendent|I{1,3})\s*·/i.test(sk.name),
+      `Skill ${sk.id} still uses repetitive parenthetical tier tag: "${sk.name}"`
+    );
+  }
+
+  const allEffects: SkillEffectType[] = [
+    'GLITCH_ENEMY',
+    'HASTE_ENEMY_CLOCK',
+    'REVEAL_ANSWER',
+    'HINT_SELF',
+    'HINT_ALLIES',
+    'DEFLECT_SHIELD',
+    'BOUNCE_THORNS',
+    'POWER_STRIKE',
+    'PIERCE_ARMOR',
+    'CRIT_SURGE',
+    'TEAM_HEAL',
+    'TEAM_BARRIER',
+    'MANA_SURGE',
+    'MANA_DRAIN',
+    'COOLDOWN_RESET',
+    'COUNTER_AMPLIFY',
+    'SILENCE_ENEMY',
+    'CLEANSE_TEAM',
+    'EXECUTE_STRIKE',
+    'LIFESTEAL_STRIKE',
+    'BURN_DOT',
+    'SPEED_CAST',
+    'STASIS_GUARD',
+    'DOMAIN_EXPANSION',
+    'LOCKOUT_BREAKER',
+    'TEAM_MP_SURGE',
+    'CHAIN_OVERDRIVE',
+    'AEGIS_CONVERSION',
+    'OPTION_SCRAMBLE',
+    'GUARD_BREAK',
+  ];
+  const presentEffects = new Set(ARENA_SKILLS.map((s) => s.effectType));
+  for (const eff of allEffects) {
+    assert.ok(presentEffects.has(eff), `Missing effectType ${eff} in ARENA_SKILLS`);
+  }
+});
+
+test('arenaCombat: differentiated & 6 new unique skill effects, passives, monotonic Clock Haste, and totalSolveMs', () => {
+  const mkFighter = (
+    uid: string,
+    team: 'red' | 'blue',
+    overrides?: {
+      roleId?: 'elf' extends never ? never : 'paladin' | 'chronomancer' | 'support' | 'fighter';
+      speciesId?: 'elf' | 'demon' | 'human';
+    }
+  ) => {
+    const base = createBotCombatPlayer(team, 0, 'Veteran');
+    return {
+      ...base,
+      uid,
+      name: uid,
+      mp: 300,
+      maxMp: 300,
+      totalSolveMs: 0,
+      appraisal: {
+        ...base.appraisal,
+        uid,
+        name: uid,
+        roleId: overrides?.roleId ?? ('fighter' as const),
+        speciesId: overrides?.speciesId ?? ('elf' as const),
+        stats: {
+          hp: 2000,
+          mp: 300,
+          atk: 50,
+          def: 20,
+          spd: 20,
+          intel: 50,
+          critPct: 0,
+          combatPower: 600,
+        },
+        equippedSkills: [],
+      },
+    };
+  };
+
+  const r1 = mkFighter('r1', 'red', { roleId: 'paladin', speciesId: 'demon' });
+  const r2 = mkFighter('r2', 'red', { roleId: 'chronomancer', speciesId: 'elf' });
+  const b1 = mkFighter('b1', 'blue', { roleId: 'fighter', speciesId: 'elf' });
+  const q = TOPIC_QUESTIONS[0];
+  const wrongChoice = q.options.find((o) => o.label !== q.correctAnswer)!.label;
+  const noCrit = () => 0.99;
+
+  const baseState = (): ArenaBattleState => ({
+    status: 'live',
+    teamSizeCap: 2,
+    allowBots: false,
+    botCountPerTeam: 0,
+    botDifficulty: 'Veteran',
+    appraisalEndsAt: 1000,
+    roundIndex: 0,
+    roundStartedAt: 10_000,
+    roundDurationSec: 240,
+    roundHitSequence: [],
+    roundPlayerResults: {},
+    roundClaimedBy: null,
+    roundClaimedTeam: null,
+    roundSummaryText: null,
+    winnerTeam: null,
+    red: { ...createTeamState([r1, r2]), hp: 3000, maxHp: 4000, barrierHp: 0 },
+    blue: { ...createTeamState([b1]), hp: 2000, maxHp: 2000, barrierHp: 120 },
+    players: { r1, r2, b1 },
+    logs: [],
+    updatedAt: 10_000,
+  });
+
+  const equipOne = (st: ArenaBattleState, uid: string, effType: SkillEffectType) => {
+    const sk = ARENA_SKILLS.find((s) => s.effectType === effType)!;
+    return {
+      sk,
+      state: {
+        ...st,
+        players: {
+          ...st.players,
+          [uid]: {
+            ...st.players[uid],
+            appraisal: {
+              ...st.players[uid].appraisal,
+              equippedSkills: [
+                {
+                  id: sk.id,
+                  name: sk.name,
+                  rarity: sk.rarity,
+                  roleId: sk.roleId,
+                  level: 1,
+                  isOffRole: false,
+                  effectiveMagnitude: sk.baseMagnitude,
+                },
+              ],
+            },
+          },
+        },
+      },
+    };
+  };
+
+  // 1) EXECUTE_STRIKE scales higher when enemy HP <= 50%
+  const { sk: execSk, state: execHiSt } = equipOne(baseState(), 'r1', 'EXECUTE_STRIKE');
+  const execHi = resolveSkillCast(execHiSt, 'r1', execSk.id, q, 12_000);
+  const lowSt = { ...execHiSt, blue: { ...execHiSt.blue, hp: 900, maxHp: 2000 } };
+  const execLo = resolveSkillCast(lowSt, 'r1', execSk.id, q, 12_000);
+  assert.ok(execLo.nextState.red.nextStrikeBonus > execHi.nextState.red.nextStrikeBonus);
+
+  // 2) LIFESTEAL_STRIKE heals attacker team based on hit damage & SPEED_CAST refunds MP
+  const { sk: lsSk, state: lsSt } = equipOne(baseState(), 'r1', 'LIFESTEAL_STRIKE');
+  const afterLs = resolveSkillCast(lsSt, 'r1', lsSk.id, q, 12_000);
+  assert.ok((afterLs.nextState.red.lifestealPct ?? 0) > 0);
+  const lsHit = resolveAnswerSubmission(afterLs.nextState, 'r2', q.correctAnswer, q, 15_000, noCrit);
+  assert.ok(lsHit.nextState.red.hp > afterLs.nextState.red.hp);
+  assert.equal(lsHit.nextState.players.r2.totalSolveMs, 5_000);
+
+  const { sk: spdSk, state: spdSt } = equipOne(baseState(), 'r1', 'SPEED_CAST');
+  const afterSpd = resolveSkillCast(spdSt, 'r1', spdSk.id, q, 12_000);
+  assert.ok(afterSpd.nextState.players.r1.mp > 300 - spdSk.manaCost);
+  assert.equal(afterSpd.nextState.red.bonusCritPct, 12);
+
+  // 3) MANA_DRAIN drains enemy MP & BURN_DOT deals immediate + round-end Burn tick
+  const { sk: mdSk, state: mdSt } = equipOne(baseState(), 'r1', 'MANA_DRAIN');
+  const afterMd = resolveSkillCast(mdSt, 'r1', mdSk.id, q, 12_000);
+  assert.ok(afterMd.nextState.players.b1.mp < 300);
+
+  const { sk: burnSk, state: burnSt } = equipOne(baseState(), 'r1', 'BURN_DOT');
+  const afterBurn = resolveSkillCast(burnSt, 'r1', burnSk.id, q, 12_000);
+  assert.ok(afterBurn.nextState.blue.burnDamage > 0);
+  const blueHpBeforeRound2 = afterBurn.nextState.blue.hp + afterBurn.nextState.blue.barrierHp;
+  const round2 = advanceArenaRound(afterBurn.nextState, 5, 20_000);
+  assert.ok(round2.blue.hp + round2.blue.barrierHp < blueHpBeforeRound2);
+  assert.equal(round2.blue.burnDamage, 0);
+
+  // 4) STASIS_GUARD cleanses glitch/silence/scramble & Paladin Sacred Vow triggers on TEAM_BARRIER
+  const debuffed = {
+    ...baseState(),
+    red: {
+      ...baseState().red,
+      glitchedUntil: 99_000,
+      silencedUntil: 99_000,
+      scrambleUntil: 99_000,
+    },
+  };
+  const { sk: stasisSk, state: stasisSt } = equipOne(debuffed, 'r1', 'STASIS_GUARD');
+  const afterStasis = resolveSkillCast(stasisSt, 'r1', stasisSk.id, q, 12_000);
+  assert.equal(afterStasis.nextState.red.glitchedUntil, 0);
+  assert.equal(afterStasis.nextState.red.silencedUntil, 0);
+  assert.equal(afterStasis.nextState.red.scrambleUntil, 0);
+  assert.ok(afterStasis.nextState.red.hp > stasisSt.red.hp); // Paladin Sacred Vow +35 HP
+
+  const { sk: barSk, state: barSt } = equipOne(baseState(), 'r1', 'TEAM_BARRIER');
+  const afterBar = resolveSkillCast(barSt, 'r1', barSk.id, q, 12_000);
+  assert.equal(afterBar.nextState.red.hp, 3035);
+
+  // 5) New skills: LOCKOUT_BREAKER, TEAM_MP_SURGE, CHAIN_OVERDRIVE, AEGIS_CONVERSION, OPTION_SCRAMBLE, GUARD_BREAK
+  const missedR1 = resolveAnswerSubmission(baseState(), 'r1', wrongChoice, q, 11_000);
+  const missedRed = resolveAnswerSubmission(missedR1.nextState, 'r2', wrongChoice, q, 11_500);
+  assert.equal(missedRed.nextState.red.lockedOutRound, 0);
+  const { sk: lbSk, state: lbSt } = equipOne(missedRed.nextState, 'r2', 'LOCKOUT_BREAKER');
+  const afterLb = resolveSkillCast(lbSt, 'r2', lbSk.id, q, 12_000);
+  assert.equal(afterLb.nextState.red.lockedOutRound, null);
+  assert.equal(afterLb.nextState.roundPlayerResults?.r1, undefined);
+  assert.equal(afterLb.nextState.roundPlayerResults?.r2, undefined);
+
+  const lowMpSt = {
+    ...baseState(),
+    players: {
+      ...baseState().players,
+      r1: { ...r1, mp: 100 },
+      r2: { ...r2, mp: 100 },
+    },
+  };
+  const { sk: mpSk, state: mpSt } = equipOne(lowMpSt, 'r1', 'TEAM_MP_SURGE');
+  const afterMp = resolveSkillCast(mpSt, 'r1', mpSk.id, q, 12_000);
+  assert.ok(afterMp.nextState.players.r2.mp > 100);
+
+  const { sk: chainSk, state: chainSt } = equipOne(
+    { ...baseState(), players: { ...baseState().players, r2: { ...r2, skillsCast: 2 } } },
+    'r1',
+    'CHAIN_OVERDRIVE'
+  );
+  const afterChain = resolveSkillCast(chainSt, 'r1', chainSk.id, q, 12_000);
+  assert.ok(afterChain.nextState.red.nextStrikeBonus >= 0.45);
+
+  const { sk: aegisSk, state: aegisSt } = equipOne(baseState(), 'r1', 'AEGIS_CONVERSION');
+  const afterAegis = resolveSkillCast(aegisSt, 'r1', aegisSk.id, q, 12_000);
+  assert.equal(afterAegis.nextState.red.deflectHealPct, 50);
+  const blockedHit = resolveAnswerSubmission(
+    {
+      ...afterAegis.nextState,
+      players: { ...afterAegis.nextState.players, r1: { ...afterAegis.nextState.players.r1, mp: 100 } },
+    },
+    'b1',
+    q.correctAnswer,
+    q,
+    13_000,
+    noCrit
+  );
+  assert.ok(blockedHit.nextState.players.r1.mp > 100); // +15 MP Aegis conversion
+
+  const { sk: scrSk, state: scrSt } = equipOne(baseState(), 'r1', 'OPTION_SCRAMBLE');
+  const afterScr = resolveSkillCast(scrSt, 'r1', scrSk.id, q, 12_000);
+  assert.ok((afterScr.nextState.blue.scrambleUntil ?? 0) > 12_000);
+
+  const { sk: gbSk, state: gbSt } = equipOne(
+    { ...baseState(), blue: { ...baseState().blue, barrierHp: 250, deflectPct: 50, bouncePct: 30 } },
+    'r1',
+    'GUARD_BREAK'
+  );
+  const afterGb = resolveSkillCast(gbSt, 'r1', gbSk.id, q, 12_000);
+  assert.equal(afterGb.nextState.blue.barrierHp, 0);
+  assert.equal(afterGb.nextState.blue.deflectPct, 0);
+  assert.equal(afterGb.nextState.blue.bouncePct, 0);
+
+  // 6) Chronomancer Temporal Flux triggers on round 3 (nextIndex 2) & reduces cooldowns by 1
+  const chronoRound2 = {
+    ...baseState(),
+    roundIndex: 1,
+    players: {
+      ...baseState().players,
+      r2: { ...r2, cooldowns: { sig_power_common: 4 } },
+    },
+  };
+  const chronoRound3 = advanceArenaRound(chronoRound2, 5, 25_000);
+  assert.equal(chronoRound3.roundIndex, 2);
+  assert.equal(chronoRound3.players.r2.cooldowns.sig_power_common, 3);
+
+  // 7) Demon Soul Siphon heals ONLY on team's first strike of the round
+  const firstHit = resolveAnswerSubmission(baseState(), 'r1', q.correctAnswer, q, 12_000, noCrit);
+  assert.ok(firstHit.nextState.players.r1.healingDone > 0);
+  const secondHit = resolveAnswerSubmission(
+    { ...firstHit.nextState, players: { ...firstHit.nextState.players, r2: { ...r2, appraisal: { ...r2.appraisal, speciesId: 'demon' } } } },
+    'r2',
+    q.correctAnswer,
+    q,
+    13_000,
+    noCrit
+  );
+  assert.equal(secondHit.nextState.players.r2.healingDone, 0);
+
+  // 8) Clock Haste monotonic countdown (never jumps backward when haste expires)
+  const hastedTeam = {
+    clockHasteStartAt: 20_000,
+    clockHasteUntil: 25_000,
+    clockHasteFactor: 2.0,
+    clockPenaltySec: 0,
+  };
+  const remDuring = getEffectiveRoundRemainingSec(240, 10_000, hastedTeam, 24_000);
+  const remAtEnd = getEffectiveRoundRemainingSec(240, 10_000, hastedTeam, 25_000);
+  const remAfter = getEffectiveRoundRemainingSec(240, 10_000, hastedTeam, 26_000);
+  assert.ok(remAtEnd <= remDuring && remAfter <= remAtEnd);
+  assert.equal(remAfter, 219); // 16s elapsed + 5s extra haste = 21s drained => 219s
 });
