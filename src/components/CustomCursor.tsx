@@ -26,6 +26,20 @@ export const CustomCursor: React.FC = () => {
   const circleRef = useRef<HTMLDivElement>(null);
   const posRef = useRef<{ x: number; y: number }>({ x: -100, y: -100 });
 
+  const isCustomCursorEnabled = !isTouchDevice && !isFluent;
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (isCustomCursorEnabled && visible) {
+      root.classList.add('custom-cursor-active');
+    } else {
+      root.classList.remove('custom-cursor-active');
+    }
+    return () => {
+      root.classList.remove('custom-cursor-active');
+    };
+  }, [isCustomCursorEnabled, visible]);
+
   useEffect(() => {
     // Disable on touch devices to avoid ghost circles or interfering with touch gestures
     const checkTouch = () => {
@@ -43,19 +57,26 @@ export const CustomCursor: React.FC = () => {
       }
     };
 
-    const handleMouseMove = (e: MouseEvent) => {
-      if (!visible) setVisible(true);
-      updatePosition(e.clientX, e.clientY);
+    const handlePointerOrMouseMove = (clientX: number, clientY: number, target: EventTarget | null) => {
+      setVisible((prev) => (prev ? prev : true));
+      updatePosition(clientX, clientY);
 
-      // Check whether target or its ancestor is interactive
-      const target = e.target as HTMLElement | null;
-      if (target) {
-        const clickable = target.closest(
+      const el = target as HTMLElement | null;
+      if (el && typeof el.closest === 'function') {
+        const clickable = el.closest(
           'a, button, input, textarea, select, [role="button"], label, [data-clickable="true"], .cursor-pointer'
         );
-        const hovering = !!clickable;
-        setIsHovering(hovering);
+        setIsHovering(!!clickable);
       }
+    };
+
+    const handleMouseMove = (e: MouseEvent) => {
+      handlePointerOrMouseMove(e.clientX, e.clientY, e.target);
+    };
+
+    const handlePointerMove = (e: PointerEvent) => {
+      if (e.pointerType === 'touch') return;
+      handlePointerOrMouseMove(e.clientX, e.clientY, e.target);
     };
 
     const handleMouseDown = () => setIsMouseDown(true);
@@ -68,6 +89,7 @@ export const CustomCursor: React.FC = () => {
     };
 
     window.addEventListener('mousemove', handleMouseMove, { passive: true });
+    window.addEventListener('pointermove', handlePointerMove, { passive: true });
     window.addEventListener('mousedown', handleMouseDown, { passive: true });
     window.addEventListener('mouseup', handleMouseUp, { passive: true });
     document.addEventListener('mouseleave', handleMouseLeave);
@@ -75,12 +97,13 @@ export const CustomCursor: React.FC = () => {
 
     return () => {
       window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('mousedown', handleMouseDown);
       window.removeEventListener('mouseup', handleMouseUp);
       document.removeEventListener('mouseleave', handleMouseLeave);
       document.removeEventListener('mouseenter', handleMouseEnter);
     };
-  }, [visible]);
+  }, []);
 
   // Re-apply position after any React re-render so it never gets wiped out
   useEffect(() => {
@@ -89,10 +112,7 @@ export const CustomCursor: React.FC = () => {
     }
   });
 
-  if (isTouchDevice) return null;
-  // Fluent 2 keeps the native pointer — the inverted reticle is a 3D-theme
-  // signature and would fight the flat Fluent surfaces.
-  if (isFluent) return null;
+  if (!isCustomCursorEnabled) return null;
 
   return (
     <div
