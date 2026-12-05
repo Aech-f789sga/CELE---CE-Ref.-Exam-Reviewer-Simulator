@@ -8,7 +8,9 @@ import {
   addTopic,
   clearSetProgress,
   collectKnownCoveredTopics,
+  computeEffectiveSetCounts,
   computeOverall,
+  computeRangeProgress,
   computeSetStats,
   computeTopicStats,
   daysUntil,
@@ -18,6 +20,7 @@ import {
   findFirstUnansweredItem,
   loadProgress,
   loadSetScrollTop,
+  markAllSetAnswered,
   moveSet,
   moveTopic,
   nextUnlabeledRangeStart,
@@ -34,6 +37,7 @@ import {
   setItemDifficulty,
   setProgressFor,
   setTopicDeadline,
+  setTopicRangeTarget,
   setsForTopic,
   solvedOn,
   toggleAnswered,
@@ -744,6 +748,75 @@ test('upsertSetTopicRange labels item ranges cleanly, splits overlaps, merges ad
     });
   }
 });
+
+test('custom range targetCount adjusts set/topic totals, daily pace, capping, and unanswered jump', () => {
+  const now = new Date(2026, 11, 1);
+  let store = emptyStore();
+  const curriculum = resolveCurriculum(store, false);
+  const mstcSet = setsForTopic('ut-mstc', curriculum.sets)[0];
+  const topicIds = curriculum.topics.map((t) => t.id);
+
+  // 50 items over 10 days => initially 5/day
+  store = setItemCount(store, mstcSet, 50, now);
+  store = setTopicDeadline(store, 'ut-mstc', '2026-12-11', now);
+  assert.equal(computeTopicStats('ut-mstc', store, now, curriculum.sets).perDay, 5);
+  assert.equal(computeTopicStats('ut-mstc', store, now, curriculum.sets).todayTarget, 5);
+
+  // Set custom targets: 10 of 30 in Matrices, 10 of 20 in Vectors -> effective total = 20, pace drops to 2/day
+  store = upsertSetTopicRange(store, mstcSet, 1, 30, 'Matrices', 10);
+  store = upsertSetTopicRange(store, mstcSet, 31, 50, 'Vectors', 10);
+
+  let setStats = computeSetStats(mstcSet, store);
+  assert.equal(setStats.rawTotal, 50);
+  assert.equal(setStats.total, 20);
+  assert.equal(setStats.remaining, 20);
+  assert.equal(setStats.hasCustomTargets, true);
+
+  let topicStats = computeTopicStats('ut-mstc', store, now, curriculum.sets);
+  assert.equal(topicStats.totalItems, 20);
+  assert.equal(topicStats.rawTotalItems, 50);
+  assert.equal(topicStats.perDay, 2);
+  assert.equal(topicStats.todayTarget, 2);
+  assert.equal(topicStats.leftToday, 2);
+  assert.equal(computeOverall(store, topicIds, now, curriculum.sets).todayTarget, 2);
+
+  // Editing range target inline adjusts daily recommendation cleanly
+  const matricesRange = setProgressFor(store, mstcSet).topicRanges![0];
+  store = setTopicRangeTarget(store, mstcSet, matricesRange.id, 20);
+  assert.equal(computeTopicStats('ut-mstc', store, now, curriculum.sets).totalItems, 30);
+  assert.equal(computeTopicStats('ut-mstc', store, now, curriculum.sets).perDay, 3);
+
+  // Reset back to 10 for Matrices, then solve 12 items inside Matrices (1..12)
+  store = setTopicRangeTarget(store, mstcSet, matricesRange.id, 10);
+  for (let i = 1; i <= 12; i += 1) {
+    store = toggleAnswered(store, mstcSet, i, now);
+  }
+
+  // Matrices reached its 10-item quota (extra 2 do NOT reduce Vectors's 10 remaining items)
+  setStats = computeSetStats(mstcSet, store);
+  assert.equal(setStats.answered, 10);
+  assert.equal(setStats.rawAnswered, 12);
+  assert.equal(setStats.remaining, 10);
+  assert.equal(setStats.percent, 50);
+
+  const curSet = setProgressFor(store, mstcSet);
+  const rp0 = computeRangeProgress(curSet, curSet.topicRanges![0]);
+  assert.equal(rp0.isComplete, true);
+  assert.equal(rp0.target, 10);
+  assert.equal(rp0.answered, 12);
+
+  // findFirstUnansweredItem skips satisfied Matrices (1..30) and points straight to item 31 (Vectors)
+  assert.equal(findFirstUnansweredItem(curSet.itemCount, curSet.answered, curSet.topicRanges), 31);
+
+  // Marking all done records only the remaining effective delta (+10 -> 20 total solved today), not +38
+  store = markAllSetAnswered(store, mstcSet, now);
+  topicStats = computeTopicStats('ut-mstc', store, now, curriculum.sets);
+  assert.equal(topicStats.isComplete, true);
+  assert.equal(topicStats.remaining, 0);
+  assert.equal(topicStats.solvedToday, 20);
+  assert.equal(topicStats.leftToday, 0);
+});
+
 
 
 

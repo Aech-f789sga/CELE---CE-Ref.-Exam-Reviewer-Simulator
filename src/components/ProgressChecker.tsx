@@ -38,6 +38,7 @@ import {
   clearSetProgress,
   collectKnownCoveredTopics,
   computeOverall,
+  computeRangeProgress,
   computeSetStats,
   computeTopicStats,
   daysUntil,
@@ -63,6 +64,7 @@ import {
   setProgressFor,
   setSetNote,
   setTopicDeadline,
+  setTopicRangeTarget,
   setsForTopic,
   toggleAnswered,
   todayKey,
@@ -73,6 +75,7 @@ import {
   type ProgressStore,
   type ReviewAreaId,
   type ReviewTopic,
+  type SetTopicRange,
   type TopicStats,
 } from '../data/progressChecker';
 import {
@@ -329,7 +332,11 @@ function SetCard({
             className="font-tech-mono tabular-nums text-xs font-bold"
             style={{ color: done ? '#16a34a' : palette.muted }}
           >
-            {stats.total === 0 ? 'set items' : `${stats.percent}%`}
+            {stats.total === 0 && stats.rawTotal === 0
+              ? 'set items'
+              : stats.hasCustomTargets && stats.rawTotal > stats.total
+              ? `${stats.percent}% · of ${stats.rawTotal}`
+              : `${stats.percent}%`}
           </span>
         </div>
 
@@ -450,11 +457,34 @@ function SetDetail({
     set.itemCount > 0 ? String(set.itemCount) : ''
   );
   const [rangeLabel, setRangeLabel] = useState('');
+  const [rangeTarget, setRangeTarget] = useState('');
+
+  const rangeSpanPreview = useMemo(() => {
+    if (set.itemCount <= 0) return 0;
+    const f = Number(rangeFrom);
+    const t = Number(rangeTo);
+    if (!Number.isFinite(f) || !Number.isFinite(t)) return 0;
+    const cf = Math.max(1, Math.min(set.itemCount, Math.round(f)));
+    const ct = Math.max(1, Math.min(set.itemCount, Math.round(t)));
+    return Math.abs(ct - cf) + 1;
+  }, [rangeFrom, rangeTo, set.itemCount]);
+
+  const rangeProgressByRangeId = useMemo(() => {
+    const map = new Map<string, ReturnType<typeof computeRangeProgress>>();
+    for (const r of ranges) {
+      map.set(r.id, computeRangeProgress(set, r));
+    }
+    return map;
+  }, [ranges, set]);
+
+  const findRangeForItem = (item: number): SetTopicRange | undefined =>
+    ranges.find((r) => item >= r.from && item <= r.to);
 
   useEffect(() => {
     if (set.itemCount <= 0) {
       setRangeFrom('1');
       setRangeTo('');
+      setRangeTarget('');
       return;
     }
     const nextStart = nextUnlabeledRangeStart(set.itemCount, ranges);
@@ -488,10 +518,22 @@ function SetDetail({
     const parsedFrom = Number(rangeFrom);
     const parsedTo = Number(rangeTo);
     if (!Number.isFinite(parsedFrom) || !Number.isFinite(parsedTo)) return;
-    const nextStore = upsertSetTopicRange(store, def, parsedFrom, parsedTo, label);
+    const parsedTarget =
+      rangeTarget.trim() !== '' && Number.isFinite(Number(rangeTarget))
+        ? Number(rangeTarget)
+        : null;
+    const nextStore = upsertSetTopicRange(
+      store,
+      def,
+      parsedFrom,
+      parsedTo,
+      label,
+      parsedTarget
+    );
     const nextRanges = setProgressFor(nextStore, def).topicRanges ?? [];
     onChange(nextStore);
     setRangeLabel('');
+    setRangeTarget('');
     setRangeFrom(String(nextUnlabeledRangeStart(set.itemCount, nextRanges)));
     setRangeTo(String(set.itemCount));
   };
@@ -508,7 +550,7 @@ function SetDetail({
       container.scrollTop = savedScroll;
       latestScrollTopRef.current = container.scrollTop;
     } else {
-      const targetItem = findFirstUnansweredItem(set.itemCount, set.answered);
+      const targetItem = findFirstUnansweredItem(set.itemCount, set.answered, ranges);
       if (targetItem && targetItem > 1) {
         const row = container.querySelector<HTMLTableRowElement>(
           `tr[data-item-number="${targetItem}"]`
@@ -553,6 +595,9 @@ function SetDetail({
             </p>
             <p className="font-mono text-[0.8rem]" style={{ color: palette.muted }}>
               {stats.answered}/{stats.total} answered · {stats.percent}%
+              {stats.hasCustomTargets && stats.rawTotal > stats.total
+                ? ` · scoped from ${stats.rawTotal} items`
+                : ''}
             </p>
           </div>
           <button
@@ -684,6 +729,28 @@ function SetDetail({
                       <option key={topicName} value={topicName} />
                     ))}
                   </datalist>
+                  <div className="flex items-center gap-1.5">
+                    <label
+                      htmlFor={`range-target-${def.id}`}
+                      className="text-[0.72rem] font-bold uppercase tracking-wide whitespace-nowrap"
+                      style={{ color: palette.muted }}
+                      title="Optional: set how many items you plan to answer from this topic range"
+                    >
+                      Goal
+                    </label>
+                    <input
+                      id={`range-target-${def.id}`}
+                      type="number"
+                      min={0}
+                      max={Math.max(0, rangeSpanPreview)}
+                      value={rangeTarget}
+                      onChange={(e) => setRangeTarget(e.target.value)}
+                      placeholder={rangeSpanPreview > 0 ? `All (${rangeSpanPreview})` : 'All'}
+                      aria-label="Target items to answer in range"
+                      className="w-20 px-2 py-1 rounded-lg border font-mono tabular-nums text-[0.8rem] text-center"
+                      style={{ borderColor: palette.border, backgroundColor: palette.card, color: palette.text }}
+                    />
+                  </div>
                   <button
                     type="submit"
                     disabled={!rangeLabel.trim()}
@@ -695,38 +762,101 @@ function SetDetail({
                 </form>
 
                 {ranges.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {ranges.map((r) => (
-                      <span
-                        key={r.id}
-                        className="inline-flex items-center gap-1 rounded-lg border pl-2 pr-1 py-0.5 text-[0.75rem]"
-                        style={{ borderColor: palette.border, backgroundColor: palette.card }}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => scrollToItem(r.from)}
-                          title={`Jump to item ${r.from}`}
-                          className="font-semibold cursor-pointer hover:underline text-left"
-                          style={{ color: palette.text }}
+                  <div className="space-y-1.5 pt-0.5">
+                    {ranges.map((r) => {
+                      const rp = rangeProgressByRangeId.get(r.id) ?? computeRangeProgress(set, r);
+                      return (
+                        <div
+                          key={r.id}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-[0.78rem]"
+                          style={{
+                            borderColor: rp.isComplete ? '#16a34a66' : palette.border,
+                            backgroundColor: rp.isComplete ? 'rgba(22, 163, 74, 0.08)' : palette.card,
+                          }}
                         >
-                          <span className="font-tech-mono tabular-nums" style={{ color: palette.accent }}>
-                            {r.from === r.to ? r.from : `${r.from}–${r.to}`}
-                          </span>
-                          {' · '}
-                          {r.topicLabel}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onChange(removeSetTopicRange(store, def, r.id))}
-                          aria-label={`Remove topic range ${r.from}–${r.to} ${r.topicLabel}`}
-                          title="Remove range"
-                          className="p-0.5 rounded hover:opacity-75 cursor-pointer"
-                          style={{ color: palette.muted }}
-                        >
-                          <X className="w-3 h-3" />
-                        </button>
-                      </span>
-                    ))}
+                          <button
+                            type="button"
+                            onClick={() => scrollToItem(r.from)}
+                            title={`Jump to item ${r.from}`}
+                            className="font-semibold cursor-pointer hover:underline text-left flex items-center gap-1.5 min-w-0"
+                            style={{ color: palette.text }}
+                          >
+                            <span className="font-tech-mono tabular-nums shrink-0" style={{ color: palette.accent }}>
+                              {r.from === r.to ? r.from : `${r.from}–${r.to}`}
+                            </span>
+                            <span className="truncate">{r.topicLabel}</span>
+                          </button>
+
+                          <div className="flex items-center gap-2 ml-auto shrink-0">
+                            <span
+                              className="font-tech-mono tabular-nums text-[0.72rem] font-bold"
+                              style={{ color: rp.isComplete ? '#16a34a' : palette.muted }}
+                              title={
+                                rp.isCustomTarget
+                                  ? `${rp.answered} solved of ${rp.target} target items (${rp.span} in range)`
+                                  : `${rp.answered} solved of ${rp.span} items in range`
+                              }
+                            >
+                              {rp.answered}/{rp.target}
+                              {rp.isCustomTarget ? ` (of ${rp.span})` : ''}
+                              {rp.isComplete ? ' ✓' : ''}
+                            </span>
+
+                            <div className="flex items-center gap-1">
+                              <span className="text-[0.68rem] font-semibold" style={{ color: palette.muted }}>
+                                Goal
+                              </span>
+                              <input
+                                type="number"
+                                min={0}
+                                max={rp.span}
+                                value={r.targetCount ?? rp.span}
+                                onChange={(e) => {
+                                  const raw = e.target.value;
+                                  onChange(
+                                    setTopicRangeTarget(
+                                      store,
+                                      def,
+                                      r.id,
+                                      raw.trim() === '' ? null : Number(raw)
+                                    )
+                                  );
+                                }}
+                                aria-label={`Target items for ${r.topicLabel} ${r.from} to ${r.to}`}
+                                className="w-14 px-1.5 py-0.5 rounded border font-mono tabular-nums text-[0.75rem] text-center"
+                                style={{
+                                  borderColor: palette.border,
+                                  backgroundColor: palette.subtle,
+                                  color: palette.text,
+                                }}
+                              />
+                              {rp.isCustomTarget && (
+                                <button
+                                  type="button"
+                                  onClick={() => onChange(setTopicRangeTarget(store, def, r.id, null))}
+                                  className="px-1.5 py-0.5 rounded text-[0.68rem] font-semibold underline cursor-pointer"
+                                  style={{ color: palette.muted }}
+                                  title={`Reset target to all ${rp.span} items`}
+                                >
+                                  All
+                                </button>
+                              )}
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={() => onChange(removeSetTopicRange(store, def, r.id))}
+                              aria-label={`Remove topic range ${r.from}–${r.to} ${r.topicLabel}`}
+                              title="Remove range"
+                              className="p-0.5 rounded hover:opacity-75 cursor-pointer"
+                              style={{ color: palette.muted }}
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
               </>
@@ -774,7 +904,12 @@ function SetDetail({
                   {items.map((item, index) => {
                     const answered = set.answered.includes(item);
                     const level = set.difficulty[item];
-                    const coveredTopic = findCoveredTopicForItem(ranges, item);
+                    const itemRange = findRangeForItem(item);
+                    const coveredTopic = itemRange?.topicLabel ?? findCoveredTopicForItem(ranges, item);
+                    const rangeProg = itemRange ? rangeProgressByRangeId.get(itemRange.id) : undefined;
+                    const rangeQuotaMet = Boolean(
+                      !answered && rangeProg?.isCustomTarget && rangeProg.isComplete
+                    );
                     return (
                       <tr
                         key={item}
@@ -782,6 +917,7 @@ function SetDetail({
                         style={{
                           backgroundColor: index % 2 === 0 ? 'transparent' : `${palette.border}55`,
                           borderTop: `1px solid ${palette.border}`,
+                          opacity: rangeQuotaMet ? 0.65 : 1,
                         }}
                       >
                         <td className="px-3 py-1.5 font-mono tabular-nums" style={{ color: palette.muted }}>
@@ -837,7 +973,16 @@ function SetDetail({
                             )}
                           </div>
                         </td>
-                        <td className="px-3 py-1.5 text-right">
+                        <td className="px-3 py-1.5 text-right whitespace-nowrap">
+                          {rangeQuotaMet && (
+                            <span
+                              className="mr-1.5 text-[0.68rem] font-semibold"
+                              style={{ color: '#16a34a' }}
+                              title="Topic range goal already met"
+                            >
+                              Goal met
+                            </span>
+                          )}
                           <button
                             type="button"
                             onClick={() => onChange(toggleAnswered(store, def, item))}
@@ -979,8 +1124,14 @@ function TopicSection({
         <span
           className="font-tech-mono tabular-nums text-sm font-semibold"
           style={{ color: palette.muted }}
+          title={
+            stats.rawTotalItems > stats.totalItems
+              ? `Goal: ${stats.totalItems} items (scoped from ${stats.rawTotalItems} total handout items)`
+              : undefined
+          }
         >
           {stats.answered}/{stats.totalItems} ({stats.percent}%)
+          {stats.rawTotalItems > stats.totalItems ? ` · of ${stats.rawTotalItems}` : ''}
         </span>
         <span
           className="ml-auto text-xs font-bold"

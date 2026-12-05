@@ -29,6 +29,7 @@ function makeStats(overrides: Partial<TopicStats> = {}): TopicStats {
   return {
     topicId: 'algebra',
     totalItems: 20,
+    rawTotalItems: 20,
     answered: 0,
     remaining: 20,
     percent: 0,
@@ -330,4 +331,23 @@ test('computeDifficultyFocusAnalytics ranks Topics and Covered Subtopics across 
   assert.equal(mstcEasy[0].label, 'Logarithms');
   assert.equal(mstcEasy[0].counts.easy, 4);
 });
+
+test('computeDailyTrend adjusts daily targets when probset ranges specify custom targetCount', () => {
+  const day1 = new Date(2026, 11, 1);
+  let store = emptyStore();
+  const curriculum = resolveCurriculum(store, false);
+  const mstcSet = setsForTopic('ut-mstc', curriculum.sets)[0];
+
+  store = setItemCount(store, mstcSet, 100, day1);
+  store = setTopicDeadline(store, 'ut-mstc', '2026-12-11', day1); // 10 days -> initially 10/day
+  assert.equal(computeDailyTrend(store, curriculum.topics, curriculum.sets, 'MSTC', 5, day1).todayTarget, 10);
+
+  // Scoped down to 20 + 10 = 30 items -> 3/day
+  store = upsertSetTopicRange(store, mstcSet, 1, 60, 'Algebra', 20);
+  store = upsertSetTopicRange(store, mstcSet, 61, 100, 'Trig', 10);
+  const trend = computeDailyTrend(store, curriculum.topics, curriculum.sets, 'MSTC', 5, day1);
+  assert.equal(trend.todayTarget, 3);
+  assert.equal(trend.points[4].target, 3);
+});
+
 

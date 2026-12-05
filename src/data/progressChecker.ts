@@ -176,6 +176,11 @@ export interface SetTopicRange {
   from: number;
   to: number;
   topicLabel: string;
+  /**
+   * Optional custom item goal within `[from, to]` (`0 <= targetCount <= span`).
+   * When omitted, every item in `[from, to]` counts toward set/topic totals and daily pace.
+   */
+  targetCount?: number;
 }
 
 /** One problem set's ledger. Item numbers are 1-based, as printed on paper. */
@@ -466,8 +471,21 @@ function sanitizeTopicRanges(raw: unknown, itemCount: number): SetTopicRange[] {
     const from = Math.max(1, minBound);
     const to = Math.min(itemCount, maxBound);
     if (from > to) continue;
+    const span = to - from + 1;
     const id = typeof entry.id === 'string' && entry.id.trim() ? entry.id.trim() : `rng-${from}-${to}-${i}`;
-    valid.push({ id, from, to, topicLabel: label });
+    const rawTarget = entry.targetCount;
+    let targetCount: number | undefined;
+    if (rawTarget !== undefined && rawTarget !== null && Number.isFinite(Number(rawTarget))) {
+      const clamped = Math.max(0, Math.min(span, Math.round(Number(rawTarget))));
+      if (clamped < span) targetCount = clamped;
+    }
+    valid.push({
+      id,
+      from,
+      to,
+      topicLabel: label,
+      ...(targetCount !== undefined ? { targetCount } : {}),
+    });
   }
   valid.sort((a, b) => a.from - b.from || a.to - b.to);
   return valid;
@@ -530,44 +548,220 @@ export function daysUntil(deadline?: string, now: Date = new Date()): number | n
   return Math.round((target.getTime() - today.getTime()) / 86_400_000);
 }
 
+export interface EffectiveSetCounts {
+  rawTotal: number;
+  rawAnswered: number;
+  effectiveTotal: number;
+  effectiveAnswered: number;
+  remaining: number;
+  hasCustomTargets: boolean;
+}
+
+/**
+ * Computes both the raw item count and the goal-adjusted effective count for a
+ * problem set. Labeled ranges with a `targetCount` count toward `effectiveTotal`
+ * up to that target (capping `effectiveAnswered` per range at its target so bonus
+ * solves inside one subtopic do not prematurely clear another), while unlabeled
+ * items count 1:1.
+ */
+export function computeEffectiveSetCounts(set: SetProgress): EffectiveSetCounts {
+  const rawTotal = Math.max(0, set.itemCount);
+  if (rawTotal <= 0) {
+    return {
+      rawTotal: 0,
+      rawAnswered: 0,
+      effectiveTotal: 0,
+      effectiveAnswered: 0,
+      remaining: 0,
+      hasCustomTargets: false,
+    };
+  }
+
+  const validAnswered = new Set<number>();
+  for (const n of set.answered) {
+    if (n >= 1 && n <= rawTotal) validAnswered.add(n);
+  }
+  const rawAnswered = validAnswered.size;
+
+  const ranges = sanitizeTopicRanges(set.topicRanges, rawTotal);
+  if (ranges.length === 0) {
+    return {
+      rawTotal,
+      rawAnswered,
+      effectiveTotal: rawTotal,
+      effectiveAnswered: rawAnswered,
+      remaining: Math.max(0, rawTotal - rawAnswered),
+      hasCustomTargets: false,
+    };
+  }
+
+  const covered = new Set<number>();
+  let effectiveTotal = 0;
+  let effectiveAnswered = 0;
+  let hasCustomTargets = false;
+
+  for (const r of ranges) {
+    let spanCount = 0;
+    let answeredInRange = 0;
+    for (let item = r.from; item <= r.to; item += 1) {
+      if (covered.has(item)) continue;
+      covered.add(item);
+      spanCount += 1;
+      if (validAnswered.has(item)) answeredInRange += 1;
+    }
+    if (spanCount === 0) continue;
+    const goal =
+      r.targetCount !== undefined
+        ? Math.max(0, Math.min(spanCount, Math.round(r.targetCount)))
+        : spanCount;
+    if (goal < spanCount) hasCustomTargets = true;
+    effectiveTotal += goal;
+    effectiveAnswered += Math.min(answeredInRange, goal);
+  }
+
+  for (let item = 1; item <= rawTotal; item += 1) {
+    if (covered.has(item)) continue;
+    effectiveTotal += 1;
+    if (validAnswered.has(item)) effectiveAnswered += 1;
+  }
+
+  return {
+    rawTotal,
+    rawAnswered,
+    effectiveTotal,
+    effectiveAnswered,
+    remaining: Math.max(0, effectiveTotal - effectiveAnswered),
+    hasCustomTargets,
+  };
+}
+
+export interface RangeProgressSummary {
+  span: number;
+  target: number;
+  answered: number;
+  effectiveAnswered: number;
+  remaining: number;
+  isComplete: boolean;
+  isCustomTarget: boolean;
+}
+
+/** Progress breakdown for a single `SetTopicRange` within a set. */
+export function computeRangeProgress(
+  set: SetProgress,
+  range: SetTopicRange
+): RangeProgressSummary {
+  if (set.itemCount <= 0) {
+    return {
+      span: 0,
+      target: 0,
+      answered: 0,
+      effectiveAnswered: 0,
+      remaining: 0,
+      isComplete: false,
+      isCustomTarget: false,
+    };
+  }
+  const from = Math.max(1, Math.min(set.itemCount, range.from));
+  const to = Math.max(1, Math.min(set.itemCount, range.to));
+  if (from > to) {
+    return {
+      span: 0,
+      target: 0,
+      answered: 0,
+      effectiveAnswered: 0,
+      remaining: 0,
+      isComplete: false,
+      isCustomTarget: false,
+    };
+  }
+  const span = to - from + 1;
+  const isCustomTarget =
+    range.targetCount !== undefined &&
+    Number.isFinite(range.targetCount) &&
+    Math.round(range.targetCount) < span;
+  const target = isCustomTarget
+    ? Math.max(0, Math.min(span, Math.round(range.targetCount!)))
+    : span;
+
+  const answeredSet = new Set(set.answered);
+  let answered = 0;
+  for (let item = from; item <= to; item += 1) {
+    if (answeredSet.has(item)) answered += 1;
+  }
+  const effectiveAnswered = Math.min(answered, target);
+  const remaining = Math.max(0, target - effectiveAnswered);
+  return {
+    span,
+    target,
+    answered,
+    effectiveAnswered,
+    remaining,
+    isComplete: answered >= target,
+    isCustomTarget,
+  };
+}
+
 export interface SetStats {
   total: number;
+  rawTotal: number;
   answered: number;
+  rawAnswered: number;
   remaining: number;
   percent: number;
+  hasCustomTargets: boolean;
   difficulties: Record<Difficulty, number>;
 }
 
 /** One problem set on its own, for the card grid inside an area. */
 export function computeSetStats(def: ProblemSetDef, store: ProgressStore): SetStats {
   const set = setProgressFor(store, def);
-  const answered = set.answered.filter((n) => n >= 1 && n <= set.itemCount).length;
+  const eff = computeEffectiveSetCounts(set);
   const difficulties: Record<Difficulty, number> = { easy: 0, medium: 0, hard: 0 };
   for (const [item, level] of Object.entries(set.difficulty)) {
     const n = Number(item);
     if (n >= 1 && n <= set.itemCount) difficulties[level] += 1;
   }
   return {
-    total: set.itemCount,
-    answered,
-    remaining: Math.max(0, set.itemCount - answered),
-    percent: set.itemCount > 0 ? Math.round((answered / set.itemCount) * 100) : 0,
+    total: eff.effectiveTotal,
+    rawTotal: eff.rawTotal,
+    answered: eff.effectiveAnswered,
+    rawAnswered: eff.rawAnswered,
+    remaining: eff.remaining,
+    percent:
+      eff.effectiveTotal > 0 ? Math.round((eff.effectiveAnswered / eff.effectiveTotal) * 100) : 0,
+    hasCustomTargets: eff.hasCustomTargets,
     difficulties,
   };
 }
 
 /**
- * Lowest 1-based item index that has not been marked answered yet, or `null`
- * when the set is empty or every item `1..itemCount` is already answered.
+ * Lowest 1-based item index that has not been marked answered yet (skipping
+ * items in custom-target ranges whose item goal is already reached), or `null`
+ * when the set is empty or every active item/goal is satisfied.
  */
 export function findFirstUnansweredItem(
   itemCount: number,
-  answered: readonly number[]
+  answered: readonly number[],
+  topicRanges?: readonly SetTopicRange[]
 ): number | null {
   if (itemCount <= 0) return null;
   const answeredSet = new Set(answered);
+  const cleanRanges = sanitizeTopicRanges(topicRanges, itemCount);
+
+  const satisfiedItems = new Set<number>();
+  for (const r of cleanRanges) {
+    if (r.targetCount === undefined) continue;
+    let count = 0;
+    for (let i = r.from; i <= r.to; i += 1) {
+      if (answeredSet.has(i)) count += 1;
+    }
+    if (count >= r.targetCount) {
+      for (let i = r.from; i <= r.to; i += 1) satisfiedItems.add(i);
+    }
+  }
+
   for (let item = 1; item <= itemCount; item += 1) {
-    if (!answeredSet.has(item)) return item;
+    if (!answeredSet.has(item) && !satisfiedItems.has(item)) return item;
   }
   return null;
 }
@@ -575,6 +769,7 @@ export function findFirstUnansweredItem(
 export interface TopicStats {
   topicId: string;
   totalItems: number;
+  rawTotalItems: number;
   answered: number;
   remaining: number;
   /** 0..100, rounded. */
@@ -610,15 +805,16 @@ export function computeTopicStats(
 ): TopicStats {
   const defs = sets.filter((s) => s.topicId === topicId);
   let totalItems = 0;
+  let rawTotalItems = 0;
   let answered = 0;
   const difficulties: Record<Difficulty, number> = { easy: 0, medium: 0, hard: 0 };
 
   for (const def of defs) {
     const set = setProgressFor(store, def);
-    totalItems += set.itemCount;
-    // Guard against a stale answered list outliving a reduced item count.
-    const valid = set.answered.filter((n) => n >= 1 && n <= set.itemCount);
-    answered += valid.length;
+    const eff = computeEffectiveSetCounts(set);
+    totalItems += eff.effectiveTotal;
+    rawTotalItems += eff.rawTotal;
+    answered += eff.effectiveAnswered;
     for (const [item, level] of Object.entries(set.difficulty)) {
       const n = Number(item);
       if (n >= 1 && n <= set.itemCount) difficulties[level] += 1;
@@ -629,7 +825,7 @@ export function computeTopicStats(
   const percent = totalItems > 0 ? Math.round((answered / totalItems) * 100) : 0;
   const deadline = store.topicDeadlines[topicId];
   const daysLeft = daysUntil(deadline, now);
-  const isComplete = totalItems > 0 && remaining === 0;
+  const isComplete = (totalItems > 0 || rawTotalItems > 0) && remaining === 0;
   const solvedToday = Math.max(0, store.dailySolvedByTopic?.[todayKey(now)]?.[topicId] ?? 0);
 
   let perDay: number | null = null;
@@ -670,6 +866,7 @@ export function computeTopicStats(
   return {
     topicId,
     totalItems,
+    rawTotalItems,
     answered,
     remaining,
     percent,
@@ -689,6 +886,7 @@ export function computeTopicStats(
 
 export interface OverallStats {
   totalItems: number;
+  rawTotalItems: number;
   answered: number;
   remaining: number;
   percent: number;
@@ -712,6 +910,7 @@ export function computeOverall(
 ): OverallStats {
   const totals: OverallStats = {
     totalItems: 0,
+    rawTotalItems: 0,
     answered: 0,
     remaining: 0,
     percent: 0,
@@ -729,6 +928,7 @@ export function computeOverall(
   for (const topicId of topicIds) {
     const stats = computeTopicStats(topicId, store, now, sets);
     totals.totalItems += stats.totalItems;
+    totals.rawTotalItems += stats.rawTotalItems;
     totals.answered += stats.answered;
     totals.remaining += stats.remaining;
     totals.dueToday += stats.perDay ?? 0;
@@ -834,8 +1034,8 @@ function withSet(
 ): ProgressStore {
   const current = setProgressFor(store, def);
   const updated = update(current);
-  const prevCount = current.answered.filter((n) => n >= 1 && n <= current.itemCount).length;
-  const nextCount = updated.answered.filter((n) => n >= 1 && n <= updated.itemCount).length;
+  const prevCount = computeEffectiveSetCounts(current).effectiveAnswered;
+  const nextCount = computeEffectiveSetCounts(updated).effectiveAnswered;
   const { dailySolved, dailySolvedByTopic } = recordDailySolvedDeltas(
     store,
     def,
@@ -857,6 +1057,23 @@ function withSet(
     delete nextStore.dailySolvedByTopic;
   }
   return nextStore;
+}
+
+/**
+ * Updates range metadata / quotas on a set without mutating `dailySolved`,
+ * because planning how many items to answer in a range is not solving items today.
+ */
+function withSetRanges(
+  store: ProgressStore,
+  def: ProblemSetDef,
+  update: (set: SetProgress) => SetProgress
+): ProgressStore {
+  const current = setProgressFor(store, def);
+  const updated = update(current);
+  return {
+    ...store,
+    sets: { ...store.sets, [def.id]: updated },
+  };
 }
 
 export function toggleAnswered(
@@ -1024,9 +1241,9 @@ export function collectKnownCoveredTopics(store: ProgressStore): string[] {
 }
 
 /**
- * Assigns `topicLabel` to items `[from, to]` inside `def`, splitting or trimming
- * any overlapping ranges so every item belongs to at most one specific topic
- * (preventing double-counting in analytics) and merging adjacent same-label spans.
+ * Assigns `topicLabel` (and optional custom `targetCount`) to items `[from, to]`
+ * inside `def`, splitting or trimming any overlapping ranges so every item
+ * belongs to at most one specific topic and merging adjacent same-label spans.
  */
 export function upsertSetTopicRange(
   store: ProgressStore,
@@ -1034,7 +1251,7 @@ export function upsertSetTopicRange(
   fromRaw: number,
   toRaw: number,
   topicLabelRaw: string,
-  now: Date = new Date()
+  targetCountRaw?: number | null
 ): ProgressStore {
   const label = topicLabelRaw.trim();
   if (!label) return store;
@@ -1046,96 +1263,163 @@ export function upsertSetTopicRange(
   const b = Math.max(1, Math.min(current.itemCount, Math.round(toRaw)));
   const from = Math.min(a, b);
   const to = Math.max(a, b);
+  const newSpan = to - from + 1;
+  let newTargetCount: number | undefined;
+  if (
+    targetCountRaw !== undefined &&
+    targetCountRaw !== null &&
+    Number.isFinite(Number(targetCountRaw))
+  ) {
+    const clamped = Math.max(0, Math.min(newSpan, Math.round(Number(targetCountRaw))));
+    if (clamped < newSpan) newTargetCount = clamped;
+  }
 
-  return withSet(
-    store,
-    def,
-    (set) => {
-      const existing = sanitizeTopicRanges(set.topicRanges, set.itemCount);
-      const splitPieces: SetTopicRange[] = [];
-      let suffix = 0;
+  return withSetRanges(store, def, (set) => {
+    const existing = sanitizeTopicRanges(set.topicRanges, set.itemCount);
+    const splitPieces: SetTopicRange[] = [];
+    let suffix = 0;
 
-      for (const r of existing) {
-        if (r.to < from || r.from > to) {
-          splitPieces.push(r);
-          continue;
-        }
-        if (r.from < from) {
-          splitPieces.push({
-            id: `${r.id}-L${suffix++}`,
-            from: r.from,
-            to: from - 1,
-            topicLabel: r.topicLabel,
-          });
-        }
-        if (r.to > to) {
-          splitPieces.push({
-            id: `${r.id}-R${suffix++}`,
-            from: to + 1,
-            to: r.to,
-            topicLabel: r.topicLabel,
-          });
-        }
+    for (const r of existing) {
+      if (r.to < from || r.from > to) {
+        splitPieces.push(r);
+        continue;
       }
-
-      const takenIds = new Set(splitPieces.map((r) => r.id));
-      let newId = `tr-${from}-${to}`;
-      let bump = 1;
-      while (takenIds.has(newId)) {
-        newId = `tr-${from}-${to}-${bump}`;
-        bump += 1;
+      const oldSpan = r.to - r.from + 1;
+      if (r.from < from) {
+        const pieceSpan = from - r.from;
+        const pieceTarget =
+          r.targetCount !== undefined
+            ? Math.min(pieceSpan, Math.round((r.targetCount * pieceSpan) / oldSpan))
+            : undefined;
+        splitPieces.push({
+          id: `${r.id}-L${suffix++}`,
+          from: r.from,
+          to: from - 1,
+          topicLabel: r.topicLabel,
+          ...(pieceTarget !== undefined && pieceTarget < pieceSpan
+            ? { targetCount: pieceTarget }
+            : {}),
+        });
       }
-
-      splitPieces.push({ id: newId, from, to, topicLabel: label });
-      splitPieces.sort((x, y) => x.from - y.from || x.to - y.to);
-
-      const merged: SetTopicRange[] = [];
-      for (const r of splitPieces) {
-        const prev = merged[merged.length - 1];
-        if (
-          prev &&
-          prev.to + 1 === r.from &&
-          prev.topicLabel.trim().toLowerCase() === r.topicLabel.trim().toLowerCase()
-        ) {
-          merged[merged.length - 1] = {
-            ...prev,
-            to: r.to,
-          };
-        } else {
-          merged.push(r);
-        }
+      if (r.to > to) {
+        const pieceSpan = r.to - to;
+        const pieceTarget =
+          r.targetCount !== undefined
+            ? Math.min(pieceSpan, Math.round((r.targetCount * pieceSpan) / oldSpan))
+            : undefined;
+        splitPieces.push({
+          id: `${r.id}-R${suffix++}`,
+          from: to + 1,
+          to: r.to,
+          topicLabel: r.topicLabel,
+          ...(pieceTarget !== undefined && pieceTarget < pieceSpan
+            ? { targetCount: pieceTarget }
+            : {}),
+        });
       }
+    }
 
-      return {
-        ...set,
-        topicRanges: merged,
-      };
-    },
-    now
-  );
+    const takenIds = new Set(splitPieces.map((r) => r.id));
+    let newId = `tr-${from}-${to}`;
+    let bump = 1;
+    while (takenIds.has(newId)) {
+      newId = `tr-${from}-${to}-${bump}`;
+      bump += 1;
+    }
+
+    splitPieces.push({
+      id: newId,
+      from,
+      to,
+      topicLabel: label,
+      ...(newTargetCount !== undefined ? { targetCount: newTargetCount } : {}),
+    });
+    splitPieces.sort((x, y) => x.from - y.from || x.to - y.to);
+
+    const merged: SetTopicRange[] = [];
+    for (const r of splitPieces) {
+      const prev = merged[merged.length - 1];
+      if (
+        prev &&
+        prev.to + 1 === r.from &&
+        prev.topicLabel.trim().toLowerCase() === r.topicLabel.trim().toLowerCase()
+      ) {
+        const prevSpan = prev.to - prev.from + 1;
+        const rSpan = r.to - r.from + 1;
+        const prevEff = prev.targetCount !== undefined ? Math.min(prevSpan, prev.targetCount) : prevSpan;
+        const rEff = r.targetCount !== undefined ? Math.min(rSpan, r.targetCount) : rSpan;
+        const mergedSpan = r.to - prev.from + 1;
+        const mergedTarget = Math.min(mergedSpan, prevEff + rEff);
+        const nextRange: SetTopicRange = {
+          id: prev.id,
+          from: prev.from,
+          to: r.to,
+          topicLabel: prev.topicLabel,
+          ...(mergedTarget < mergedSpan ? { targetCount: mergedTarget } : {}),
+        };
+        merged[merged.length - 1] = nextRange;
+      } else {
+        merged.push(r);
+      }
+    }
+
+    return {
+      ...set,
+      topicRanges: merged,
+    };
+  });
+}
+
+/**
+ * Updates (or resets with `null`) the custom `targetCount` for an existing
+ * topic range inside `def`.
+ */
+export function setTopicRangeTarget(
+  store: ProgressStore,
+  def: ProblemSetDef,
+  rangeId: string,
+  targetCountRaw: number | null
+): ProgressStore {
+  return withSetRanges(store, def, (set) => {
+    const existing = sanitizeTopicRanges(set.topicRanges, set.itemCount);
+    let changed = false;
+    const nextRanges = existing.map((r) => {
+      if (r.id !== rangeId) return r;
+      const span = r.to - r.from + 1;
+      let nextTarget: number | undefined;
+      if (targetCountRaw !== null && Number.isFinite(Number(targetCountRaw))) {
+        const clamped = Math.max(0, Math.min(span, Math.round(Number(targetCountRaw))));
+        if (clamped < span) nextTarget = clamped;
+      }
+      if (nextTarget === r.targetCount) return r;
+      changed = true;
+      const next: SetTopicRange = { id: r.id, from: r.from, to: r.to, topicLabel: r.topicLabel };
+      if (nextTarget !== undefined) next.targetCount = nextTarget;
+      return next;
+    });
+    if (!changed) return set;
+    return {
+      ...set,
+      topicRanges: nextRanges,
+    };
+  });
 }
 
 export function removeSetTopicRange(
   store: ProgressStore,
   def: ProblemSetDef,
-  rangeId: string,
-  now: Date = new Date()
+  rangeId: string
 ): ProgressStore {
-  return withSet(
-    store,
-    def,
-    (set) => {
-      const nextRanges = (set.topicRanges ?? []).filter((r) => r.id !== rangeId);
-      const next: SetProgress = { ...set };
-      if (nextRanges.length > 0) {
-        next.topicRanges = nextRanges;
-      } else {
-        delete next.topicRanges;
-      }
-      return next;
-    },
-    now
-  );
+  return withSetRanges(store, def, (set) => {
+    const nextRanges = (set.topicRanges ?? []).filter((r) => r.id !== rangeId);
+    const next: SetProgress = { ...set };
+    if (nextRanges.length > 0) {
+      next.topicRanges = nextRanges;
+    } else {
+      delete next.topicRanges;
+    }
+    return next;
+  });
 }
 
 /**

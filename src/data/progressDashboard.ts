@@ -7,6 +7,7 @@
  */
 
 import {
+  computeEffectiveSetCounts,
   computeTopicStats,
   daysUntil,
   setProgressFor,
@@ -201,8 +202,9 @@ export function computeDailyTrend(
     let answered = 0;
     for (const def of topicSets) {
       const s = setProgressFor(store, def);
-      totalItems += s.itemCount;
-      answered += s.answered.filter((n) => n >= 1 && n <= s.itemCount).length;
+      const eff = computeEffectiveSetCounts(s);
+      totalItems += eff.effectiveTotal;
+      answered += eff.effectiveAnswered;
     }
     scopeRemaining += Math.max(0, totalItems - answered);
     const currentStats = computeTopicStats(topic.id, store, now, sets);
@@ -631,8 +633,9 @@ export function computeDifficultyFocusAnalytics(
 
     for (const def of topicSets) {
       const s = setProgressFor(store, def);
-      totalItems += s.itemCount;
-      answered += s.answered.filter((n) => n >= 1 && n <= s.itemCount).length;
+      const eff = computeEffectiveSetCounts(s);
+      totalItems += eff.effectiveTotal;
+      answered += eff.effectiveAnswered;
 
       for (const [itemStr, lvl] of Object.entries(s.difficulty)) {
         const item = Number(itemStr);

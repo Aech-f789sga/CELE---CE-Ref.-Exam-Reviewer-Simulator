@@ -102,6 +102,10 @@ import {
   sortRoomHistory,
   summariseMultiplayer,
 } from '../data/multiplayerStats';
+import {
+  PROGRESS_FEATURE_ID,
+  summariseProgressCheckerUsage,
+} from '../data/progressAnalytics';
 import { isRoomStale } from '../data/liveRoom';
 import { getRoleById, getSpeciesById } from '../data/arenaCatalog';
 
@@ -165,6 +169,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
   const [selectedUserForHistory, setSelectedUserForHistory] = useState<string>('all');
   const [selectedFeatureFilter, setSelectedFeatureFilter] = useState<string>('all');
   const [activitySearchTerm, setActivitySearchTerm] = useState<string>('');
+  const [progressSearchTerm, setProgressSearchTerm] = useState<string>('');
 
   // Admin section navigation
   const [adminSection, setAdminSection] = useState<
@@ -438,6 +443,30 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
     [multiplayer]
   );
 
+  const progressSummary = React.useMemo(
+    () =>
+      summariseProgressCheckerUsage(interactionsList, presencesList, usersList, {
+        isPresenceOnline: (p) =>
+          isUserCurrentlyOnline({
+            isOnline: Boolean(p.isOnline),
+            lastSeenAt: p.lastSeenAt ?? '',
+          }),
+        isEmailExcluded: isAnalyticsExcluded,
+      }),
+    [interactionsList, presencesList, usersList]
+  );
+
+  const filteredProgressUsers = React.useMemo(() => {
+    const q = progressSearchTerm.trim().toLowerCase();
+    if (!q) return progressSummary.users;
+    return progressSummary.users.filter(
+      (u) =>
+        u.displayName.toLowerCase().includes(q) ||
+        u.email.toLowerCase().includes(q) ||
+        u.userId.toLowerCase().includes(q)
+    );
+  }, [progressSummary.users, progressSearchTerm]);
+
   const availableFeatureFilterOptions = React.useMemo(() => {
     const known = [
       'setup',
@@ -491,12 +520,21 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
     return `${Math.floor(diffSec / 86400)}d ago`;
   };
 
+  const selectedRosterEmail = React.useMemo(() => {
+    if (selectedUserForHistory === 'all') return '';
+    const matched = rosterUsers.find((u) => u.uid === selectedUserForHistory);
+    return (matched?.email || '').trim().toLowerCase();
+  }, [rosterUsers, selectedUserForHistory]);
+
   const filteredInteractions = React.useMemo(() => {
     return interactionsList.filter((item) => {
+      const itemEmail = (item.userEmail || '').trim().toLowerCase();
       const matchesUser =
         selectedUserForHistory === 'all' ||
         item.userId === selectedUserForHistory ||
-        (item.userEmail && item.userEmail.toLowerCase() === selectedUserForHistory.toLowerCase());
+        (itemEmail !== '' &&
+          (itemEmail === selectedUserForHistory.trim().toLowerCase() ||
+            (selectedRosterEmail !== '' && itemEmail === selectedRosterEmail)));
       const matchesFeature =
         selectedFeatureFilter === 'all' || item.featureId === selectedFeatureFilter;
       const q = activitySearchTerm.toLowerCase();
@@ -508,7 +546,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
         (item.metadata || '').toLowerCase().includes(q);
       return matchesUser && matchesFeature && matchesSearch;
     });
-  }, [interactionsList, selectedUserForHistory, selectedFeatureFilter, activitySearchTerm]);
+  }, [interactionsList, selectedUserForHistory, selectedRosterEmail, selectedFeatureFilter, activitySearchTerm]);
 
   const handleUpdateMessageStatus = async (id: string, status: 'read' | 'resolved') => {
     try {
@@ -2244,6 +2282,221 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
             )}
           </div>
 
+          {/* Progress Checker Usage Analytics */}
+          <div
+            data-admin-progress-analytics="true"
+            className="rounded-3xl p-6 border shadow-2xl space-y-4"
+            style={{ backgroundColor: themeConfig.bgCard, borderColor: themeConfig.border }}
+          >
+            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2 pb-3 border-b border-slate-800">
+              <div>
+                <h3 className="text-base font-bold font-arnie text-white flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                  <span>Progress Checker Usage</span>
+                </h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Who used the Progress Checker, how many examinees opened it, total visits, and cumulative review-planning time.
+                </p>
+              </div>
+              <span className="text-xs font-mono px-3 py-1 rounded-full bg-slate-900 border border-slate-800 text-slate-400 shrink-0">
+                {progressSummary.activeInSectionNow} in the section now
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div
+                className="rounded-2xl p-4 border"
+                style={{ backgroundColor: themeConfig.bgCardSubtle, borderColor: themeConfig.border }}
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-mono uppercase tracking-wider text-slate-400">
+                    Examinees Used
+                  </span>
+                  <span className="w-7 h-7 rounded-lg bg-emerald-500/20 text-emerald-300 flex items-center justify-center">
+                    <Users className="w-4 h-4 text-emerald-400" />
+                  </span>
+                </div>
+                <div className="text-3xl font-black font-arnie text-white mt-2 flex items-baseline gap-2">
+                  <span>{progressSummary.uniqueUsers}</span>
+                  <span className="text-xs font-sans font-bold text-emerald-300">examinees</span>
+                </div>
+                <p className="text-[11px] text-slate-400 mt-3 pt-3 border-t border-slate-800/80">
+                  {rosterUsers.length > 0
+                    ? `${Math.round((progressSummary.uniqueUsers / rosterUsers.length) * 100)}% of ${rosterUsers.length} registered examinees`
+                    : 'Unique non-admin users'}
+                </p>
+              </div>
+
+              <div
+                className="rounded-2xl p-4 border"
+                style={{ backgroundColor: themeConfig.bgCardSubtle, borderColor: themeConfig.border }}
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-mono uppercase tracking-wider text-slate-400">
+                    Total Visits
+                  </span>
+                  <span className="w-7 h-7 rounded-lg bg-amber-500/20 text-amber-300 flex items-center justify-center">
+                    <TrendingUp className="w-4 h-4 text-amber-400" />
+                  </span>
+                </div>
+                <div className="text-3xl font-black font-arnie text-white mt-2 flex items-baseline gap-2">
+                  <span>{progressSummary.totalVisits}</span>
+                  <span className="text-xs font-sans font-bold text-amber-300">visits</span>
+                </div>
+                <p className="text-[11px] text-slate-400 mt-3 pt-3 border-t border-slate-800/80">
+                  avg {formatDurationDisplay(progressSummary.avgDurationSeconds)} per visit
+                </p>
+              </div>
+
+              <div
+                className="rounded-2xl p-4 border"
+                style={{ backgroundColor: themeConfig.bgCardSubtle, borderColor: themeConfig.border }}
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-mono uppercase tracking-wider text-slate-400">
+                    Total Time Spent
+                  </span>
+                  <span className="w-7 h-7 rounded-lg bg-cyan-500/20 text-cyan-300 flex items-center justify-center">
+                    <Clock className="w-4 h-4 text-cyan-400" />
+                  </span>
+                </div>
+                <div className="text-3xl font-black font-arnie text-white mt-2">
+                  {formatShortDuration(progressSummary.totalDurationSeconds)}
+                </div>
+                <p className="text-[11px] text-slate-400 mt-3 pt-3 border-t border-slate-800/80">
+                  {progressSummary.activeInSectionNow > 0
+                    ? `${progressSummary.activeInSectionNow} inside Progress Checker right now`
+                    : 'Cumulative Progress Checker session time'}
+                </p>
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-slate-800 overflow-hidden">
+              <div className="bg-slate-900/80 px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800">
+                <span className="text-xs font-bold text-white flex items-center gap-1.5">
+                  <UserCheck className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>Users Who Used Progress Checker ({progressSummary.users.length})</span>
+                </span>
+                {progressSummary.users.length > 0 && (
+                  <div className="relative w-full sm:w-56">
+                    <Search
+                      className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                      style={{ color: themeConfig.textMuted }}
+                    />
+                    <input
+                      type="text"
+                      value={progressSearchTerm}
+                      onChange={(e) => setProgressSearchTerm(e.target.value)}
+                      placeholder="Filter examinee..."
+                      aria-label="Filter Progress Checker users"
+                      className="w-full pl-8 pr-2.5 py-1.5 rounded-lg border text-[11px] placeholder:text-current placeholder:opacity-55 focus:outline-none focus:ring-1 focus:ring-emerald-500/60"
+                      style={{
+                        backgroundColor: themeConfig.bgCard,
+                        borderColor: themeConfig.border,
+                        color: themeConfig.textPrimary,
+                      }}
+                    />
+                  </div>
+                )}
+              </div>
+
+              <div className="max-h-72 overflow-y-auto">
+                {progressSummary.users.length === 0 ? (
+                  <p className="p-5 text-center text-[11px] text-slate-400">
+                    No examinees have opened the Progress Checker section yet.
+                  </p>
+                ) : filteredProgressUsers.length === 0 ? (
+                  <p className="p-5 text-center text-[11px] text-slate-400">
+                    No matching examinees found for &ldquo;{progressSearchTerm}&rdquo;.
+                  </p>
+                ) : (
+                  <table className="w-full text-[11px]">
+                    <thead className="bg-slate-950/70 text-slate-400 font-mono uppercase text-[9.5px] sticky top-0">
+                      <tr>
+                        <th className="text-left px-3 py-2">Examinee</th>
+                        <th className="text-right px-3 py-2">Visits</th>
+                        <th className="text-right px-3 py-2">Time Spent</th>
+                        <th className="text-right px-3 py-2">Status</th>
+                        <th className="text-right px-3 py-2">Last Used</th>
+                        <th className="text-right px-3 py-2">History</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-800/80">
+                      {filteredProgressUsers.map((entry) => (
+                        <tr key={entry.key} className="text-slate-300 hover:bg-slate-900/40">
+                          <td className="px-3 py-2">
+                            <span className="font-semibold text-white block truncate max-w-[180px]">
+                              {entry.displayName}
+                            </span>
+                            <span className="text-[10px] font-mono text-slate-400 block truncate max-w-[200px]">
+                              {entry.email || entry.userId}
+                            </span>
+                          </td>
+                          <td className="px-3 py-2 text-right font-mono tabular-nums font-bold text-white">
+                            {entry.visits}
+                          </td>
+                          <td className="px-3 py-2 text-right font-mono tabular-nums">
+                            <span className="text-cyan-300 font-semibold block">
+                              {formatDurationDisplay(entry.totalDurationSeconds)}
+                            </span>
+                            {entry.visits > 1 && (
+                              <span className="text-[9.5px] text-slate-500">
+                                avg {formatDurationDisplay(entry.avgDurationSeconds)}
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-3 py-2 text-right whitespace-nowrap">
+                            {entry.isInProgressNow ? (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9.5px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                                In Progress Now
+                              </span>
+                            ) : entry.isOnline ? (
+                              <span className="inline-flex px-2 py-0.5 rounded-full text-[9.5px] font-bold bg-sky-500/20 text-sky-300 border border-sky-500/30">
+                                Online
+                              </span>
+                            ) : (
+                              <span className="inline-flex px-2 py-0.5 rounded-full text-[9.5px] bg-slate-800 text-slate-400 border border-slate-700">
+                                Offline
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-3 py-2 text-right font-mono text-[10px] text-slate-400 whitespace-nowrap">
+                            {entry.lastUsedAt ? formatTimeAgo(entry.lastUsedAt) : 'Active'}
+                          </td>
+                          <td className="px-3 py-2 text-right">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const rosterMatch = rosterUsers.find(
+                                  (u) =>
+                                    u.uid === entry.userId ||
+                                    (entry.email &&
+                                      u.email &&
+                                      u.email.trim().toLowerCase() === entry.email.trim().toLowerCase())
+                                );
+                                setSelectedUserForHistory(
+                                  rosterMatch ? rosterMatch.uid : entry.email || entry.userId
+                                );
+                                setSelectedFeatureFilter(PROGRESS_FEATURE_ID);
+                                const el = document.getElementById('detailed-interaction-history');
+                                if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                              }}
+                              className="px-2 py-0.5 rounded border border-slate-700 bg-slate-900 hover:bg-slate-800 text-[10px] font-semibold text-amber-300 cursor-pointer"
+                              aria-label={`View Progress Checker log for ${entry.displayName}`}
+                            >
+                              View log
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+            </div>
+          </div>
+
           {/* Feature Popularity & Time Spent Ranking (Analysis Table) */}
           <div
             className="rounded-3xl p-6 border shadow-2xl space-y-4"
@@ -2344,6 +2597,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
 
           {/* Examinee Interaction History Log */}
           <div
+            id="detailed-interaction-history"
             className="rounded-3xl p-6 border shadow-2xl space-y-5"
             style={{ backgroundColor: themeConfig.bgCard, borderColor: themeConfig.border }}
           >
