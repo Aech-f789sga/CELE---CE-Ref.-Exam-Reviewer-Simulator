@@ -22,6 +22,7 @@ import {
 import {
   CalendarDays,
   Check,
+  ChevronDown,
   FileText,
   GripVertical,
   Pencil,
@@ -458,6 +459,25 @@ function SetDetail({
   );
   const [rangeLabel, setRangeLabel] = useState('');
   const [rangeTarget, setRangeTarget] = useState('');
+  const rangesOpenKey = `ce_progress_ranges_open_${ownerId ?? 'anon'}_${def.id}`;
+  const [rangesOpen, setRangesOpen] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem(rangesOpenKey);
+      if (saved === '1') return true;
+      if (saved === '0') return false;
+    } catch {}
+    return ranges.length === 0;
+  });
+
+  const toggleRangesOpen = () => {
+    setRangesOpen((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(rangesOpenKey, next ? '1' : '0');
+      } catch {}
+      return next;
+    });
+  };
 
   const rangeSpanPreview = useMemo(() => {
     if (set.itemCount <= 0) return 0;
@@ -670,26 +690,47 @@ function SetDetail({
           </div>
 
           <div
-            className="rounded-xl border px-3 py-2.5 space-y-2"
+            className="rounded-xl border overflow-hidden"
             style={{ borderColor: palette.border, backgroundColor: palette.subtle }}
           >
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-sm font-bold" style={{ color: palette.text }}>
+            <button
+              type="button"
+              onClick={toggleRangesOpen}
+              aria-expanded={rangesOpen}
+              aria-controls={`covered-topics-panel-${def.id}`}
+              className="w-full flex items-center justify-between gap-2 px-3 py-2.5 text-left cursor-pointer transition-opacity hover:opacity-90"
+              style={{ color: palette.text }}
+            >
+              <span className="text-sm font-bold" style={{ color: palette.text }}>
                 Covered topics by item range
-              </p>
-              {ranges.length > 0 && (
+              </span>
+              <span className="flex items-center gap-2 shrink-0">
                 <span className="font-tech-mono tabular-nums text-[0.75rem]" style={{ color: palette.muted }}>
-                  {ranges.length} {ranges.length === 1 ? 'range' : 'ranges'}
+                  {ranges.length > 0
+                    ? `${ranges.length} ${ranges.length === 1 ? 'range' : 'ranges'}`
+                    : set.itemCount === 0
+                    ? 'Set items first'
+                    : 'None yet'}
                 </span>
-              )}
-            </div>
+                <ChevronDown
+                  className={`w-4 h-4 transition-transform duration-150 ${rangesOpen ? 'rotate-180' : ''}`}
+                  style={{ color: palette.muted }}
+                />
+              </span>
+            </button>
 
-            {set.itemCount === 0 ? (
-              <p className="text-[0.8rem]" style={{ color: palette.muted }}>
-                Set how many items this probset has above before labeling topic ranges.
-              </p>
-            ) : (
-              <>
+            {rangesOpen && (
+              <div
+                id={`covered-topics-panel-${def.id}`}
+                className="px-3 pb-3 pt-2 space-y-2 border-t"
+                style={{ borderColor: palette.border }}
+              >
+                {set.itemCount === 0 ? (
+                  <p className="text-[0.8rem]" style={{ color: palette.muted }}>
+                    Set how many items this probset has above before labeling topic ranges.
+                  </p>
+                ) : (
+                  <>
                 <form onSubmit={handleAddTopicRange} className="flex flex-wrap items-center gap-2">
                   <input
                     type="number"
@@ -859,7 +900,9 @@ function SetDetail({
                     })}
                   </div>
                 )}
-              </>
+                  </>
+                )}
+              </div>
             )}
           </div>
 
