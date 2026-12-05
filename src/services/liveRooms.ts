@@ -28,12 +28,18 @@ export class RoomError extends Error {
   }
 }
 
+function sanitizeUid(uid: string): string {
+  return uid.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 120) || 'guest';
+}
+
 export async function createRoom(params: {
   config: RoomConfig;
   mode: RoomMode;
   visibility: RoomVisibility;
   host: { uid: string; name: string; photoURL?: string };
 }): Promise<string> {
+  const hostId = sanitizeUid(params.host.uid);
+  const hostName = (params.host.name || 'Host').trim().slice(0, 120) || 'Host';
   for (let attempt = 0; attempt < 8; attempt++) {
     const code = makeRoomCode();
     const roomRef = doc(db, 'liveRooms', code);
@@ -42,8 +48,8 @@ export async function createRoom(params: {
 
     const room: LiveRoom = {
       code,
-      hostId: params.host.uid,
-      hostName: params.host.name,
+      hostId,
+      hostName,
       visibility: params.visibility,
       mode: params.mode,
       phase: 'lobby',
@@ -63,6 +69,8 @@ export async function joinRoom(
   player: { uid: string; name: string; photoURL?: string }
 ): Promise<LiveRoom> {
   const roomCode = code.trim().toUpperCase();
+  const safeUid = sanitizeUid(player.uid);
+  const safeName = (player.name || 'Player').trim().slice(0, 120) || 'Player';
   const roomRef = doc(db, 'liveRooms', roomCode);
   const snap = await getDoc(roomRef);
   if (!snap.exists()) {
@@ -74,7 +82,7 @@ export async function joinRoom(
     throw new RoomError('That session has already finished.');
   }
 
-  const playerRef = doc(db, 'liveRooms', roomCode, 'players', player.uid);
+  const playerRef = doc(db, 'liveRooms', roomCode, 'players', safeUid);
   if (room.phase !== 'lobby' && (room.mode === 'arena' || room.mode === 'versus')) {
     const existingPlayerSnap = await getDoc(playerRef);
     if (!existingPlayerSnap.exists()) {
@@ -84,10 +92,10 @@ export async function joinRoom(
 
   const now = new Date().toISOString();
   const playerDoc: LivePlayer = {
-    uid: player.uid,
-    name: player.name,
+    uid: safeUid,
+    name: safeName,
     ...(player.photoURL ? { photoURL: player.photoURL } : {}),
-    isHost: room.hostId === player.uid,
+    isHost: room.hostId === safeUid,
     joinedAt: now,
     lastSeenAt: now,
   };

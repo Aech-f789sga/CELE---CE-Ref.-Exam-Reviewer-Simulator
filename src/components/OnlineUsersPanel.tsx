@@ -3,6 +3,7 @@ import { Users, Wifi, WifiOff, Moon, Radio } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
 import {
+  excludeAnalyticsAccounts,
   subscribeUserPresence,
   resolvePresenceState,
   PRESENCE_IDLE_TIMEOUT_MINUTES,
@@ -38,7 +39,9 @@ export const OnlineUsersPanel: React.FC = () => {
   const [tick, setTick] = useState<number>(0);
 
   useEffect(() => {
-    const unsubscribe = subscribeUserPresence(setPresences);
+    const unsubscribe = subscribeUserPresence((list) => {
+      setPresences(excludeAnalyticsAccounts(list));
+    });
     const id = window.setInterval(() => setTick((t) => t + 1), 30_000);
     return () => {
       unsubscribe();

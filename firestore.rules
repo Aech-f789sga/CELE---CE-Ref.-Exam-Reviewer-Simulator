@@ -101,8 +101,11 @@ service cloud.firestore {
       return data.id is string && data.id.size() <= 128 &&
              data.userId is string && data.userId.size() <= 128 &&
              data.featureId is string && data.featureId.size() <= 128 &&
-             data.durationSeconds is number &&
-             data.createdAt is string && data.createdAt.size() <= 64;
+             data.durationSeconds is number && data.durationSeconds >= 0 && data.durationSeconds <= 86400 &&
+             data.createdAt is string && data.createdAt.size() <= 64 &&
+             (!('featureName' in data) || (data.featureName is string && data.featureName.size() <= 128)) &&
+             (!('startTime' in data) || (data.startTime is string && data.startTime.size() <= 64)) &&
+             (!('endTime' in data) || (data.endTime is string && data.endTime.size() <= 64));
     }
 
     // User profiles
@@ -181,7 +184,16 @@ service cloud.firestore {
     match /featureInteractions/{interactionId} {
       allow read: if true;
       allow create: if isValidId(interactionId) && isValidFeatureInteraction(incoming());
-      allow update, delete: if isAdmin();
+      allow update: if isAdmin() || (
+        isValidId(interactionId) &&
+        isValidFeatureInteraction(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().userId == existing().userId &&
+        incoming().featureId == existing().featureId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().durationSeconds >= existing().durationSeconds
+      );
+      allow delete: if isAdmin();
     }
 
     // App-wide switches, e.g. whether the By-topics exam is open to reviewees.

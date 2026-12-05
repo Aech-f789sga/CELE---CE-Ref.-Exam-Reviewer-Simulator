@@ -23,7 +23,14 @@
  * Everything here is pure: the panel does one Firestore read of rooms and one
  * of profiles, and this turns them into numbers without touching the network.
  */
-import { isRoomStale, type RoomConfig, type RoomMode, type RoomPhase, type RoomVisibility } from './liveRoom';
+import {
+  isRoomStale,
+  roomTitle,
+  type RoomConfig,
+  type RoomMode,
+  type RoomPhase,
+  type RoomVisibility,
+} from './liveRoom';
 
 /** The tab id the activity tracker logs while the Multiplayer section is open. */
 export const LIVE_FEATURE_ID = 'live';
@@ -31,25 +38,84 @@ export const LIVE_FEATURE_ID = 'live';
 const MODES: RoomMode[] = ['versus', 'coop', 'arena'];
 const KINDS: RoomConfig['kind'][] = ['drill', 'paper', 'terms'];
 
-/** The slice of a `liveRooms` document this summary needs. */
+/** The slice of a `liveRooms` document this summary and history table need. */
 export interface MultiplayerRoomRow {
   code: string;
   hostId: string;
+  hostName?: string;
   mode: RoomMode;
   phase: RoomPhase;
   kind: RoomConfig['kind'];
   visibility: RoomVisibility;
+  questionCount?: number;
+  title?: string;
   createdAt: string;
   startedAt?: string;
   finishedAt?: string;
 }
 
-/** The slice of an `rpgProfiles` document this summary needs. */
+/** The slice of an `rpgProfiles` document this summary and history table need. */
 export interface MultiplayerProfileRow {
   uid: string;
+  displayName?: string;
+  speciesId?: string;
+  roleId?: string;
+  rankTier?: string;
+  combatPower?: number;
+  wins?: number;
+  losses?: number;
+  updatedAt?: string;
   hasSelectedBuild?: boolean;
   hasReceivedBlessing?: boolean;
 }
+
+const FEATURE_LABELS: Record<string, string> = {
+  setup: 'Exam Simulator',
+  live: 'Multiplayer & Guild Arena',
+  flashcards: 'Formula Cards & Quizzes',
+  progress: 'Progress Checker',
+  performance: 'Performance Review',
+  leaderboard: 'Examinee Leaderboard',
+  announcements: 'Official Announcements',
+  scratchpad: 'Scratchpad Hub',
+  admin: 'Admin Panel',
+  theme_customizer: 'Theme Customizer',
+  contact_admin: 'Message Admin & Support',
+  exam_results: 'Exam Results',
+};
+
+export function formatFeatureLabel(featureId: string): string {
+  if (!featureId) return 'Unknown Feature';
+  if (FEATURE_LABELS[featureId]) return FEATURE_LABELS[featureId];
+  if (featureId.startsWith('exam_')) {
+    return `Sitting: ${featureId.slice('exam_'.length).toUpperCase()}`;
+  }
+  return featureId
+    .replace(/[_-]+/g, ' ')
+    .replace(/\b\w/g, (ch) => ch.toUpperCase());
+}
+
+export function sortRoomHistory(rooms: MultiplayerRoomRow[]): MultiplayerRoomRow[] {
+  return [...rooms].sort((a, b) => {
+    const aMs = Date.parse(a.createdAt || '') || 0;
+    const bMs = Date.parse(b.createdAt || '') || 0;
+    return bMs - aMs;
+  });
+}
+
+export function sortProfileHistory(profiles: MultiplayerProfileRow[]): MultiplayerProfileRow[] {
+  return [...profiles].sort((a, b) => {
+    const aStage = a.hasReceivedBlessing ? 2 : a.hasSelectedBuild ? 1 : 0;
+    const bStage = b.hasReceivedBlessing ? 2 : b.hasSelectedBuild ? 1 : 0;
+    if (bStage !== aStage) return bStage - aStage;
+    const aMs = Date.parse(a.updatedAt || '') || 0;
+    const bMs = Date.parse(b.updatedAt || '') || 0;
+    return bMs - aMs;
+  });
+}
+
+/** Re-export roomTitle helper for constructing fallback room titles in analytics rows. */
+export { roomTitle };
 
 /** The slice of a `featureInteractions` document this summary needs. */
 export interface MultiplayerVisitRow {

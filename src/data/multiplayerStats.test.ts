@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  formatFeatureLabel,
+  sortProfileHistory,
+  sortRoomHistory,
   summariseMultiplayer,
   type MultiplayerProfileRow,
   type MultiplayerRoomRow,
@@ -118,4 +121,29 @@ test('an empty platform reports zeroes rather than nulls', () => {
   assert.equal(stats.avgMatchSeconds, null);
   assert.equal(stats.byMode.length, 3);
   assert.equal(stats.byKind.length, 3);
+});
+
+test('sortRoomHistory orders newest rooms first', () => {
+  const sorted = sortRoomHistory([
+    room({ code: 'OLD1', createdAt: iso(120) }),
+    room({ code: 'NEW1', createdAt: iso(2) }),
+    room({ code: 'MID1', createdAt: iso(30) }),
+  ]);
+  assert.deepEqual(sorted.map((r) => r.code), ['NEW1', 'MID1', 'OLD1']);
+});
+
+test('sortProfileHistory ranks awakened profiles first, then newest update', () => {
+  const sorted = sortProfileHistory([
+    { uid: 'u1', hasSelectedBuild: true, hasReceivedBlessing: false, updatedAt: iso(1) },
+    { uid: 'u2', hasSelectedBuild: true, hasReceivedBlessing: true, updatedAt: iso(15) },
+    { uid: 'u3', hasSelectedBuild: true, hasReceivedBlessing: true, updatedAt: iso(5) },
+    { uid: 'u4', hasSelectedBuild: false, hasReceivedBlessing: false, updatedAt: iso(2) },
+  ]);
+  assert.deepEqual(sorted.map((p) => p.uid), ['u3', 'u2', 'u1', 'u4']);
+});
+
+test('formatFeatureLabel returns human-readable names for tracked tabs', () => {
+  assert.equal(formatFeatureLabel('live'), 'Multiplayer & Guild Arena');
+  assert.equal(formatFeatureLabel('setup'), 'Exam Simulator');
+  assert.equal(formatFeatureLabel('exam_MSTC'), 'Sitting: MSTC');
 });

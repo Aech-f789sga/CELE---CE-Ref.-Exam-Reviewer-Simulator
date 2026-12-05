@@ -1,9 +1,10 @@
 import { useEffect, useRef } from 'react';
 import {
-  logFeatureInteraction,
   updateUserPresence,
+  upsertFeatureInteraction,
   UserProfile,
 } from '../services/firebase';
+import { formatFeatureLabel } from '../data/multiplayerStats';
 import { ExamMonth, SubjectArea } from '../types/exam';
 
 interface TrackerUserLike {
@@ -37,8 +38,13 @@ export function useUserActivityTracker({
   isThemeModalOpen,
   isContactAdminOpen,
 }: UseUserActivityTrackerProps): void {
-  const lastFeatureRef = useRef<string>('');
-  const enterTimeRef = useRef<number>(Date.now());
+  const activeSessionRef = useRef<{
+    id: string;
+    featureId: string;
+    startMs: number;
+    startIso: string;
+    lastSentDuration: number;
+  } | null>(null);
 
   const featureName = isThemeModalOpen
     ? 'theme_customizer'
@@ -49,6 +55,12 @@ export function useUserActivityTracker({
     : isExamFinished
     ? 'exam_results'
     : currentTab;
+
+  const featureDisplayName = formatFeatureLabel(featureName);
+  const metadataText =
+    isExamRunning && examDetails
+      ? `${examDetails.subject} ${examDetails.month} ${examDetails.year}`
+      : undefined;
 
   useEffect(() => {
     if (!user?.uid) return;
@@ -62,42 +74,107 @@ export function useUserActivityTracker({
         role: (user as UserProfile).role || 'user',
         isOnline,
         currentTab,
-        currentFeature: featureName,
+        currentFeature: featureDisplayName,
         examDetails: isExamRunning ? examDetails : undefined,
       }).catch(() => undefined);
     };
 
-    sendHeartbeat(true);
-    const interval = window.setInterval(() => sendHeartbeat(true), 60_000);
+    sendHeartbeat(document.visibilityState !== 'hidden');
+    const interval = window.setInterval(() => {
+      if (document.visibilityState !== 'hidden') {
+        sendHeartbeat(true);
+      }
+    }, 30_000);
 
     const onVisibility = () => {
       sendHeartbeat(document.visibilityState === 'visible');
     };
+    const onPageHide = () => {
+      sendHeartbeat(false);
+    };
     document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', onPageHide);
 
     return () => {
       window.clearInterval(interval);
       document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', onPageHide);
     };
-  }, [user?.uid, user?.email, user?.displayName, user?.photoURL, currentTab, featureName, isExamRunning]);
+  }, [
+    user?.uid,
+    user?.email,
+    user?.displayName,
+    user?.photoURL,
+    currentTab,
+    featureDisplayName,
+    isExamRunning,
+    examDetails?.subject,
+    examDetails?.year,
+    examDetails?.month,
+  ]);
 
   useEffect(() => {
     if (!user?.uid) return;
-    if (lastFeatureRef.current && lastFeatureRef.current !== featureName) {
-      const durationSeconds = Math.max(
-        1,
-        Math.round((Date.now() - enterTimeRef.current) / 1000)
+
+    const nowMs = Date.now();
+    const startIso = new Date(nowMs).toISOString();
+    const rand = Math.random().toString(36).slice(2, 6);
+    const safeUid = user.uid.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64) || 'user';
+    const session = {
+      id: `act_${safeUid}_${nowMs}_${rand}`,
+      featureId: featureName,
+      startMs: nowMs,
+      startIso,
+      lastSentDuration: 0,
+    };
+    activeSessionRef.current = session;
+
+    const flushSession = (minDuration = 1) => {
+      const elapsed = Math.max(
+        minDuration,
+        Math.round((Date.now() - session.startMs) / 1000)
       );
-      logFeatureInteraction({
+      if (elapsed < session.lastSentDuration) return;
+      session.lastSentDuration = elapsed;
+      upsertFeatureInteraction({
+        id: session.id,
         userId: user.uid,
         userEmail: user.email || '',
         userDisplayName: user.displayName || 'Candidate',
-        featureId: lastFeatureRef.current,
-        featureName: lastFeatureRef.current,
-        durationSeconds,
+        featureId: session.featureId,
+        featureName: formatFeatureLabel(session.featureId),
+        metadata: metadataText,
+        durationSeconds: elapsed,
+        startTime: session.startIso,
+        endTime: new Date().toISOString(),
+        createdAt: session.startIso,
       }).catch(() => undefined);
-    }
-    lastFeatureRef.current = featureName;
-    enterTimeRef.current = Date.now();
-  }, [user?.uid, user?.email, user?.displayName, featureName]);
+    };
+
+    // Record visit immediately upon opening the feature so active/unclosed tabs still count cleanly.
+    flushSession(1);
+
+    const interval = window.setInterval(() => {
+      if (document.visibilityState !== 'hidden') {
+        flushSession(1);
+      }
+    }, 30_000);
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        flushSession(1);
+      }
+    };
+    const onPageHide = () => flushSession(1);
+
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', onPageHide);
+
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', onPageHide);
+      flushSession(1);
+    };
+  }, [user?.uid, user?.email, user?.displayName, featureName, metadataText]);
 }

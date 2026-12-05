@@ -18,6 +18,68 @@ interface AppraisalCardProps {
   onClose?: () => void;
 }
 
+interface AppraisedAttributesListProps {
+  snapshot: AppraisalSnapshot;
+  trackBackgroundColor?: string;
+}
+
+export const AppraisedAttributesList: React.FC<AppraisedAttributesListProps> = ({
+  snapshot,
+  trackBackgroundColor,
+}) => {
+  const { themeConfig } = useTheme();
+  const rankMeta =
+    RANK_THRESHOLDS.find((r) => r.rank === snapshot.rankTier) ?? RANK_THRESHOLDS[0];
+  const trackBg = trackBackgroundColor ?? themeConfig.bgCardSubtle;
+
+  const statRows: { label: string; value: number; max: number; suffix?: string }[] = [
+    { label: 'HP', value: snapshot.stats.hp, max: 2600 },
+    { label: 'MP', value: snapshot.stats.mp, max: 460 },
+    { label: 'ATK', value: snapshot.stats.atk, max: 190 },
+    { label: 'DEF', value: snapshot.stats.def, max: 140 },
+    { label: 'SPD', value: snapshot.stats.spd, max: 130 },
+    { label: 'INT', value: snapshot.stats.intel, max: 160 },
+    { label: 'CRIT', value: snapshot.stats.critPct, max: 75, suffix: '%' },
+  ];
+
+  return (
+    <div className="space-y-2">
+      <h4 className="flex items-center gap-1.5 text-xs font-semibold" style={{ color: themeConfig.textSecondary }}>
+        <Swords className="h-3.5 w-3.5" style={{ color: themeConfig.accent }} />
+        Appraised Attributes
+      </h4>
+      <div className="space-y-1.5">
+        {statRows.map((row) => {
+          const pct = Math.min(100, Math.round((row.value / row.max) * 100));
+          return (
+            <div key={row.label} className="flex items-center gap-2 text-xs">
+              <span className="w-10 font-tech-mono text-[11px]" style={{ color: themeConfig.textMuted }}>
+                {row.label}
+              </span>
+              <div
+                className="h-2 flex-1 overflow-hidden rounded"
+                style={{ backgroundColor: trackBg }}
+              >
+                <div
+                  className="h-full rounded transition-all"
+                  style={{
+                    width: `${pct}%`,
+                    backgroundColor: rankMeta.accentHex,
+                  }}
+                />
+              </div>
+              <span className="w-12 text-right font-tech-mono text-[11px] tabular-nums" style={{ color: themeConfig.textPrimary }}>
+                {row.value}
+                {row.suffix ?? ''}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
+
 export const AppraisalCard: React.FC<AppraisalCardProps> = ({
   snapshot,
   compact = false,
@@ -80,16 +142,6 @@ export const AppraisalCard: React.FC<AppraisalCardProps> = ({
 
   const rankInfo = computeGuildRank(snapshot.stats.combatPower);
   const rankBonusPct = snapshot.stats.rankPromotionBonusPct ?? rankInfo.attributeBonusPct;
-
-  const statRows: { label: string; value: number; max: number; suffix?: string }[] = [
-    { label: 'HP', value: snapshot.stats.hp, max: 2600 },
-    { label: 'MP', value: snapshot.stats.mp, max: 460 },
-    { label: 'ATK', value: snapshot.stats.atk, max: 190 },
-    { label: 'DEF', value: snapshot.stats.def, max: 140 },
-    { label: 'SPD', value: snapshot.stats.spd, max: 130 },
-    { label: 'INT', value: snapshot.stats.intel, max: 160 },
-    { label: 'CRIT', value: snapshot.stats.critPct, max: 75, suffix: '%' },
-  ];
 
   return (
     <div
@@ -217,40 +269,7 @@ export const AppraisalCard: React.FC<AppraisalCardProps> = ({
 
       {/* Attributes */}
       <div className="mt-4 grid gap-4 md:grid-cols-2">
-        <div className="space-y-2">
-          <h4 className="flex items-center gap-1.5 text-xs font-semibold" style={{ color: themeConfig.textSecondary }}>
-            <Swords className="h-3.5 w-3.5" style={{ color: themeConfig.accent }} />
-            Appraised Attributes
-          </h4>
-          <div className="space-y-1.5">
-            {statRows.map((row) => {
-              const pct = Math.min(100, Math.round((row.value / row.max) * 100));
-              return (
-                <div key={row.label} className="flex items-center gap-2 text-xs">
-                  <span className="w-10 font-tech-mono text-[11px]" style={{ color: themeConfig.textMuted }}>
-                    {row.label}
-                  </span>
-                  <div
-                    className="h-2 flex-1 overflow-hidden rounded"
-                    style={{ backgroundColor: themeConfig.bgCardSubtle }}
-                  >
-                    <div
-                      className="h-full rounded transition-all"
-                      style={{
-                        width: `${pct}%`,
-                        backgroundColor: rankMeta.accentHex,
-                      }}
-                    />
-                  </div>
-                  <span className="w-12 text-right font-tech-mono text-[11px] tabular-nums" style={{ color: themeConfig.textPrimary }}>
-                    {row.value}
-                    {row.suffix ?? ''}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
+        <AppraisedAttributesList snapshot={snapshot} />
 
         <div className="space-y-3">
           <div>

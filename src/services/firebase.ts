@@ -1192,7 +1192,38 @@ export async function logFeatureInteraction(
   await setDoc(doc(db, 'featureInteractions', id), docData);
 }
 
-export async function fetchAllFeatureInteractions(limitCount = 250): Promise<FeatureInteraction[]> {
+export async function upsertFeatureInteraction(interaction: {
+  id: string;
+  userId: string;
+  userEmail?: string;
+  userDisplayName?: string;
+  featureId: string;
+  featureName?: string;
+  metadata?: string;
+  durationSeconds: number;
+  startTime: string;
+  endTime: string;
+  createdAt: string;
+}): Promise<void> {
+  const safeId = sanitizeDocId(interaction.id);
+  const safeDuration = Math.max(0, Math.min(86400, Math.round(interaction.durationSeconds)));
+  const docData: FeatureInteraction = {
+    id: safeId,
+    userId: sanitizeDocId(interaction.userId),
+    userEmail: (interaction.userEmail || '').slice(0, 120),
+    userDisplayName: (interaction.userDisplayName || 'Candidate').slice(0, 120),
+    featureId: interaction.featureId.slice(0, 120),
+    featureName: (interaction.featureName || interaction.featureId).slice(0, 120),
+    ...(interaction.metadata ? { metadata: interaction.metadata.slice(0, 240) } : {}),
+    durationSeconds: safeDuration,
+    startTime: interaction.startTime,
+    endTime: interaction.endTime,
+    createdAt: interaction.createdAt,
+  };
+  await setDoc(doc(db, 'featureInteractions', safeId), docData);
+}
+
+export async function fetchAllFeatureInteractions(limitCount = 1000): Promise<FeatureInteraction[]> {
   try {
     const snap = await getDocs(
       query(
@@ -1205,6 +1236,23 @@ export async function fetchAllFeatureInteractions(limitCount = 250): Promise<Fea
   } catch {
     return [];
   }
+}
+
+export function subscribeFeatureInteractions(
+  cb: (list: FeatureInteraction[]) => void,
+  limitCount = 1000
+): Unsubscribe {
+  return onSnapshot(
+    query(
+      collection(db, 'featureInteractions'),
+      orderBy('createdAt', 'desc'),
+      limit(limitCount)
+    ),
+    (snap) => {
+      cb(snap.docs.map((d) => d.data() as FeatureInteraction));
+    },
+    () => undefined
+  );
 }
 
 export async function submitQuestionReport(

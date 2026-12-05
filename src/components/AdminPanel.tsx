@@ -58,6 +58,7 @@ import {
   deleteAdminMessage,
   formatAnnouncerName,
   fetchAllFeatureInteractions,
+  subscribeFeatureInteractions,
   fetchAllUserPresence,
   subscribeUserPresence,
   isUserCurrentlyOnline,
@@ -92,9 +93,17 @@ import {
 } from '../services/arenaProfile';
 import {
   fetchMultiplayerSnapshot,
+  subscribeMultiplayerSnapshot,
   type MultiplayerSnapshot,
 } from '../services/multiplayerAnalytics';
-import { summariseMultiplayer } from '../data/multiplayerStats';
+import {
+  formatFeatureLabel,
+  sortProfileHistory,
+  sortRoomHistory,
+  summariseMultiplayer,
+} from '../data/multiplayerStats';
+import { isRoomStale } from '../data/liveRoom';
+import { getRoleById, getSpeciesById } from '../data/arenaCatalog';
 
 interface AdminPanelProps {
   onNavigateToExam?: (subject: 'MSTC' | 'HPGE' | 'PSAD') => void;
@@ -361,10 +370,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
 
     interactionsList.forEach((item) => {
       const fId = item.featureId || 'other';
+      const displayName =
+        item.featureName && item.featureName !== fId
+          ? item.featureName
+          : formatFeatureLabel(fId);
       if (!statsMap[fId]) {
         statsMap[fId] = {
           featureId: fId,
-          featureName: item.featureName || fId,
+          featureName: displayName,
           visitCount: 0,
           totalDurationSeconds: 0,
           userCount: new Set<string>(),
@@ -414,6 +427,41 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
       ).length,
     [presencesList]
   );
+
+  const awakenedHistoryRows = React.useMemo(
+    () => (multiplayer ? sortProfileHistory(multiplayer.profiles) : []),
+    [multiplayer]
+  );
+
+  const roomHistoryRows = React.useMemo(
+    () => (multiplayer ? sortRoomHistory(multiplayer.rooms) : []),
+    [multiplayer]
+  );
+
+  const availableFeatureFilterOptions = React.useMemo(() => {
+    const known = [
+      'setup',
+      'live',
+      'flashcards',
+      'progress',
+      'performance',
+      'leaderboard',
+      'announcements',
+      'scratchpad',
+      'admin',
+      'theme_customizer',
+      'contact_admin',
+      'exam_results',
+    ];
+    const set = new Set<string>(known);
+    for (const row of interactionsList) {
+      if (row.featureId) set.add(row.featureId);
+    }
+    return Array.from(set).map((id) => ({
+      id,
+      label: formatFeatureLabel(id),
+    }));
+  }, [interactionsList]);
 
   const formatDurationDisplay = (seconds: number): string => {
     if (!seconds || seconds <= 0) return '0s';
@@ -519,10 +567,26 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
     }
     loadData();
     const unsubPresence = subscribeUserPresence((updatedList) => {
-      setPresencesList(updatedList);
+      setPresencesList(excludeAnalyticsAccounts(updatedList));
     });
-    return () => unsubPresence();
-  }, [isAdmin]);
+    const unsubInteractions = subscribeFeatureInteractions((updatedList) => {
+      setInteractionsList(excludeAnalyticsAccounts(updatedList));
+    }, 1000);
+    const unsubMultiplayer = subscribeMultiplayerSnapshot((snapshot) => {
+      setMultiplayer(snapshot);
+    });
+    return () => {
+      unsubPresence();
+      unsubInteractions();
+      unsubMultiplayer();
+    };
+  }, [isAdmin, user?.uid]);
+
+  useEffect(() => {
+    if (isAdmin && (adminSection === 'activity' || adminSection === 'all')) {
+      void loadData();
+    }
+  }, [isAdmin, adminSection]);
 
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1998,14 +2062,184 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
                   does.
                 </p>
 
+                {!user && isAdmin && (
+                  <p className="text-[11px] text-amber-400">
+                    You are currently using the local admin shortcut without an active Firebase Auth session, so
+                    Firestore denies admin-only collection listings (rooms and adventurer profiles). Sign in via
+                    Google or email/password to view live multiplayer totals and history.
+                  </p>
+                )}
+
                 {(!multiplayer?.roomsReadable || !multiplayer?.profilesReadable) && (
                   <p className="text-[11px] text-amber-400">
                     {!multiplayer?.roomsReadable && 'Rooms'}
                     {!multiplayer?.roomsReadable && !multiplayer?.profilesReadable && ' and '}
                     {!multiplayer?.profilesReadable && 'adventurer profiles'} could not be listed, so those
-                    figures are missing rather than zero. Publish the current Firestore rules to include them.
+                    figures are missing rather than zero. Ensure you are signed in with Firebase Auth and refresh.
                   </p>
                 )}
+
+                {/* Detailed History: Awakened Players & Rooms Created */}
+                <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 pt-2">
+                  {/* Awakened Adventurers History */}
+                  <div className="rounded-2xl border border-slate-800 overflow-hidden">
+                    <div className="bg-slate-900/80 px-3.5 py-2.5 flex items-center justify-between border-b border-slate-800">
+                      <span className="text-xs font-bold text-white flex items-center gap-1.5">
+                        <Sparkles className="w-3.5 h-3.5 text-fuchsia-400" />
+                        <span>Adventurers &amp; Awakenings ({awakenedHistoryRows.length})</span>
+                      </span>
+                      <span className="text-[10px] font-mono text-slate-400">
+                        {multiplayerStats.awakened} awakened
+                      </span>
+                    </div>
+                    <div className="max-h-64 overflow-y-auto">
+                      {awakenedHistoryRows.length === 0 ? (
+                        <p className="p-4 text-center text-[11px] text-slate-400">
+                          No adventurer profiles recorded yet.
+                        </p>
+                      ) : (
+                        <table className="w-full text-[11px]">
+                          <thead className="bg-slate-950/70 text-slate-400 font-mono uppercase text-[9.5px]">
+                            <tr>
+                              <th className="text-left px-3 py-2">Adventurer</th>
+                              <th className="text-left px-3 py-2">Build</th>
+                              <th className="text-right px-3 py-2">Rank / CP</th>
+                              <th className="text-right px-3 py-2">Status</th>
+                              <th className="text-right px-3 py-2">Updated</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-800/80">
+                            {awakenedHistoryRows.map((prof) => {
+                              const spName = prof.speciesId ? getSpeciesById(prof.speciesId as never).name : '—';
+                              const roleName = prof.roleId ? getRoleById(prof.roleId as never).name : '—';
+                              return (
+                                <tr key={prof.uid} className="text-slate-300 hover:bg-slate-900/40">
+                                  <td className="px-3 py-2">
+                                    <span className="font-semibold text-white block truncate max-w-[130px]">
+                                      {prof.displayName || 'Adventurer'}
+                                    </span>
+                                    <span className="text-[9.5px] font-mono text-slate-500">
+                                      {prof.wins ?? 0}W-{prof.losses ?? 0}L
+                                    </span>
+                                  </td>
+                                  <td className="px-3 py-2 text-slate-300">
+                                    {spName} · {roleName}
+                                  </td>
+                                  <td className="px-3 py-2 text-right font-mono tabular-nums">
+                                    <span className="text-amber-300 font-bold">{prof.rankTier || 'F'}</span>
+                                    {typeof prof.combatPower === 'number' && (
+                                      <span className="text-slate-400"> · {prof.combatPower} CP</span>
+                                    )}
+                                  </td>
+                                  <td className="px-3 py-2 text-right">
+                                    {prof.hasReceivedBlessing ? (
+                                      <span className="inline-flex px-2 py-0.5 rounded-full text-[9.5px] font-bold bg-fuchsia-500/20 text-fuchsia-300 border border-fuchsia-500/30">
+                                        Awakened
+                                      </span>
+                                    ) : prof.hasSelectedBuild ? (
+                                      <span className="inline-flex px-2 py-0.5 rounded-full text-[9.5px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                                        Build Set
+                                      </span>
+                                    ) : (
+                                      <span className="inline-flex px-2 py-0.5 rounded-full text-[9.5px] bg-slate-800 text-slate-400 border border-slate-700">
+                                        Unawakened
+                                      </span>
+                                    )}
+                                  </td>
+                                  <td className="px-3 py-2 text-right font-mono text-[10px] text-slate-400 whitespace-nowrap">
+                                    {formatTimeAgo(prof.updatedAt)}
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Rooms Created History */}
+                  <div className="rounded-2xl border border-slate-800 overflow-hidden">
+                    <div className="bg-slate-900/80 px-3.5 py-2.5 flex items-center justify-between border-b border-slate-800">
+                      <span className="text-xs font-bold text-white flex items-center gap-1.5">
+                        <Trophy className="w-3.5 h-3.5 text-emerald-400" />
+                        <span>Rooms Created History ({roomHistoryRows.length})</span>
+                      </span>
+                      <span className="text-[10px] font-mono text-slate-400">
+                        {multiplayerStats.matchesMade} started
+                      </span>
+                    </div>
+                    <div className="max-h-64 overflow-y-auto">
+                      {roomHistoryRows.length === 0 ? (
+                        <p className="p-4 text-center text-[11px] text-slate-400">
+                          No multiplayer rooms created yet.
+                        </p>
+                      ) : (
+                        <table className="w-full text-[11px]">
+                          <thead className="bg-slate-950/70 text-slate-400 font-mono uppercase text-[9.5px]">
+                            <tr>
+                              <th className="text-left px-3 py-2">Room</th>
+                              <th className="text-left px-3 py-2">Host</th>
+                              <th className="text-left px-3 py-2">Setup</th>
+                              <th className="text-right px-3 py-2">Phase</th>
+                              <th className="text-right px-3 py-2">Created</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-800/80">
+                            {roomHistoryRows.map((room) => {
+                              const stale = room.phase === 'lobby' && !room.startedAt && isRoomStale(room);
+                              return (
+                                <tr key={`${room.code}-${room.createdAt}`} className="text-slate-300 hover:bg-slate-900/40">
+                                  <td className="px-3 py-2 font-mono">
+                                    <span className="font-bold text-white block">{room.code}</span>
+                                    <span className="text-[9.5px] text-slate-500">{room.visibility}</span>
+                                  </td>
+                                  <td className="px-3 py-2">
+                                    <span className="font-medium text-white block truncate max-w-[110px]">
+                                      {room.hostName || room.hostId.slice(0, 12)}
+                                    </span>
+                                  </td>
+                                  <td className="px-3 py-2">
+                                    <span className="block truncate max-w-[150px]">
+                                      {room.title || `${room.mode} · ${room.kind}`}
+                                    </span>
+                                    {typeof room.questionCount === 'number' && room.questionCount > 0 && (
+                                      <span className="text-[9.5px] font-mono text-slate-500">
+                                        {room.questionCount} items
+                                      </span>
+                                    )}
+                                  </td>
+                                  <td className="px-3 py-2 text-right">
+                                    {room.phase === 'finished' ? (
+                                      <span className="inline-flex px-2 py-0.5 rounded-full text-[9.5px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                                        Finished
+                                      </span>
+                                    ) : room.phase === 'live' || room.phase === 'appraisal' ? (
+                                      <span className="inline-flex px-2 py-0.5 rounded-full text-[9.5px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                                        {room.phase === 'appraisal' ? 'Appraisal' : 'Live'}
+                                      </span>
+                                    ) : stale ? (
+                                      <span className="inline-flex px-2 py-0.5 rounded-full text-[9.5px] bg-slate-800 text-slate-500 border border-slate-700">
+                                        Lobby (Stale)
+                                      </span>
+                                    ) : (
+                                      <span className="inline-flex px-2 py-0.5 rounded-full text-[9.5px] font-bold bg-sky-500/20 text-sky-300 border border-sky-500/30">
+                                        Lobby Open
+                                      </span>
+                                    )}
+                                  </td>
+                                  <td className="px-3 py-2 text-right font-mono text-[10px] text-slate-400 whitespace-nowrap">
+                                    {formatTimeAgo(room.createdAt)}
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      )}
+                    </div>
+                  </div>
+                </div>
               </>
             )}
           </div>
@@ -2176,19 +2410,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
                   className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-amber-400"
                 >
                   <option value="all">All Features</option>
-                  <option value="exam_portal">Exam Portal</option>
-                  <option value="exam_simulator">Exam Simulator</option>
-                  <option value="exam_results">Exam Results</option>
-                  <option value="scratchpad">Scratchpad Hub &amp; Inkpad</option>
-                  <option value="flashcards">Formula Cards &amp; Quizzes</option>
-                  <option value="live">Multiplayer &amp; Guild Arena</option>
-                  <option value="progress">Progress Checker</option>
-                  <option value="performance">Performance Review</option>
-                  <option value="leaderboard">Examinee Leaderboard</option>
-                  <option value="announcements">Official Announcements</option>
-                  <option value="themes_3d">Themes &amp; 3D Environments</option>
-                  <option value="contact_admin">Message Admin &amp; Support</option>
-                  <option value="admin_panel">Admin Panel</option>
+                  {availableFeatureFilterOptions.map((opt) => (
+                    <option key={opt.id} value={opt.id}>
+                      {opt.label}
+                    </option>
+                  ))}
                 </select>
               </div>
 
@@ -2256,7 +2482,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
                           </td>
                           <td className="py-3 px-4">
                             <span className="font-bold text-white text-xs block">
-                              {item.featureName}
+                              {item.featureName && item.featureName !== item.featureId
+                                ? item.featureName
+                                : formatFeatureLabel(item.featureId)}
                             </span>
                             <span className="text-[10px] font-mono text-slate-500">
                               {item.featureId}

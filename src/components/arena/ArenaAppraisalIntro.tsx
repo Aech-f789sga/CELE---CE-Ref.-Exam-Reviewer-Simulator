@@ -5,7 +5,7 @@ import { getRoleById, getSpeciesById, RARITY_COLORS } from '../../data/arenaCata
 import { computeGuildRank, RANK_THRESHOLDS } from '../../data/arenaRankings';
 import type { AppraisalSnapshot, ArenaBattleState } from '../../data/arenaTypes';
 import { APPRAISAL_DURATION_MS, enterArenaLiveCombat } from '../../services/arenaRooms';
-import { AppraisalModal } from './AppraisalCard';
+import { AppraisalModal, AppraisedAttributesList } from './AppraisalCard';
 
 const BANNERS_IMG = '/src/assets/images/crimson_azure_banners_1796095446280.jpg';
 
@@ -73,16 +73,6 @@ export const ArenaAppraisalIntro: React.FC<ArenaAppraisalIntroProps> = ({
         const bonusPct = snap.stats.rankPromotionBonusPct ?? rankInfo.attributeBonusPct;
         const actorBadge = p.isBot ? 'AI' : p.isHost ? 'Host' : 'Player';
 
-        const attrCells: { label: string; value: string }[] = [
-          { label: 'HP', value: String(snap.stats.hp) },
-          { label: 'MP', value: String(snap.stats.mp) },
-          { label: 'ATK', value: String(snap.stats.atk) },
-          { label: 'DEF', value: String(snap.stats.def) },
-          { label: 'SPD', value: String(snap.stats.spd) },
-          { label: 'INT', value: String(snap.stats.intel) },
-          { label: 'CRIT', value: `${snap.stats.critPct}%` },
-        ];
-
         return (
           <button
             key={p.uid}
@@ -138,22 +128,9 @@ export const ArenaAppraisalIntro: React.FC<ArenaAppraisalIntroProps> = ({
               </div>
             </div>
 
-            {/* Full 7-Attribute Appraisal Readout */}
-            <div className="mt-2.5 grid grid-cols-7 gap-1">
-              {attrCells.map((cell) => (
-                <div
-                  key={cell.label}
-                  className="rounded-md border px-1 py-1 text-center"
-                  style={{ borderColor: themeConfig.border, backgroundColor: themeConfig.bgCard }}
-                >
-                  <p className="font-tech-mono text-[9.5px]" style={{ color: themeConfig.textMuted }}>
-                    {cell.label}
-                  </p>
-                  <p className="font-tech-mono text-[11px] font-bold tabular-nums" style={{ color: themeConfig.textPrimary }}>
-                    {cell.value}
-                  </p>
-                </div>
-              ))}
+            {/* Full 7-Attribute Appraisal Readout matching AppraisalCard format */}
+            <div className="mt-3 border-t pt-2.5" style={{ borderColor: themeConfig.border }}>
+              <AppraisedAttributesList snapshot={snap} trackBackgroundColor={themeConfig.bgCard} />
             </div>
 
             {/* Equipped Skills + Inspect */}

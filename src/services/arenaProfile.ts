@@ -228,8 +228,10 @@ export async function saveAdventurerProfile(
   const safeUid = sanitizeUid(profile.uid);
   const battleCombatPower = resolveBattleCombatPower(profile);
   const draft: AdventurerProfile = {
-    ...profile,
     uid: safeUid,
+    displayName: (profile.displayName || 'Adventurer').trim().slice(0, 120) || 'Adventurer',
+    speciesId: profile.speciesId,
+    roleId: profile.roleId,
     hasSelectedBuild: Boolean(profile.hasSelectedBuild),
     hasReceivedBlessing: Boolean(profile.hasReceivedBlessing),
     awakeningVersion: Math.max(
@@ -237,7 +239,19 @@ export async function saveAdventurerProfile(
       Math.floor(profile.awakeningVersion ?? CURRENT_AWAKENING_VERSION)
     ),
     combatPowerPenalty: Math.max(0, Math.round(profile.combatPowerPenalty ?? 0)),
+    skillPoints: Math.max(0, Math.min(10000, Math.round(profile.skillPoints ?? 0))),
     battleCombatPower,
+    trainingPoints: Math.max(0, Math.min(1000000, Math.round(profile.trainingPoints ?? 0))),
+    wins: Math.max(0, Math.round(profile.wins ?? 0)),
+    losses: Math.max(0, Math.round(profile.losses ?? 0)),
+    matchesPlayed: Math.max(0, Math.round(profile.matchesPlayed ?? 0)),
+    winStreak: Math.max(0, Math.round(profile.winStreak ?? 0)),
+    totalCorrectAnswers: Math.max(0, Math.round(profile.totalCorrectAnswers ?? 0)),
+    totalSolveMs: Math.max(0, Math.round(profile.totalSolveMs ?? 0)),
+    avgSolveMs: Math.max(0, Math.round(profile.avgSolveMs ?? 0)),
+    rankTier: profile.rankTier ?? 'F',
+    unlockedSkills: { ...(profile.unlockedSkills ?? {}) },
+    equippedSkillIds: Array.from(new Set(profile.equippedSkillIds ?? [])).slice(0, 4),
     updatedAt: new Date().toISOString(),
   };
   const next: AdventurerProfile = {
@@ -249,7 +263,7 @@ export async function saveAdventurerProfile(
 
   const path = `rpgProfiles/${safeUid}`;
   try {
-    await setDoc(doc(db, 'rpgProfiles', safeUid), next, { merge: true });
+    await setDoc(doc(db, 'rpgProfiles', safeUid), next);
   } catch (err) {
     logFirestoreError(err, OperationType.WRITE, path);
   }
