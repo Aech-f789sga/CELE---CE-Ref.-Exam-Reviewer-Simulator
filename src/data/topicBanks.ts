@@ -40,6 +40,11 @@
  *   Prob & Stats .. same series, "[PROBABILITY | STATISTICS]" practice set, 111
  *                   items across the booklet's two printed sections. **No answer
  *                   key yet**, so it carries the `keyPending` treatment.
+ *   Engg Econ ..... same series, "[ENGINEERING ECONOMY]" practice set, 85 items
+ *                   across five printed sections, ending with a printed
+ *                   "--- END ---". **No answer key yet**, so all five topics are
+ *                   `keyPending` too. Filed under MSTC, which is the board area
+ *                   the booklet's own running foot names.
  *
  * ## Adaptive draws
  *
@@ -109,6 +114,13 @@ import {
 } from './topicBanksHydraulics';
 import { PS_STATISTICS, PS_PROBABILITY } from './topicBanksProbStat';
 import {
+  ECO_INTEREST,
+  ECO_ANNUITY,
+  ECO_DEPRECIATION,
+  ECO_WORTH,
+  ECO_BC_RATIO,
+} from './topicBanksEco';
+import {
   TOS_DETERMINACY,
   TOS_DETERMINATE,
   TOS_DEFLECTION,
@@ -127,6 +139,7 @@ export type TopicSubject =
   | 'Strength'
   | 'Hydraulics'
   | 'ProbStat'
+  | 'Eco'
   | 'Theory';
 
 export interface TopicSubjectMeta {
@@ -163,6 +176,11 @@ export const TOPIC_SUBJECTS: TopicSubjectMeta[] = [
     id: 'ProbStat',
     name: 'Probability & Statistics',
     blurb: 'Descriptive statistics · Counting · Probability rules · Distributions',
+  },
+  {
+    id: 'Eco',
+    name: 'Engineering Economics',
+    blurb: 'Interest · Annuities · Depreciation · Present & annual worth · B/C ratio',
   },
   {
     id: 'Theory',
@@ -236,6 +254,17 @@ export const TOPICS: TopicDef[] = [
   { id: 'hyd-momentum', subject: 'Hydraulics', name: 'Momentum', boardArea: 'HPGE' },
   { id: 'ps-statistics', subject: 'ProbStat', name: 'Statistics', boardArea: 'MSTC', keyPending: true },
   { id: 'ps-probability', subject: 'ProbStat', name: 'Probability', boardArea: 'MSTC', keyPending: true },
+  {
+    id: 'eco-interest',
+    subject: 'Eco',
+    name: 'Simple & Compound Interest',
+    boardArea: 'MSTC',
+    keyPending: true,
+  },
+  { id: 'eco-annuity', subject: 'Eco', name: 'Annuity & Gradient', boardArea: 'MSTC', keyPending: true },
+  { id: 'eco-depreciation', subject: 'Eco', name: 'Depreciation', boardArea: 'MSTC', keyPending: true },
+  { id: 'eco-worth', subject: 'Eco', name: 'PW, FW, EUAS/EUAC', boardArea: 'MSTC', keyPending: true },
+  { id: 'eco-bc-ratio', subject: 'Eco', name: 'B/C Ratio', boardArea: 'MSTC', keyPending: true },
   { id: 'tos-determinacy', subject: 'Theory', name: 'Determinacy', boardArea: 'PSAD', keyPending: true },
   {
     id: 'tos-determinate',
@@ -353,6 +382,11 @@ export const TOPIC_QUESTIONS: TopicQuestion[] = [
   ...HYD_MOMENTUM,
   ...PS_STATISTICS,
   ...PS_PROBABILITY,
+  ...ECO_INTEREST,
+  ...ECO_ANNUITY,
+  ...ECO_DEPRECIATION,
+  ...ECO_WORTH,
+  ...ECO_BC_RATIO,
   ...TOS_DETERMINACY,
   ...TOS_DETERMINATE,
   ...TOS_DEFLECTION,

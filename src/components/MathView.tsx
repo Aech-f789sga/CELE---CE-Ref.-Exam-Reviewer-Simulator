@@ -25,6 +25,13 @@ function splitMathSegments(input: string): Segment[] {
     }
   };
 
+  /*
+   * A backslash escapes the next `$`, so `\$1,000` is a dollar amount and not
+   * the start of inline math. The escape is skipped while scanning — the text
+   * segment keeps both characters — and unescaped once at render time, below.
+   * Without this, an item that quotes two prices ("$6000 ... $500") is read as
+   * one math span and KaTeX swallows the words between them.
+   */
   while (i < input.length) {
     if (input[i] === '\\' && input[i + 1] === '$') {
       i += 2;
@@ -149,7 +156,11 @@ export const MathView: React.FC<MathViewProps> = ({
           />
         );
       }
-      return <React.Fragment key={idx}>{renderInlineFormatting(seg.value)}</React.Fragment>;
+      return (
+        <React.Fragment key={idx}>
+          {renderInlineFormatting(seg.value.replace(/\\\$/g, '$'))}
+        </React.Fragment>
+      );
     });
   }, [text, block, formula]);
 

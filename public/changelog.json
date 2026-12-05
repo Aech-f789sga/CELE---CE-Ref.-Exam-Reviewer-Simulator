@@ -2,6 +2,21 @@
   "note": "Release notes shown in the update prompt and the What's new panel. Newest first. Edit this file only — src/data/changelog.ts imports it and re-fetches it from the network so a stale tab can name the build it is about to receive.",
   "releases": [
     {
+      "version": "1.28.0",
+      "date": "2026-12-05",
+      "title": "Engineering Economics joins By topics",
+      "changes": [
+        {
+          "kind": "added",
+          "text": "85 Engineering Economics items are now open to drill under By topics, split the way the booklet splits them: Simple & Compound Interest (20), Annuity & Gradient (34), Depreciation (8), PW/FW/EUAS/EUAC (16) and B/C Ratio (7)."
+        },
+        {
+          "kind": "improved",
+          "text": "No answer key has been encoded for this set yet, so a drill from it is not marked right or wrong and does not record a score — the same treatment Probability & Statistics and Theory of Structures already have."
+        }
+      ]
+    },
+    {
       "version": "1.27.6",
       "date": "2026-12-05",
       "title": "Custom topic-range goals, collapsible ranges, and cleaner cursor display",

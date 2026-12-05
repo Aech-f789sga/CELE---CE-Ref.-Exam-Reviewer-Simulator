@@ -53,7 +53,7 @@ import { APPRAISAL_DURATION_MS, createInitialArenaBattleState } from '../service
 import type { ArenaBattleState, SkillEffectType, SkillRarity } from './arenaTypes';
 
 test('topicBanks: every topic has keyed or pending items and drill planning sums cleanly', () => {
-  assert.equal(TOPICS.length, 52);
+  assert.equal(TOPICS.length, 57);
   for (const topic of TOPICS) {
     assert.ok(topicCount(topic.id) > 0, `Topic ${topic.id} should have items`);
   }
@@ -96,6 +96,7 @@ test('topicBanks: no subject has lost items against its transcribed booklet', ()
     Strength: 227,
     Hydraulics: 178,
     ProbStat: 111,
+    Eco: 85,
     Theory: 154,
   };
 
