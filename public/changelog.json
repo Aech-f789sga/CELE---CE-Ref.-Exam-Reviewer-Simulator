@@ -2,6 +2,25 @@
   "note": "Release notes shown in the update prompt and the What's new panel. Newest first. Edit this file only — src/data/changelog.ts imports it and re-fetches it from the network so a stale tab can name the build it is about to receive.",
   "releases": [
     {
+      "version": "1.27.6",
+      "date": "2026-12-05",
+      "title": "Custom topic-range goals, collapsible ranges, and cleaner cursor display",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Inside Progress Checker probsets, you can now set a custom Goal item count on each labeled covered-topic range so you only target the items you need, automatically updating probset totals, progress percentages, and recommended items per day."
+        },
+        {
+          "kind": "improved",
+          "text": "Added an open/close dropdown toggle to Covered topics by item range inside probsets (with your preference remembered per probset) so long range lists stay out of the way while answering."
+        },
+        {
+          "kind": "improved",
+          "text": "When the transparent inverted web cursor is active on desktop, the native OS arrow, pointer, and text cursors are now hidden so only your web cursor appears over the page."
+        }
+      ]
+    },
+    {
       "version": "1.27.5",
       "date": "2026-12-04",
       "title": "Covered topic ranges & Hard–Easy difficulty analytics",
