@@ -7,12 +7,15 @@ import {
   computeDailyTrend,
   computeDifficultyFocusAnalytics,
   formatDeadlineCountdown,
+  getDueTodayProbsets,
   getUpcomingDeadlines,
   getUrgentDeadlineTopics,
   isTopicDoneForToday,
   rankDifficultyInsights,
 } from './progressDashboard';
 import {
+  addSet,
+  addTopic,
   emptyStore,
   resolveCurriculum,
   setExamDate,
@@ -349,5 +352,95 @@ test('computeDailyTrend adjusts daily targets when probset ranges specify custom
   assert.equal(trend.todayTarget, 3);
   assert.equal(trend.points[4].target, 3);
 });
+
+test('getDueTodayProbsets lists incomplete due-today probsets and excludes topics shown in Priority Deadlines', () => {
+  const yesterday = new Date(2026, 11, 4, 9, 0, 0); // 2026-12-04
+  const now = new Date(2026, 11, 5, 9, 0, 0); // 2026-12-05
+  let store = emptyStore();
+  let curriculum = resolveCurriculum(store, false);
+
+  // Use MSTC (due in 3 days -> shown in 7-day priority bubble),
+  // HPGE (due in 15 days -> NOT shown in priority bubble when MSTC is urgent),
+  // PSAD (due in 20 days, with 2 probsets: 1 fully answered yesterday, 1 incomplete).
+  const mstcSet = setsForTopic('ut-mstc', curriculum.sets)[0];
+  const hpgeSet = setsForTopic('ut-hpge', curriculum.sets)[0];
+  const psadSet1 = setsForTopic('ut-psad', curriculum.sets)[0];
+  const addedPsad = addSet(store, curriculum, 'ut-psad');
+  store = addedPsad.store;
+  const psadSet2 = addedPsad.set;
+
+  store = setItemCount(store, mstcSet, 30, now);
+  store = setTopicDeadline(store, 'ut-mstc', '2026-12-08', now); // 3d left -> urgent (in bubble)
+
+  store = setItemCount(store, hpgeSet, 30, now);
+  store = setTopicDeadline(store, 'ut-hpge', '2026-12-20', now); // 15d left -> NOT in bubble
+
+  store = setItemCount(store, psadSet1, 5, yesterday);
+  for (let i = 1; i <= 5; i += 1) {
+    store = toggleAnswered(store, psadSet1, i, yesterday); // 5/5 complete yesterday -> omitted
+  }
+  store = setItemCount(store, psadSet2, 40, now);
+  store = setTopicDeadline(store, 'ut-psad', '2026-12-25', now); // 20d left -> NOT in bubble (2/day owed today)
+
+  curriculum = resolveCurriculum(store, false);
+
+  const summary = getDueTodayProbsets(store, curriculum.topics, curriculum.sets, 'all', now);
+  assert.equal(summary.hasPriorityItems, true);
+  assert.equal(summary.excludedByPriorityCount, 1); // mstcSet excluded
+  assert.deepEqual(
+    summary.entries.map((e) => e.set.id),
+    [hpgeSet.id, psadSet2.id]
+  );
+
+  // Once HPGE answers its daily quota (2 items for 30 / 15 = 2/day), it disappears from Due Today
+  store = toggleAnswered(store, hpgeSet, 1, now);
+  store = toggleAnswered(store, hpgeSet, 2, now);
+  curriculum = resolveCurriculum(store, false);
+  const afterHpgeQuota = getDueTodayProbsets(store, curriculum.topics, curriculum.sets, 'all', now);
+  assert.deepEqual(
+    afterHpgeQuota.entries.map((e) => e.set.id),
+    [psadSet2.id]
+  );
+
+  // Filtering by MSTC shows empty entries with excludedByPriorityCount === 1
+  const mstcOnly = getDueTodayProbsets(store, curriculum.topics, curriculum.sets, 'MSTC', now);
+  assert.equal(mstcOnly.entries.length, 0);
+  assert.equal(mstcOnly.excludedByPriorityCount, 1);
+  assert.equal(mstcOnly.totalLeftToday, 10);
+});
+
+test('getDueTodayProbsets includes beyond-limit upcoming topics when no <=7d urgent topics exist', () => {
+  const now = new Date(2026, 11, 5, 9, 0, 0);
+  let store = emptyStore();
+  let curriculum = resolveCurriculum(store, false);
+
+  // Add 4 extra topics with >7d deadlines so total topics with deadlines = 7
+  // (upcoming fallback limit is 5, so 2 farthest topics are NOT in Priority Deadlines bubble)
+  for (let idx = 0; idx < 4; idx += 1) {
+    const added = addTopic(store, curriculum, 'MSTC');
+    store = added.store;
+    curriculum = resolveCurriculum(store, false);
+    const addedSet = addSet(store, curriculum, added.topic.id);
+    store = addedSet.store;
+    curriculum = resolveCurriculum(store, false);
+  }
+
+  const allTopics = curriculum.topics;
+  allTopics.forEach((topic, idx) => {
+    const set = setsForTopic(topic.id, curriculum.sets)[0];
+    store = setItemCount(store, set, 40, now);
+    const dueDate = new Date(2026, 11, 15 + idx); // Dec 15..Dec 21 (all > 7d away)
+    const iso = `2026-12-${String(dueDate.getDate()).padStart(2, '0')}`;
+    store = setTopicDeadline(store, topic.id, iso, now);
+  });
+
+  curriculum = resolveCurriculum(store, false);
+  const summary = getDueTodayProbsets(store, curriculum.topics, curriculum.sets, 'all', now);
+  assert.equal(summary.hasPriorityItems, true);
+  assert.equal(summary.excludedByPriorityCount, 5);
+  assert.equal(summary.entries.length, 2);
+});
+
+
 
 

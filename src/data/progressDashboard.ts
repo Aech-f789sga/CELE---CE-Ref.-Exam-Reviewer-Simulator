@@ -8,6 +8,7 @@
 
 import {
   computeEffectiveSetCounts,
+  computeSetStats,
   computeTopicStats,
   daysUntil,
   setProgressFor,
@@ -17,6 +18,7 @@ import {
   type ProgressStore,
   type ReviewAreaId,
   type ReviewTopic,
+  type SetStats,
   type TopicStats,
 } from './progressChecker';
 
@@ -555,6 +557,111 @@ export function isTopicDoneForToday(stats: TopicStats): boolean {
   if (!stats.deadline || stats.leftToday === null) return false;
   const dailyTarget = stats.todayTarget ?? stats.perDay ?? 0;
   return dailyTarget > 0 && stats.leftToday === 0;
+}
+
+export interface DueTodayProbsetEntry {
+  set: ProblemSetDef;
+  setStats: SetStats;
+  topic: ReviewTopic;
+  topicStats: TopicStats;
+  countdown: DeadlineCountdown | null;
+}
+
+export interface DueTodayProbsetsSummary {
+  entries: DueTodayProbsetEntry[];
+  /** Incomplete due-today probsets in scope before Priority Deadlines filtering. */
+  totalDueTodayProbsets: number;
+  /** Due-today probsets hidden because their parent topic is shown in Priority Deadlines. */
+  excludedByPriorityCount: number;
+  /** True when the Priority Deadlines bubble currently displays at least one topic. */
+  hasPriorityItems: boolean;
+  /** Total remaining items due today across scoped topics. */
+  totalLeftToday: number;
+}
+
+/**
+ * Lists incomplete probsets belonging to topics that still have items owed for
+ * today (`leftToday > 0`). Any probset whose parent topic is currently shown in
+ * the Priority Deadlines bubble is excluded; if the Priority Deadlines bubble
+ * has no items shown, all due-today incomplete probsets are returned.
+ */
+export function getDueTodayProbsets(
+  store: ProgressStore,
+  topics: readonly ReviewTopic[],
+  sets: readonly ProblemSetDef[],
+  area: ReviewAreaId | 'all' = 'all',
+  now: Date = new Date()
+): DueTodayProbsetsSummary {
+  const mutableTopics = [...topics];
+  const mutableSets = [...sets];
+  const allStatsMap: Record<string, TopicStats> = {};
+  for (const topic of mutableTopics) {
+    allStatsMap[topic.id] = computeTopicStats(topic.id, store, now, mutableSets);
+  }
+
+  const urgentPriority = getUrgentDeadlineTopics(mutableTopics, allStatsMap, 7, now);
+  const shownPriority =
+    urgentPriority.length > 0
+      ? urgentPriority
+      : getUpcomingDeadlines(mutableTopics, allStatsMap, 7, now);
+  const hasPriorityItems = shownPriority.length > 0;
+  const priorityTopicIds = hasPriorityItems
+    ? new Set(shownPriority.map((item) => item.topic.id))
+    : new Set<string>();
+
+  const scopedTopics =
+    area === 'all' ? mutableTopics : mutableTopics.filter((t) => t.area === area);
+  const entries: DueTodayProbsetEntry[] = [];
+  let totalDueTodayProbsets = 0;
+  let excludedByPriorityCount = 0;
+  let totalLeftToday = 0;
+
+  for (const topic of scopedTopics) {
+    const topicStats = allStatsMap[topic.id];
+    if (!topicStats || !topicStats.deadline || topicStats.isComplete) continue;
+    const leftToday = topicStats.leftToday ?? 0;
+    if (leftToday <= 0) continue;
+
+    totalLeftToday += leftToday;
+    const countdown = formatDeadlineCountdown(topicStats.deadline, now);
+    const topicSets = mutableSets.filter((s) => s.topicId === topic.id);
+
+    for (const set of topicSets) {
+      const setStats = computeSetStats(set, store);
+      if (setStats.total <= 0 || setStats.remaining <= 0) continue;
+
+      totalDueTodayProbsets += 1;
+      if (priorityTopicIds.has(topic.id)) {
+        excludedByPriorityCount += 1;
+        continue;
+      }
+
+      entries.push({
+        set,
+        setStats,
+        topic,
+        topicStats,
+        countdown,
+      });
+    }
+  }
+
+  entries.sort((a, b) => {
+    const aDays = a.countdown?.daysLeft ?? Number.POSITIVE_INFINITY;
+    const bDays = b.countdown?.daysLeft ?? Number.POSITIVE_INFINITY;
+    if (aDays !== bDays) return aDays - bDays;
+    const leftDiff = (b.topicStats.leftToday ?? 0) - (a.topicStats.leftToday ?? 0);
+    if (leftDiff !== 0) return leftDiff;
+    return b.setStats.remaining - a.setStats.remaining;
+  });
+
+  return {
+    entries,
+    totalDueTodayProbsets,
+    excludedByPriorityCount,
+    hasPriorityItems,
+    totalLeftToday,
+  };
 }
 
 export interface DifficultyBreakdownCounts {
