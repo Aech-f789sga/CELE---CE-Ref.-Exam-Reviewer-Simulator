@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Download, Smartphone, Share, PlusSquare, Check, X, Sparkles, ShieldCheck } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { useTheme } from '../context/ThemeContext';
@@ -134,16 +135,25 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
       )}
 
       {/* Instructional Modal for iOS or manual install guidance */}
-      {showGuideModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md animate-in fade-in">
+      {showGuideModal &&
+        typeof document !== 'undefined' &&
+        createPortal(
           <div
-            className="themed-card relative w-full max-w-md rounded-3xl border p-6 shadow-2xl space-y-5"
-            style={{
-              backgroundColor: themeConfig.bgCard,
-              borderColor: themeConfig.border,
-              color: themeConfig.textPrimary,
-            }}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Install CE Board Reviewer"
+            onClick={() => setShowGuideModal(false)}
+            className="fixed inset-0 z-[120] flex items-center justify-center p-4 overflow-y-auto bg-black/70 backdrop-blur-md animate-in fade-in"
           >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="themed-card relative w-full max-w-md max-h-[90vh] overflow-y-auto my-auto rounded-3xl border p-6 shadow-2xl space-y-5"
+              style={{
+                backgroundColor: themeConfig.bgCard,
+                borderColor: themeConfig.border,
+                color: themeConfig.textPrimary,
+              }}
+            >
             <button
               type="button"
               onClick={() => setShowGuideModal(false)}
@@ -262,17 +272,21 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
             >
               Got it
             </button>
-          </div>
-        </div>
-      )}
+            </div>
+          </div>,
+          document.body
+        )}
 
       {/* Success toast if installation completes */}
-      {installSuccess && (
-        <div className="fixed bottom-6 right-6 z-50 flex items-center space-x-2 px-4 py-2.5 rounded-2xl bg-emerald-600 text-white text-xs font-bold shadow-2xl animate-in slide-in-from-bottom-3">
-          <Check className="w-4 h-4" />
-          <span>CE Board Exam App Installed Successfully!</span>
-        </div>
-      )}
+      {installSuccess &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="fixed bottom-6 right-6 z-[120] flex items-center space-x-2 px-4 py-2.5 rounded-2xl bg-emerald-600 text-white text-xs font-bold shadow-2xl animate-in slide-in-from-bottom-3">
+            <Check className="w-4 h-4" />
+            <span>CE Board Exam App Installed Successfully!</span>
+          </div>,
+          document.body
+        )}
     </>
   );
 };
