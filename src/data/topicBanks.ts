@@ -52,6 +52,15 @@
  *                   "--- END ---". Keyed: the printed key (items 1–154) is
  *                   encoded in `topicBanksTheory.ts`. Filed under PSAD, which
  *                   is the booklet's own footer grouping.
+ *   RCD ........... same series, "[REINFORCED CONCRETE DESIGN]" practice set,
+ *                   251 printed items across six sections, ending with a printed
+ *                   "--- END ---". **No key has been supplied**, so all six
+ *                   topics carry `keyPending`: a drill opens and runs but
+ *                   nothing is scored. Item 68 is omitted because the booklet
+ *                   prints its four option letters with nothing after them, so
+ *                   the bank holds 250. Every item hangs off one of 71 numbered
+ *                   "Situation" blocks, each reproduced as a panel cut from its
+ *                   page. Filed under PSAD, the booklet's own running foot.
  *
  * ## Adaptive draws
  *
@@ -136,6 +145,14 @@ import {
   TOS_ABS_MAX,
   TOS_INDETERMINATE,
 } from './topicBanksTheory';
+import {
+  RCD_LOAD,
+  RCD_CRACKING,
+  RCD_FLEXURE,
+  RCD_COLUMN,
+  RCD_FOOTING,
+  RCD_PRESTRESS,
+} from './topicBanksRcd';
 
 export type TopicSubject =
   | 'BasicMath'
@@ -147,7 +164,8 @@ export type TopicSubject =
   | 'Hydraulics'
   | 'ProbStat'
   | 'Eco'
-  | 'Theory';
+  | 'Theory'
+  | 'Rcd';
 
 export interface TopicSubjectMeta {
   id: TopicSubject;
@@ -193,6 +211,11 @@ export const TOPIC_SUBJECTS: TopicSubjectMeta[] = [
     id: 'Theory',
     name: 'Theory of Structures',
     blurb: 'Determinacy · Deflection · Influence lines · Indeterminate structures',
+  },
+  {
+    id: 'Rcd',
+    name: 'Reinforced Concrete Design',
+    blurb: 'Frame analysis · Cracking · Flexure & shear · Columns · Footings · Prestress',
   },
 ];
 
@@ -278,6 +301,13 @@ export const TOPICS: TopicDef[] = [
   { id: 'tos-il-trusses', subject: 'Theory', name: 'Influence Line for Trusses', boardArea: 'PSAD' },
   { id: 'tos-abs-max', subject: 'Theory', name: 'Absolute Maximum Response', boardArea: 'PSAD' },
   { id: 'tos-indeterminate', subject: 'Theory', name: 'Indeterminate Structures', boardArea: 'PSAD' },
+  // No key has been supplied for the RCD booklet yet, so all six are pending.
+  { id: 'rcd-load', subject: 'Rcd', name: 'Load Computation & Frame Analysis', boardArea: 'PSAD', keyPending: true },
+  { id: 'rcd-cracking', subject: 'Rcd', name: 'Cracking Moment', boardArea: 'PSAD', keyPending: true },
+  { id: 'rcd-flexure', subject: 'Rcd', name: 'Flexure & Shear in Beams', boardArea: 'PSAD', keyPending: true },
+  { id: 'rcd-column', subject: 'Rcd', name: 'Reinforced Concrete Column', boardArea: 'PSAD', keyPending: true },
+  { id: 'rcd-footing', subject: 'Rcd', name: 'Footing & Pile Cap', boardArea: 'PSAD', keyPending: true },
+  { id: 'rcd-prestress', subject: 'Rcd', name: 'Prestressed Concrete Design', boardArea: 'PSAD', keyPending: true },
 ];
 
 const TOPIC_DEF_BY_ID = new Map(TOPICS.map((t) => [t.id, t]));
@@ -370,6 +400,12 @@ export const TOPIC_QUESTIONS: TopicQuestion[] = [
   ...TOS_IL_TRUSSES,
   ...TOS_ABS_MAX,
   ...TOS_INDETERMINATE,
+  ...RCD_LOAD,
+  ...RCD_CRACKING,
+  ...RCD_FLEXURE,
+  ...RCD_COLUMN,
+  ...RCD_FOOTING,
+  ...RCD_PRESTRESS,
 ];
 
 /** How many items each topic currently holds. */

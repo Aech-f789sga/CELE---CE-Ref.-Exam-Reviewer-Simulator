@@ -56,7 +56,7 @@ import { APPRAISAL_DURATION_MS, createInitialArenaBattleState } from '../service
 import type { ArenaBattleState, SkillEffectType, SkillRarity } from './arenaTypes';
 
 test('topicBanks: every topic has keyed or pending items and drill planning sums cleanly', () => {
-  assert.equal(TOPICS.length, 57);
+  assert.equal(TOPICS.length, 63);
   for (const topic of TOPICS) {
     assert.ok(topicCount(topic.id) > 0, `Topic ${topic.id} should have items`);
   }
@@ -101,6 +101,7 @@ test('topicBanks: no subject has lost items against its transcribed booklet', ()
     ProbStat: 111,
     Eco: 85,
     Theory: 154,
+    Rcd: 250,
   };
 
   for (const subject of TOPIC_SUBJECTS) {
@@ -115,7 +116,7 @@ test('topicBanks: no subject has lost items against its transcribed booklet', ()
   }
 });
 
-test('topicBanks: Engineering Economy, Theory of Structures, and Prob & Stats answer keys are complete and scorable', () => {
+test('topicBanks: printed answer keys are complete, and RCD is the only bank still pending', () => {
   assert.equal(ECO_KEY.length, 85);
   assert.equal(TOS_KEY.length, 154);
   assert.equal(PS_KEY.length, 111);
@@ -126,15 +127,25 @@ test('topicBanks: Engineering Economy, Theory of Structures, and Prob & Stats an
     }
   }
 
+  // Reinforced Concrete Design is the one bank still waiting on its key; every
+  // other subject must be scorable.
   for (const topic of TOPICS) {
-    assert.equal(Boolean(topic.keyPending), false, `Topic ${topic.id} should no longer be keyPending`);
+    const expected = topic.subject === 'Rcd';
+    assert.equal(Boolean(topic.keyPending), expected, `Topic ${topic.id} keyPending state`);
   }
 
   const byId = new Map(TOPIC_QUESTIONS.map((q) => [q.id, q]));
   for (const q of TOPIC_QUESTIONS) {
-    assert.equal(Boolean(q.keyPending), false, `Question ${q.id} should be scorable`);
+    const expected = q.id.startsWith('rcd-');
+    assert.equal(Boolean(q.keyPending), expected, `Question ${q.id} keyPending state`);
     assert.ok(['A', 'B', 'C', 'D'].includes(q.correctAnswer), `Invalid correctAnswer on ${q.id}`);
   }
+
+  // The RCD set is transcribed in full but unkeyed: 250 items over 71 situations.
+  const rcd = TOPIC_QUESTIONS.filter((q) => q.id.startsWith('rcd-'));
+  assert.equal(rcd.length, 250);
+  assert.equal(new Set(rcd.map((q) => q.situation)).size, 71);
+  assert.ok(rcd.every((q) => q.figureSvg?.includes('/images/rcd/sit-')), 'every RCD item shows its situation panel');
 
   // Spot-check boundary & column-break answers against the three printed PDF answer keys
   assert.equal(byId.get('eco-001')?.correctAnswer, 'B');

@@ -2,6 +2,25 @@
   "note": "Release notes shown in the update prompt and the What's new panel. Newest first. Edit this file only — src/data/changelog.ts imports it and re-fetches it from the network so a stale tab can name the build it is about to receive.",
   "releases": [
     {
+      "version": "1.29.0",
+      "date": "2026-12-07",
+      "title": "Reinforced Concrete Design joins By topics",
+      "changes": [
+        {
+          "kind": "added",
+          "text": "250 Reinforced Concrete Design items are now open to drill under By topics, split the way the booklet splits them: Load Computation & Frame Analysis (52), Cracking Moment (13), Flexure & Shear in Beams (69), Reinforced Concrete Column (45), Footing & Pile Cap (45) and Prestressed Concrete Design (26)."
+        },
+        {
+          "kind": "added",
+          "text": "Every item carries its printed Situation — 71 of them — as a panel cut from the page, so the givens and the drawing an item depends on are always on screen with it. The panel enlarges with the usual zoom button."
+        },
+        {
+          "kind": "improved",
+          "text": "No answer key has been supplied for this set yet, so a drill from it is not marked right or wrong and does not record a score — the same treatment the other unkeyed booklets had before their keys arrived."
+        }
+      ]
+    },
+    {
       "version": "1.28.2",
       "date": "2026-12-06",
       "title": "Answer keys live for Engineering Economics, Theory of Structures & Prob/Stats",
