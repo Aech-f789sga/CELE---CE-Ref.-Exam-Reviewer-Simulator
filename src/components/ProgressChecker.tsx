@@ -85,6 +85,7 @@ import {
   AREA_ACCENTS,
   classifyTopicStatus,
   computeDailyTrend,
+  computeDayStreak,
   computeDifficultyFocusAnalytics,
   getDueTodayProbsets,
 } from '../data/progressDashboard';
@@ -1513,6 +1514,11 @@ export function ProgressChecker({
     [store, curriculum.topics, curriculum.sets, area]
   );
 
+  const dayStreak = useMemo(
+    () => computeDayStreak(store, curriculum.topics, curriculum.sets),
+    [store, curriculum.topics, curriculum.sets]
+  );
+
   const handleJumpToProbset = (topicId: string, setId: string) => {
     setDueTodayOpen(false);
     window.setTimeout(() => {
@@ -1724,6 +1730,7 @@ export function ProgressChecker({
         examDays={examDays}
         remainingItems={overall.remaining}
         clearingPace={examClearingPace}
+        streak={dayStreak}
         palette={palette}
         onChange={(date) => setStore(setExamDate(store, date))}
       />

@@ -8,6 +8,7 @@
 
 import {
   computeEffectiveSetCounts,
+  computeOverall,
   computeSetStats,
   computeTopicStats,
   daysUntil,
@@ -858,4 +859,139 @@ export function rankDifficultyInsights<T extends { counts: DifficultyBreakdownCo
     });
 }
 
+/** Pixabay animated flame GIF (#21186, transparent background). */
+export const STREAK_FIRE_GIF = '/streak-gifs/flame-fire.gif';
 
+export interface StreakCelebrationGif {
+  id: string;
+  src: string;
+  alt: string;
+}
+
+/**
+ * Verified transparent-background celebration GIFs displayed when today's daily
+ * review streak target is completed.
+ */
+export const STREAK_CELEBRATION_GIFS: readonly StreakCelebrationGif[] = [
+  { id: 'dance-cute', src: '/streak-gifs/dance-cute.gif', alt: 'Happy dance celebration' },
+  { id: 'lilo-stitch', src: '/streak-gifs/lilo-stitch.gif', alt: 'Stitch celebration dance' },
+  { id: 'nostalgiasedge', src: '/streak-gifs/nostalgiasedge.gif', alt: 'Cheerful streak dance' },
+  { id: 'suh-cat', src: '/streak-gifs/suh-cat.gif', alt: 'Cool cat nod celebration' },
+  { id: 'pin-dance', src: '/streak-gifs/pin-dance.gif', alt: 'Victory groove celebration' },
+  { id: 'pin-cheers', src: '/streak-gifs/pin-cheers.gif', alt: 'Animated cheers celebration' },
+  { id: 'funny-sheep', src: '/streak-gifs/funny-sheep.gif', alt: 'Happy dancing sheep celebration' },
+];
+
+/**
+ * Picks one transparent celebration GIF deterministically for a successful
+ * streak day `(dateKey, streakDays)` so it stays steady across checkbox clicks
+ * while varying from streak day to streak day.
+ */
+export function pickStreakCelebrationGif(
+  dateKey: string,
+  streakDays: number
+): StreakCelebrationGif {
+  const seed = `${dateKey}:${streakDays}`;
+  let hash = 2166136261;
+  for (let i = 0; i < seed.length; i += 1) {
+    hash ^= seed.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  const index = (hash >>> 0) % STREAK_CELEBRATION_GIFS.length;
+  return STREAK_CELEBRATION_GIFS[index];
+}
+
+export interface DayStreakSummary {
+  /** Consecutive streak days (includes today when `finishedToday` is true). */
+  streakDays: number;
+  /** True when today's planned quota (or exam/practice solve) is completed. */
+  finishedToday: boolean;
+  /** Items solved today across all areas. */
+  todaySolved: number;
+  /** Today's item target (topic deadlines total, exam-date pace, or 1 if unplanned). */
+  todayTarget: number;
+  /** Items still remaining before today's flame lights up. */
+  leftToday: number;
+  /** Randomly chosen (per successful streak day) transparent GIF, or null if not finished today. */
+  celebrationGif: StreakCelebrationGif | null;
+}
+
+function solvedOnCalendarDay(store: ProgressStore, dateKey: string): number {
+  const areaDay = store.dailySolved?.[dateKey];
+  const areaSum = areaDay
+    ? (Number(areaDay.MSTC ?? 0) || 0) +
+      (Number(areaDay.HPGE ?? 0) || 0) +
+      (Number(areaDay.PSAD ?? 0) || 0)
+    : 0;
+  const topicDay = store.dailySolvedByTopic?.[dateKey];
+  const topicSum = topicDay
+    ? Object.values(topicDay).reduce((sum, n) => sum + (Number(n) || 0), 0)
+    : 0;
+  return Math.max(areaSum, topicSum);
+}
+
+/**
+ * Evaluates whether today's review plan is finished (`finishedToday`), counts
+ * the consecutive daily streak ending today (or ending yesterday when today is
+ * still in progress), and selects the day's transparent celebration GIF.
+ */
+export function computeDayStreak(
+  store: ProgressStore,
+  topics: readonly ReviewTopic[],
+  sets: readonly ProblemSetDef[],
+  now: Date = new Date()
+): DayStreakSummary {
+  const mutableTopics = [...topics];
+  const mutableSets = [...sets];
+  const today = todayKey(now);
+  const todaySolved = solvedOnCalendarDay(store, today);
+  const overall = computeOverall(
+    store,
+    mutableTopics.map((t) => t.id),
+    now,
+    mutableSets
+  );
+
+  let todayTarget = 0;
+  let leftToday = 0;
+  let finishedToday = false;
+
+  if (overall.todayTarget > 0) {
+    todayTarget = overall.todayTarget;
+    leftToday = overall.leftToday;
+    finishedToday = leftToday === 0;
+  } else {
+    const examDays = daysUntil(store.examDate, now);
+    if (examDays !== null && examDays >= 1 && overall.remaining + todaySolved > 0) {
+      todayTarget = Math.ceil((overall.remaining + todaySolved) / examDays);
+      leftToday = Math.max(0, todayTarget - todaySolved);
+      finishedToday = leftToday === 0;
+    } else {
+      todayTarget = 1;
+      leftToday = todaySolved > 0 ? 0 : 1;
+      finishedToday = todaySolved > 0;
+    }
+  }
+
+  let pastConsecutive = 0;
+  for (let offset = 1; offset <= 730; offset += 1) {
+    const dayKey = todayKey(addDays(now, -offset));
+    if (solvedOnCalendarDay(store, dayKey) > 0) {
+      pastConsecutive += 1;
+    } else {
+      break;
+    }
+  }
+
+  const streakDays = pastConsecutive + (finishedToday ? 1 : 0);
+  const celebrationGif = finishedToday ? pickStreakCelebrationGif(today, streakDays) : null;
+
+  return {
+    streakDays,
+    finishedToday,
+    todaySolved,
+    todayTarget,
+    leftToday,
+    celebrationGif,
+  };
+}

@@ -3,9 +3,11 @@ import { CalendarDays } from 'lucide-react';
 import { DIFFICULTIES, type Difficulty, type ReviewAreaId } from '../../data/progressChecker';
 import {
   AREA_ACCENTS,
+  STREAK_FIRE_GIF,
   buildSmoothTrendPath,
   rankDifficultyInsights,
   type DailyTrendSummary,
+  type DayStreakSummary,
   type DifficultyBreakdownCounts,
   type DifficultyFocusAnalytics,
 } from '../../data/progressDashboard';
@@ -73,6 +75,7 @@ export function BoardExamBanner({
   examDays,
   remainingItems,
   clearingPace,
+  streak,
   palette,
   onChange,
 }: {
@@ -80,6 +83,7 @@ export function BoardExamBanner({
   examDays: number | null;
   remainingItems: number;
   clearingPace: number | null;
+  streak?: DayStreakSummary;
   palette: ProgressPalette;
   onChange: (date: string | null) => void;
 }) {
@@ -98,45 +102,107 @@ export function BoardExamBanner({
       className="rounded-2xl border px-4 py-3.5 flex flex-wrap items-center justify-between gap-4"
       style={{ backgroundColor: palette.card, borderColor: palette.border }}
     >
-      <div className="flex items-center gap-3">
-        <span
-          className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
-          style={{
-            backgroundColor: examDays !== null && examDays >= 0 ? 'rgba(16, 185, 129, 0.14)' : `${palette.accent}18`,
-            color: activeColor,
-          }}
-          aria-hidden
-        >
-          <CalendarDays className="w-5 h-5" />
-        </span>
-
-        <div>
-          <p
-            className="text-[0.68rem] font-bold uppercase tracking-wider"
-            style={{ color: palette.muted }}
+      <div className="flex flex-wrap items-center gap-4 sm:gap-5">
+        <div className="flex items-center gap-3">
+          <span
+            className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
+            style={{
+              backgroundColor: examDays !== null && examDays >= 0 ? 'rgba(16, 185, 129, 0.14)' : `${palette.accent}18`,
+              color: activeColor,
+            }}
+            aria-hidden
           >
-            Board Exam
-          </p>
-          <div className="flex items-baseline gap-1.5">
-            {examDays === null ? (
-              <span className="text-base font-bold" style={{ color: palette.text }}>
-                Set target date
-              </span>
-            ) : (
-              <>
-                <span
-                  className="font-tech-mono tabular-nums text-2xl font-bold leading-none"
-                  style={{ color: activeColor }}
-                >
-                  {Math.abs(examDays)}
+            <CalendarDays className="w-5 h-5" />
+          </span>
+
+          <div>
+            <p
+              className="text-[0.68rem] font-bold uppercase tracking-wider"
+              style={{ color: palette.muted }}
+            >
+              Board Exam
+            </p>
+            <div className="flex items-baseline gap-1.5">
+              {examDays === null ? (
+                <span className="text-base font-bold" style={{ color: palette.text }}>
+                  Set target date
                 </span>
-                <span className="text-sm font-bold" style={{ color: palette.muted }}>
-                  {examDays > 0 ? 'days to go' : examDays === 0 ? 'exam day' : 'days ago'}
-                </span>
-              </>
-            )}
+              ) : (
+                <>
+                  <span
+                    className="font-tech-mono tabular-nums text-2xl font-bold leading-none"
+                    style={{ color: activeColor }}
+                  >
+                    {Math.abs(examDays)}
+                  </span>
+                  <span className="text-sm font-bold" style={{ color: palette.muted }}>
+                    {examDays > 0 ? 'days to go' : examDays === 0 ? 'exam day' : 'days ago'}
+                  </span>
+                </>
+              )}
+            </div>
           </div>
         </div>
+
+        {streak && (
+          <div
+            data-testid="board-exam-streak"
+            className="flex items-center gap-2.5 sm:pl-5 sm:border-l"
+            style={{ borderColor: palette.border }}
+          >
+            <img
+              src={STREAK_FIRE_GIF}
+              alt={streak.finishedToday ? 'Lit streak flame' : 'Unfinished day streak flame'}
+              data-testid="streak-fire-gif"
+              data-streak-lit={streak.finishedToday ? 'true' : 'false'}
+              className="w-9 h-9 object-contain shrink-0 select-none transition-all duration-300"
+              style={{
+                backgroundColor: 'transparent',
+                filter: streak.finishedToday ? 'none' : 'grayscale(1) opacity(0.62)',
+              }}
+            />
+            <div className="min-w-0">
+              <p
+                className="text-[0.68rem] font-bold uppercase tracking-wider"
+                style={{ color: palette.muted }}
+              >
+                Day Streak
+              </p>
+              <div className="flex items-baseline gap-1.5 flex-wrap">
+                <span
+                  className="font-tech-mono tabular-nums text-2xl font-bold leading-none"
+                  style={{ color: streak.finishedToday ? '#f97316' : palette.muted }}
+                >
+                  {streak.streakDays}
+                </span>
+                <span className="text-sm font-bold" style={{ color: palette.muted }}>
+                  {streak.streakDays === 1 ? 'day' : 'days'}
+                </span>
+                <span
+                  className="text-xs font-semibold whitespace-nowrap"
+                  style={{ color: streak.finishedToday ? '#10b981' : palette.muted }}
+                >
+                  ·{' '}
+                  {streak.finishedToday
+                    ? 'Finished today!'
+                    : streak.todaySolved > 0
+                    ? `${streak.leftToday} left today`
+                    : 'Finish today to light'}
+                </span>
+              </div>
+            </div>
+            {streak.finishedToday && streak.celebrationGif && (
+              <img
+                src={streak.celebrationGif.src}
+                alt={streak.celebrationGif.alt}
+                title={streak.celebrationGif.alt}
+                data-testid="streak-celebration-gif"
+                className="w-11 h-11 object-contain shrink-0 select-none"
+                style={{ backgroundColor: 'transparent' }}
+              />
+            )}
+          </div>
+        )}
       </div>
 
       <div className="flex flex-wrap items-center gap-3 ml-auto">

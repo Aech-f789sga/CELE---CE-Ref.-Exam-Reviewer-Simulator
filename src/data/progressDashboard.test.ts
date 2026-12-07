@@ -2,15 +2,18 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   AREA_ACCENTS,
+  STREAK_CELEBRATION_GIFS,
   buildSmoothTrendPath,
   classifyTopicStatus,
   computeDailyTrend,
+  computeDayStreak,
   computeDifficultyFocusAnalytics,
   formatDeadlineCountdown,
   getDueTodayProbsets,
   getUpcomingDeadlines,
   getUrgentDeadlineTopics,
   isTopicDoneForToday,
+  pickStreakCelebrationGif,
   rankDifficultyInsights,
 } from './progressDashboard';
 import {
@@ -440,6 +443,62 @@ test('getDueTodayProbsets includes beyond-limit upcoming topics when no <=7d urg
   assert.equal(summary.excludedByPriorityCount, 5);
   assert.equal(summary.entries.length, 2);
 });
+
+test('computeDayStreak stays gray until today plan finishes, then lights up and picks a celebration gif', () => {
+  const day1 = new Date(2026, 11, 3, 9, 0, 0); // 2026-12-03
+  const day2 = new Date(2026, 11, 4, 9, 0, 0); // 2026-12-04
+  const day3 = new Date(2026, 11, 5, 9, 0, 0); // 2026-12-05 (today)
+
+  let store = emptyStore();
+  let curriculum = resolveCurriculum(store, false);
+  const mstcSet = setsForTopic('ut-mstc', curriculum.sets)[0];
+
+  // Fresh ledger: 0 streak, unfinished -> gray flame & no celebration gif
+  const fresh = computeDayStreak(store, curriculum.topics, curriculum.sets, day3);
+  assert.equal(fresh.streakDays, 0);
+  assert.equal(fresh.finishedToday, false);
+  assert.equal(fresh.celebrationGif, null);
+
+  // Set 30 items with a 10-day deadline starting day3 (3/day owed today) and prior activity on day1 & day2
+  store = setItemCount(store, mstcSet, 30, day1);
+  store = toggleAnswered(store, mstcSet, 1, day1);
+  store = toggleAnswered(store, mstcSet, 2, day2);
+  store = setTopicDeadline(store, 'ut-mstc', '2026-12-15', day3); // 28 remaining / 10 days -> ceil(28/10) = 3/day today
+  curriculum = resolveCurriculum(store, false);
+
+  // Solve 2 items today -> 1 left today -> still NOT finished (flame stays gray, 2 prior streak days kept)
+  store = toggleAnswered(store, mstcSet, 3, day3);
+  store = toggleAnswered(store, mstcSet, 4, day3);
+  const partialToday = computeDayStreak(store, curriculum.topics, curriculum.sets, day3);
+  assert.equal(partialToday.finishedToday, false);
+  assert.equal(partialToday.streakDays, 2);
+  assert.equal(partialToday.todaySolved, 2);
+  assert.equal(partialToday.leftToday, 1);
+  assert.equal(partialToday.celebrationGif, null);
+
+  // Solve 3rd item today -> 0 left today -> flame lights up & streak advances to 3 + picks a transparent GIF
+  store = toggleAnswered(store, mstcSet, 5, day3);
+  const doneToday = computeDayStreak(store, curriculum.topics, curriculum.sets, day3);
+  assert.equal(doneToday.finishedToday, true);
+  assert.equal(doneToday.streakDays, 3);
+  assert.equal(doneToday.leftToday, 0);
+  assert.ok(doneToday.celebrationGif);
+  assert.ok(STREAK_CELEBRATION_GIFS.some((g) => g.id === doneToday.celebrationGif!.id));
+
+  // Un-ticking an item reverts today back to gray / unfinished
+  store = toggleAnswered(store, mstcSet, 5, day3);
+  const unticked = computeDayStreak(store, curriculum.topics, curriculum.sets, day3);
+  assert.equal(unticked.finishedToday, false);
+  assert.equal(unticked.streakDays, 2);
+  assert.equal(unticked.celebrationGif, null);
+
+  // Deterministic celebration picker varies across streak days
+  const pickA = pickStreakCelebrationGif('2026-12-05', 3);
+  const pickB = pickStreakCelebrationGif('2026-12-06', 4);
+  assert.equal(pickA.id, pickStreakCelebrationGif('2026-12-05', 3).id);
+  assert.ok(pickB.src.endsWith('.gif'));
+});
+
 
 
 
