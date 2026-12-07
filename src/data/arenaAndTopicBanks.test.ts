@@ -144,8 +144,30 @@ test('topicBanks: printed answer keys are complete, and RCD is the only bank sti
   // The RCD set is transcribed in full but unkeyed: 250 items over 71 situations.
   const rcd = TOPIC_QUESTIONS.filter((q) => q.id.startsWith('rcd-'));
   assert.equal(rcd.length, 250);
-  assert.equal(new Set(rcd.map((q) => q.situation)).size, 71);
-  assert.ok(rcd.every((q) => q.figureSvg?.includes('/images/rcd/sit-')), 'every RCD item shows its situation panel');
+
+  const situations = [...new Set(rcd.map((q) => q.situation))]
+    .filter((n): n is number => typeof n === 'number')
+    .sort((a, b) => a - b);
+  assert.equal(situations.length, 71);
+
+  // A situation shows either a crop of its printed figure or its transcribed
+  // text, never both — 45 pages carry a drawing, 26 print text alone.
+  const firstOf = (n: number) => rcd.find((q) => q.situation === n)?.figureSvg ?? '';
+  const withFigure = situations.filter((n) => firstOf(n).includes('/images/rcd/sit-'));
+  const withText = situations.filter((n) => !withFigure.includes(n));
+  assert.equal(withFigure.length, 45, 'situations that render a cropped figure');
+  assert.equal(withText.length, 26, 'situations that render transcribed text');
+
+  for (const q of rcd) {
+    const panel = q.figureSvg ?? '';
+    if (q.situation !== undefined && withText.includes(q.situation)) {
+      assert.ok(!panel.includes('<img'), `Situation ${q.situation} is text-only but renders an image`);
+      assert.ok(panel.length > 200, `Situation ${q.situation} text panel looks empty`);
+    } else {
+      const file = String(q.situation).padStart(2, '0');
+      assert.ok(panel.includes(`/images/rcd/sit-${file}.jpg`), `Question ${q.id} is missing its situation panel`);
+    }
+  }
 
   // Spot-check boundary & column-break answers against the three printed PDF answer keys
   assert.equal(byId.get('eco-001')?.correctAnswer, 'B');

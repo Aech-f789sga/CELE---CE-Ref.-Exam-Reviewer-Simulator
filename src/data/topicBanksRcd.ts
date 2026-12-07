@@ -31,15 +31,22 @@
  *
  * Unlike the other banks in this series, the items are not self-contained: they
  * hang off 71 numbered "Situation" blocks that share one set of givens and one
- * drawing. Each situation is reproduced as a panel cut from its page into
- * `public/images/rcd/sit-NN.jpg` — the heading, its givens and its figure, in
- * the order the page prints them — and every item of that situation points at
- * the same panel. That is why a stem such as "Determine the maximum shear (kN)
- * at span CD" is answerable at all.
+ * drawing. Every item of a situation points at the same panel, which is why a
+ * stem such as "Determine the maximum shear (kN) at span CD" is answerable at
+ * all.
  *
- * Panels are crops, never redrawn. Where a drawing is printed in the other
- * column or on the facing page, the panel is the whole page instead, because a
- * crop that guessed wrong would silently drop the figure an item depends on.
+ * A panel takes one of two forms, depending on what the page prints:
+ *
+ *   - **A drawing.** The panel is a crop of the page — heading, givens and
+ *     figure, in the order printed — saved as `public/images/rcd/sit-NN.jpg`.
+ *     Panels are crops, never redrawn: a redrawn figure would be invented data.
+ *     Where the drawing sits in the other column or on the facing page, the
+ *     panel is the whole page instead, because a crop that guessed wrong would
+ *     silently drop the figure an item depends on.
+ *   - **Text only.** Twenty-six situations print no drawing at all. Those are
+ *     transcribed into `SITUATION_TEXT` and rendered as text, so the givens stay
+ *     selectable, searchable and legible to a screen reader. The other 45 keep
+ *     an image panel.
  *
  * ## Editorial notes
  *
@@ -56,12 +63,234 @@
 import type { TopicQuestion } from './topicBanks';
 
 /**
- * A situation panel cut from the scanned page.
+ * Situations whose page carries no drawing.
+ *
+ * Twenty-six of the 71 situations are printed as text alone — the givens are
+ * complete in the type, so there is nothing to look at. Cropping those to a
+ * JPEG of the same words would be strictly worse: the text stops being
+ * selectable, searchable, zoomable and readable by a screen reader, and the
+ * panel costs ~40 kB to say what a paragraph says for free. So they are
+ * transcribed here and rendered as text; the other 45 keep their cropped panel
+ * in `public/images/rcd/`.
+ *
+ * Blank strings are paragraph breaks. Two leading spaces indent a given.
+ *
+ * Anything whose text refers to a drawing is deliberately **not** in this map —
+ * situations 13, 27, 35, 58, 59 and 66 all depend on a figure (dimension
+ * letters `a`–`e`, a framing plan, a pile-cap plan, an I-section), and each of
+ * those keeps an image panel instead.
+ */
+const SITUATION_TEXT: Record<number, string[]> = {
+  18: [
+    'A rectangular beam is simple supported over a span of 6 m and carries a service uniform dead load of 5 kN/m including its own weight.',
+    '',
+    'Given:',
+    '  Beam dimensions, b × h = 250 mm × 500 mm',
+    '  Bottom reinforcement, As = 3–25 mm bars',
+    "  Concrete strength, f'c = 28 MPa",
+    '  Steel strength, fy = 280 MPa',
+    '  Concrete cover to centroid of reinforcement = 65 mm',
+  ],
+  19: [
+    'A rectangular concrete has a width of 300 mm and an effective depth of 550 mm. The beam is simply supported over a span of 6 m. Assume f\'c = 21 MPa and fy = 280 MPa.',
+    '',
+    'Loads:',
+    '  Dead load = 15 kN/m',
+    '  Live load = 20 kN/m',
+    '',
+    'Clear concrete cover = 40 mm, diameter of stirrups = 10 mm',
+  ],
+  20: [
+    'A fixed ended rectangular beam has the following data:',
+    '',
+    'Given:',
+    '  Uniform service dead load, W_DL = 220 kN/m',
+    '  Uniform service live load, W_LL = 182.6 kN/m',
+    '  Span length, L = 6 m',
+    "  Concrete strength, f'c = 28 MPa",
+    '  Steel strength, fy = 415 MPa',
+    '  Beam width, b = 600 mm',
+    '  Effective depth, d = 850 mm',
+  ],
+  23: [
+    'Design the following rectangular beam with the following details.',
+    '',
+    "  f'c = 28 MPa",
+    '  fy = 420 MPa',
+    '  U = 1.2D + 1.6L',
+    '  Use cover to centroid of bars = 62.5 mm',
+    '  Unit weight of concrete = 24 kN/m³',
+  ],
+  24: [
+    'A two-span beam, subjected to shear and flexure only, is reinforced as follows:',
+    '',
+    '  At midspan:   top bars 3–25 mm φ, bottom bars 3–25 mm φ',
+    '  At supports:  top bars 5–25 mm φ, bottom bars 3–25 mm φ',
+    '  Lateral ties = 10 mm φ',
+    '',
+    'Material strength:',
+    "  Concrete, f'c = 27.5 MPa",
+    '  Steel, fy (main bars) = 415 MPa',
+    '  Steel, fy (lateral ties) = 275 MPa',
+    '',
+    'Dimensions:',
+    '  Beam, b × h = 350 mm × 450 mm',
+    '  Effective depth, d = 375 mm',
+    '  Span length, L = 5 m',
+  ],
+  25: [
+    'A rectangular concrete beam has a width of 250 mm, a total depth of 600 mm, and an effective depth of 500 mm. It is reinforced with 3–25 mm φ. The beam is carrying a slab with weight W_slab = 3.6 kPa and 5 m wide. The beam has a span of 6 m.',
+    '',
+    'Given:',
+    "  f'c = 28 MPa",
+    '  fy = 415 MPa',
+    '  Unit weight of concrete = 24 kN/m³',
+    '  U = 1.2D + 1.6L',
+  ],
+  26: [
+    'From load analysis, the factored design moment in a girder is obtained: Mu = 480 kN·m.',
+    '',
+    'Given:',
+    '  Beam dimensions, b = 400 mm, h = 500 mm',
+    '  Concrete cover to centroid of tensile reinforcement = 90 mm',
+    '  Concrete cover to centroid of compression reinforcement = 65 mm',
+    '  Steel ratio at tension-controlled condition = 0.018 (set as maximum)',
+    '',
+    'Material properties:',
+    "  Concrete strength, f'c = 28 MPa",
+    '  Steel strength, fy = 420 MPa',
+  ],
+  33: [
+    'A 5 m simply supported concrete beam having a width of 350 mm and an effective depth of 520 mm carries a uniformly distributed factored load including its weight, wu = 7 kN/m, and a concentrated load Pu = 370 kN acting at point B, 2 m from the left support A. Use λ = 1.0 for normal weight concrete with f\'c = 21 MPa, fy = 415 MPa. Reduction factor for shear, φ = 0.75.',
+  ],
+  34: [
+    'A rectangular isolated beam has a clear span of 7.6 m and carries a service live load of 60 kN/m and no external dead load except its own weight. The beam has a width of 350 mm and an effective depth of 700 mm. It is reinforced with 6–28 mm bars in two rows. Total depth of the beam is 800 mm. Use f\'c = 27.6 MPa, fy = 414 MPa, fyt = 270 MPa. Unit weight of concrete = 2400 kg/m³.',
+  ],
+  38: [
+    'A column is reinforced with 8–25 mm bars with fy = 275 MPa. Use f\'c = 21 MPa.',
+  ],
+  39: [
+    'A tied column is to support an axial dead load of 575 kN and an axial live load of 795 kN. Assume f\'c = 28 MPa and fy = 414 MPa. Use 20 mm main bars and 10 mm ties.',
+  ],
+  40: [
+    'A spiral column is to support an axial dead load of 800 kN. Assume f\'c = 28 MPa and fy = 420 MPa.',
+    '',
+    'Given:',
+    '  Bar diameter, db = 25 mm',
+    '  Tie diameter, dt = 10 mm',
+    '  Clear concrete cover = 40 mm',
+  ],
+  41: [
+    'A 450 mm diameter concrete spiral column is to be designed to support a service dead load of 2000 kN and service live load of 1170 kN. Clear bar covering is 40 mm. Given f\'c = 28 MPa, fy = 414 MPa for longitudinal and spiral reinforcements. If the steel ratio is to be limited to 2%, determine the following:',
+  ],
+  42: [
+    'A spiral column carries a dead load of 1070 kN and a live load of 980 kN. If f\'c = 27.50 MPa, fyl = 413.50 MPa, fyt = 280 MPa.',
+  ],
+  43: [
+    'A 600 mm diameter column contains 20–28 mm φ bars arranged in a circle. It has a spiral bar diameter of 10 mm which has a clear cover of 40 mm. Maximum size of aggregate is 25 mm.',
+    '',
+    'Given:',
+    "  f'c = 21 MPa",
+    '  fy = 345 MPa',
+    "  Spiral steel ratio, ρs ≥ 0.45 (Ag/Ac − 1) f'c/fyt",
+  ],
+  46: [
+    'A 500 × 500 mm tied column is reinforced with 16–28 mm diameter longitudinal bars equally distributed on all sides.',
+    '',
+    'Given:',
+    "  Material properties: f'c = 21 MPa and fy = 420 MPa",
+    '  Concrete cover to the centroid of reinforcement = 70 mm',
+  ],
+  47: [
+    'A tied column 500 mm square is reinforced with 8–32 mm diameter equally distributed on its sides.',
+    '',
+    'Given:',
+    "  f'c = 28 MPa",
+    '  fy = 420 MPa',
+    '  Concrete cover measured from center of reinforcement = 70 mm',
+    '  Tie diameter = 12 mm',
+    '  Lateral hoops and cross ties are spaced at 200 mm.',
+  ],
+  48: [
+    'A short rectangular, reinforced concrete column is 300 mm × 375 mm. It is reinforced with 6–28 mm φ bars equally distributed along the shorter sides.',
+    '',
+    "  f'c = 27.6 MPa",
+    '  fy = 414 MPa',
+    '  Concrete cover to the centroid of steel reinforcement = 62.5 mm',
+  ],
+  53: [
+    'A 600 mm × 600 mm column carries a total live load of 1,200 kN and a total dead load of 1,500 kN. The column is to be supported by a rectangular spread footing whose dimensions are 3 m by 5 m. Effective depth = 650 mm. Use 1.2D + 1.6L.',
+  ],
+  54: [
+    'A square footing 2.4 m × 2.4 m × 0.45 m thick supports a rectangular column 0.35 m × 0.40 m at its center. Column loads are service conditions:',
+    '',
+    '  DL = 680 kN',
+    '  LL = 400 kN',
+    "  f'c = 20.7 MPa",
+    '  fy = 275 MPa',
+    '  Concrete cover to the centroid of steel reinforcement = 100 mm',
+  ],
+  55: [
+    'A 300 mm concrete wall supports a dead load of 300 kN/m and a live load of 220 kN/m. The allowable bearing pressure is 240 kPa, and the level of the bottom of the footing is 1.2 m below the ground surface. Assume concrete weighs 24 kN/m³ and that of soil is 16 kN/m³. f\'c = 28 MPa, fy = 248 MPa. Use 28 mm diameter reinforcing bars. Thickness of footing = 600 mm, steel covering 100 mm.',
+  ],
+  56: [
+    'Design a square column footing for a 400 mm square tied interior column that supports a dead load P_D = 890 kN and a live load P_L = 712 kN. The column is reinforced with 8–25 mm bars.',
+    '',
+    'Given:',
+    '  Base of the footing below grade = 1.5 m',
+    '  Soil weight = 15.7 kN/m³',
+    '  Concrete weight = 23.5 kN/m³',
+    "  f'y = 420 MPa, f'c = 21 MPa",
+    '  q_allow = 241 kPa',
+    '  Cover to centroid of bar = 112.5 mm',
+  ],
+  64: [
+    'Consider a 9 m simply supported prestress concrete beam 300 mm wide and 600 mm high, which is to be used in an industrial building construction. Prestressing steel is placed 70 mm from the bottom fiber with an initial force of 800 kN. Assume that there is a loss of prestress of 18% at service loads.',
+    '',
+    'Given:',
+    "  f'c = 40 MPa",
+    "  Allowable compressive stress = 0.45 f'c",
+    "  Allowable tensile stress = 0.5 √f'c",
+    '  Unit weight of concrete = 24 kN/m³',
+    '  Modulus of Elasticity = 29,700 MPa',
+  ],
+  68: [
+    'A 300 mm × 400 mm concrete beam has a span of 6 m. A post-tension force of 640 kN was applied at a point 70 mm above the bottom of the beam. Assume concrete won\'t crack in tension. f\'c = 20.7 MPa. Unit weight of concrete is 23.5 kN/m³. E_concrete = 4700 √f\'c.',
+  ],
+  70: [
+    'A prestressed concrete beam is 250 mm wide by 450 mm deep with a simple span of 7 m. The beams are pre-tensioned with a prestressing force of 600 kN at an eccentricity of 100 mm. Assume that there is a loss of prestress of 15% at service loads.',
+    '',
+    'Loads on the beam:',
+    '  Total dead load = 4 kN/m',
+    '  Live load = 6 kN/m',
+  ],
+  71: [
+    'A prestressed concrete beam, 250 mm wide by 450 mm deep, has a simple span of 6 m. The initial prestressing force is 600 kN applied at 100 mm below the centroid of the beam. Assume that there is a loss of prestress of 15% at service loads.',
+    '',
+    'Given:',
+    '  Total service load = 25 kN/m (including own weight)',
+  ],
+};
+
+/**
+ * The situation panel an item shows.
  *
  * `figureSvg` is injected with `dangerouslySetInnerHTML`, so it must be HTML
  * rather than a bare path — handing it a URL renders the path as text.
+ *
+ * A situation with no drawing renders its transcribed text; one that has a
+ * drawing renders the crop of the page, because redrawing a figure would be
+ * inventing data the booklet never printed.
  */
 function rcdPanel(situation: number): string {
+  const text = SITUATION_TEXT[situation];
+  if (text) {
+    return `<div data-situation-text class="w-full max-w-2xl mx-auto rounded-lg bg-white p-4 shadow-sm border border-slate-200">
+  <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-2">Situation ${situation}</div>
+  <div class="whitespace-pre-wrap text-sm leading-relaxed text-slate-800">${text.join('\n')}</div>
+</div>`;
+  }
+
   const file = String(situation).padStart(2, '0');
   return `<div class="flex flex-col items-center justify-center w-full py-2">
   <img

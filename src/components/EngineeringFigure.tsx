@@ -114,6 +114,17 @@ export const EngineeringFigure: React.FC<EngineeringFigureProps> = ({
     }
   }
 
+  /*
+   * A situation whose page prints no drawing arrives as text, not as a scanned
+   * figure. The contrast modes below recolour a scan, so they would do nothing
+   * useful here — render the text on its own instead of inside the illustration
+   * frame. Keyed on the marker rather than on "has no <img>", because the PSAD
+   * April 2024 situations build their <img> here rather than in `figureSvg`.
+   */
+  if (figureSvg.includes('data-situation-text')) {
+    return <div className={`my-4 ${className}`} dangerouslySetInnerHTML={{ __html: figureSvg }} />;
+  }
+
   return (
     <div
       className={`rounded-2xl border transition-all duration-200 overflow-hidden my-4 ${
