@@ -2447,7 +2447,7 @@ export function ProgressChecker({
                   ref={trashZoneRef}
                   data-testid="probset-trash-dropzone"
                   data-over-trash={overTrash ? 'true' : 'false'}
-                  className="pointer-events-none fixed bottom-6 left-1/2 -translate-x-1/2 z-[140] rounded-2xl border-2 px-5 py-3 shadow-2xl flex items-center gap-3 transition-all duration-150"
+                  className="pointer-events-none fixed bottom-6 left-1/2 -translate-x-1/2 z-[140] rounded-2xl border-2 px-5 py-3 shadow-2xl flex items-center gap-2.5 transition-all duration-150"
                   style={{
                     backgroundColor: overTrash
                       ? '#e11d48'
@@ -2460,28 +2460,16 @@ export function ProgressChecker({
                   }}
                 >
                   <span
-                    className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+                    className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0"
                     style={{
                       backgroundColor: overTrash
                         ? 'rgba(255, 255, 255, 0.2)'
                         : 'rgba(244, 63, 94, 0.14)',
                     }}
                   >
-                    <Trash2 className="w-5 h-5" aria-hidden />
+                    <Trash2 className="w-4 h-4" aria-hidden />
                   </span>
-                  <div className="text-left leading-tight">
-                    <p className="text-xs font-extrabold uppercase tracking-wider">
-                      {overTrash ? 'Release to delete probset' : 'Drop here to delete'}
-                    </p>
-                    <p
-                      className="text-[0.68rem] font-medium"
-                      style={{
-                        color: overTrash ? 'rgba(255, 255, 255, 0.9)' : palette.muted,
-                      }}
-                    >
-                      Drag {draggedDef?.label ?? 'probset'} into bin to remove
-                    </p>
-                  </div>
+                  <span className="text-sm font-bold">Delete</span>
                 </div>
               </>
             );
