@@ -2,6 +2,17 @@
   "note": "Release notes shown in the update prompt and the What's new panel. Newest first. Edit this file only — src/data/changelog.ts imports it and re-fetches it from the network so a stale tab can name the build it is about to receive.",
   "releases": [
     {
+      "version": "1.29.2",
+      "date": "2026-12-07",
+      "title": "Delete probsets by right-click or drag-to-trash in Progress Checker",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Added two ways to remove a probset in Progress Checker: right-click any probset and choose Delete probset, or click-and-hold to drag a probset into the bottom-center trash bin that appears while moving."
+        }
+      ]
+    },
+    {
       "version": "1.29.1",
       "date": "2026-12-07",
       "title": "Reinforced Concrete Design: text situations read as text",
@@ -22,11 +33,11 @@
       "title": "Reinforced Concrete Design joins By topics",
       "changes": [
         {
-          "kind": "added",
+          "kind": "new",
           "text": "250 Reinforced Concrete Design items are now open to drill under By topics, split the way the booklet splits them: Load Computation & Frame Analysis (52), Cracking Moment (13), Flexure & Shear in Beams (69), Reinforced Concrete Column (45), Footing & Pile Cap (45) and Prestressed Concrete Design (26)."
         },
         {
-          "kind": "added",
+          "kind": "new",
           "text": "Every item carries its printed Situation — 71 of them — as a panel cut from the page, so the givens and the drawing an item depends on are always on screen with it. The panel enlarges with the usual zoom button."
         },
         {

@@ -118,7 +118,7 @@ interface AdminPanelProps {
 }
 
 export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
-  const { user, profile, isAdmin, designatedAdminEmail } = useAuth();
+  const { user, profile, isAdmin, designatedAdminEmail, signIn, openAuthModal } = useAuth();
   const { themeConfig } = useTheme();
 
   const [usersList, setUsersList] = useState<UserProfile[]>([]);
@@ -216,7 +216,20 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
     }
   };
 
+  useEffect(() => {
+    if (user) {
+      setTopicError(null);
+      setLiveError(null);
+    }
+  }, [user]);
+
   const toggleTopicAccess = async (next: boolean) => {
+    if (!user) {
+      setTopicError(
+        'No active Firebase Auth session (using cached/local profile only). Click "Sign in with Google" or "Email / Password" above to lock or unlock By topics exam.'
+      );
+      return;
+    }
     setTopicSaving(true);
     setTopicError(null);
     try {
@@ -257,6 +270,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
   useEffect(() => watchFeatureLock('multiplayer', setLiveLock), []);
 
   const toggleLiveAccess = async (next: boolean) => {
+    if (!user) {
+      setLiveError(
+        'No active Firebase Auth session (using cached/local profile only). Click "Sign in with Google" or "Email / Password" above to lock or unlock Multiplayer.'
+      );
+      return;
+    }
     setLiveSaving(true);
     setLiveError(null);
     try {
@@ -3175,6 +3194,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
           resettingAwaken={resettingAwaken}
           awakenMessage={awakenMessage}
           onResetAwakenAll={() => void handleResetAwakenAll()}
+          hasFirebaseAuth={Boolean(user)}
+          authEmail={user?.email ?? profile?.email ?? null}
+          onSignInGoogle={() => void signIn()}
+          onOpenAuthModal={() =>
+            openAuthModal(
+              'Sign in with your Google or email/password admin account to lock or unlock exam features.'
+            )
+          }
         />
       )}
     </div>

@@ -31,6 +31,7 @@ import {
   FileText,
   GripVertical,
   Pencil,
+  Trash2,
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -48,6 +49,7 @@ import {
   computeSetStats,
   computeTopicStats,
   daysUntil,
+  deleteSet,
   deleteTopic,
   findCoveredTopicForItem,
   findFirstUnansweredItem,
@@ -118,33 +120,57 @@ const DIFFICULTY_LABEL: Record<Difficulty, string> = {
 type DragPayload = { kind: 'topic' | 'set'; id: string };
 type NotesTarget = { kind: 'area' | 'set'; id: string };
 
-function useReorder(onMove: (dragged: DragPayload, over: DragPayload) => void) {
+function useReorder(
+  onMove: (dragged: DragPayload, over: DragPayload) => void,
+  onDrop?: (dragged: DragPayload, clientX: number, clientY: number) => void
+) {
   const [pressed, setPressed] = useState<DragPayload | null>(null);
   const [dragging, setDragging] = useState<DragPayload | null>(null);
+  const [pointerPos, setPointerPos] = useState<{ x: number; y: number } | null>(null);
   const origin = useRef({ x: 0, y: 0 });
+  const latestPointer = useRef({ x: 0, y: 0 });
+  const wasDraggedRef = useRef(false);
   const moveRef = useRef(onMove);
   moveRef.current = onMove;
+  const dropRef = useRef(onDrop);
+  dropRef.current = onDrop;
+
+  const consumeWasDragged = () => {
+    if (!wasDraggedRef.current) return false;
+    wasDraggedRef.current = false;
+    return true;
+  };
 
   const startDrag = (payload: DragPayload) => (event: ReactPointerEvent) => {
     if (event.pointerType === 'mouse' && event.button !== 0) return;
-    event.preventDefault();
+    if (event.pointerType === 'mouse') {
+      event.preventDefault();
+    }
     origin.current = { x: event.clientX, y: event.clientY };
+    latestPointer.current = { x: event.clientX, y: event.clientY };
+    wasDraggedRef.current = false;
     setPressed(payload);
   };
 
   useEffect(() => {
     if (!pressed) return;
-    const promote = () => {
+    const promote = (x: number, y: number) => {
+      wasDraggedRef.current = true;
+      setPointerPos({ x, y });
       setDragging(pressed);
       setPressed(null);
     };
-    const timer = window.setTimeout(promote, 160);
+    const timer = window.setTimeout(
+      () => promote(latestPointer.current.x, latestPointer.current.y),
+      160
+    );
     const onPointerMove = (event: PointerEvent) => {
+      latestPointer.current = { x: event.clientX, y: event.clientY };
       if (Math.hypot(event.clientX - origin.current.x, event.clientY - origin.current.y) <= 6) {
         return;
       }
       window.clearTimeout(timer);
-      promote();
+      promote(event.clientX, event.clientY);
     };
     const cancel = () => {
       window.clearTimeout(timer);
@@ -167,6 +193,8 @@ function useReorder(onMove: (dragged: DragPayload, over: DragPayload) => void) {
     document.body.style.cursor = 'grabbing';
 
     const onPointerMove = (event: PointerEvent) => {
+      latestPointer.current = { x: event.clientX, y: event.clientY };
+      setPointerPos({ x: event.clientX, y: event.clientY });
       const under = document.elementFromPoint(event.clientX, event.clientY);
       const over = (under as HTMLElement | null)?.closest?.(
         `[data-drag-kind="${dragging.kind}"]`
@@ -176,7 +204,16 @@ function useReorder(onMove: (dragged: DragPayload, over: DragPayload) => void) {
       if (!id || id === dragging.id) return;
       moveRef.current(dragging, { kind: dragging.kind, id });
     };
-    const stop = () => setDragging(null);
+    const stop = (event: PointerEvent) => {
+      if (event.type === 'pointerup') {
+        dropRef.current?.(dragging, event.clientX, event.clientY);
+      }
+      window.setTimeout(() => {
+        wasDraggedRef.current = false;
+      }, 0);
+      setPointerPos(null);
+      setDragging(null);
+    };
 
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', stop);
@@ -189,7 +226,7 @@ function useReorder(onMove: (dragged: DragPayload, over: DragPayload) => void) {
     };
   }, [dragging]);
 
-  return { dragging, startDrag };
+  return { dragging, pointerPos, startDrag, consumeWasDragged };
 }
 
 function InlineName({
@@ -261,6 +298,7 @@ function SetCard({
   onCommitName,
   onCancelRename,
   dragHandle,
+  consumeWasDragged,
   dragging,
   highlighted = false,
   excludedFromTrend = false,
@@ -276,6 +314,7 @@ function SetCard({
   onCommitName: (next: string) => void;
   onCancelRename: () => void;
   dragHandle: (event: ReactPointerEvent) => void;
+  consumeWasDragged?: () => boolean;
   dragging: boolean;
   highlighted?: boolean;
   excludedFromTrend?: boolean;
@@ -427,7 +466,17 @@ function SetCard({
           {content}
         </div>
       ) : (
-        <button type="button" data-themed-card="true" onClick={onOpen} className={shellClass} style={shellStyle}>
+        <button
+          type="button"
+          data-themed-card="true"
+          onPointerDown={dragHandle}
+          onClick={() => {
+            if (consumeWasDragged?.()) return;
+            onOpen();
+          }}
+          className={`${shellClass} select-none`}
+          style={shellStyle}
+        >
           {content}
         </button>
       )}
@@ -436,7 +485,7 @@ function SetCard({
         type="button"
         onPointerDown={dragHandle}
         aria-label={`Reorder ${def.label}`}
-        title="Hold and drag to reorder"
+        title="Hold and drag to move or delete"
         className="absolute top-1.5 left-1.5 z-10 p-1 rounded-md opacity-60 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity cursor-grab active:cursor-grabbing"
         style={{ backgroundColor: 'rgba(15, 23, 42, 0.12)', color: accent.ink, touchAction: 'none' }}
       >
@@ -446,6 +495,7 @@ function SetCard({
       {!editing && (
         <button
           type="button"
+          onPointerDown={(event) => event.stopPropagation()}
           onClick={onStartRename}
           aria-label={`Rename ${def.label}`}
           title="Rename"
@@ -1123,6 +1173,7 @@ interface TopicSectionProps {
   editing: DragPayload | null;
   dragging: DragPayload | null;
   startDrag: (payload: DragPayload) => (e: ReactPointerEvent<Element>) => void;
+  consumeWasDragged: () => boolean;
   setEditing: (next: DragPayload | null) => void;
   commitName: (kind: DragPayload['kind'], id: string, name: string) => void;
   setOpenSetId: (id: string) => void;
@@ -1144,6 +1195,7 @@ function TopicSection({
   editing,
   dragging,
   startDrag,
+  consumeWasDragged,
   setEditing,
   commitName,
   setOpenSetId,
@@ -1283,6 +1335,7 @@ function TopicSection({
               onCommitName={(next) => commitName('set', def.id, next)}
               onCancelRename={() => setEditing(null)}
               dragHandle={startDrag({ kind: 'set', id: def.id })}
+              consumeWasDragged={consumeWasDragged}
               dragging={dragging?.kind === 'set' && dragging.id === def.id}
               highlighted={highlightedSetId === def.id}
               excludedFromTrend={isProbsetExcludedFromTrend(store, def.id)}
@@ -1418,6 +1471,8 @@ export function ProgressChecker({
     x: number;
     y: number;
   } | null>(null);
+  const [confirmDeleteSetId, setConfirmDeleteSetId] = useState<string | null>(null);
+  const trashZoneRef = useRef<HTMLDivElement | null>(null);
 
   const loadedFor = useRef<string | null>(ownerId);
   useEffect(() => {
@@ -1487,7 +1542,11 @@ export function ProgressChecker({
   }, [dueTodayOpen]);
 
   useEffect(() => {
-    if (!setContextMenu) return;
+    if (!setContextMenu) {
+      setConfirmDeleteSetId(null);
+      return;
+    }
+    setConfirmDeleteSetId(null);
     const close = () => setSetContextMenu(null);
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target as HTMLElement | null;
@@ -1621,14 +1680,44 @@ export function ProgressChecker({
 
   const openDef = openSetId ? curriculum.sets.find((d) => d.id === openSetId) ?? null : null;
 
-  const { dragging, startDrag } = useReorder((dragged, over) => {
-    setStore((prev) => {
-      const current = resolveCurriculum(prev, isAdmin);
-      return dragged.kind === 'topic'
-        ? moveTopic(prev, current, dragged.id, over.id)
-        : moveSet(prev, current, dragged.id, over.id);
-    });
-  });
+  const isPointOverTrashZone = (clientX: number, clientY: number): boolean => {
+    const el = trashZoneRef.current;
+    if (!el) return false;
+    const rect = el.getBoundingClientRect();
+    const pad = 12;
+    return (
+      clientX >= rect.left - pad &&
+      clientX <= rect.right + pad &&
+      clientY >= rect.top - pad &&
+      clientY <= rect.bottom + pad
+    );
+  };
+
+  const handleDeleteSet = (setId: string) => {
+    if (openSetId === setId) setOpenSetId(null);
+    if (notesTarget?.kind === 'set' && notesTarget.id === setId) setNotesTarget(null);
+    if (editing?.kind === 'set' && editing.id === setId) setEditing(null);
+    if (highlightedSetId === setId) setHighlightedSetId(null);
+    if (setContextMenu?.def.id === setId) setSetContextMenu(null);
+    setConfirmDeleteSetId(null);
+    setStore((prev) => deleteSet(prev, resolveCurriculum(prev, isAdmin), setId));
+  };
+
+  const { dragging, pointerPos, startDrag, consumeWasDragged } = useReorder(
+    (dragged, over) => {
+      setStore((prev) => {
+        const current = resolveCurriculum(prev, isAdmin);
+        return dragged.kind === 'topic'
+          ? moveTopic(prev, current, dragged.id, over.id)
+          : moveSet(prev, current, dragged.id, over.id);
+      });
+    },
+    (dragged, clientX, clientY) => {
+      if (dragged.kind === 'set' && isPointOverTrashZone(clientX, clientY)) {
+        handleDeleteSet(dragged.id);
+      }
+    }
+  );
 
   const commitName = (kind: DragPayload['kind'], id: string, name: string) => {
     setStore((prev) => {
@@ -1977,6 +2066,7 @@ export function ProgressChecker({
                     editing={editing}
                     dragging={dragging}
                     startDrag={startDrag}
+                    consumeWasDragged={consumeWasDragged}
                     setEditing={setEditing}
                     commitName={commitName}
                     setOpenSetId={setOpenSetId}
@@ -2214,8 +2304,9 @@ export function ProgressChecker({
         createPortal(
           (() => {
             const isExcluded = isProbsetExcludedFromTrend(store, setContextMenu.def.id);
+            const isConfirmingDelete = confirmDeleteSetId === setContextMenu.def.id;
             const menuWidth = 248;
-            const menuHeight = 100;
+            const menuHeight = 156;
             const left =
               typeof window !== 'undefined'
                 ? Math.min(window.innerWidth - menuWidth - 8, Math.max(8, setContextMenu.x))
@@ -2279,7 +2370,120 @@ export function ProgressChecker({
                     </>
                   )}
                 </button>
+
+                <div className="my-1 border-t" style={{ borderColor: palette.border }} />
+
+                {isConfirmingDelete ? (
+                  <div className="px-2.5 py-1.5 flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      data-testid="probset-confirm-delete"
+                      onClick={() => handleDeleteSet(setContextMenu.def.id)}
+                      className="flex-1 rounded-lg px-2.5 py-1.5 text-xs font-bold text-white flex items-center justify-center gap-1.5 cursor-pointer"
+                      style={{ backgroundColor: '#e11d48' }}
+                    >
+                      <Trash2 className="w-3.5 h-3.5 shrink-0" aria-hidden />
+                      <span>Confirm delete</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteSetId(null)}
+                      className="rounded-lg border px-2.5 py-1.5 text-xs font-semibold cursor-pointer"
+                      style={{ borderColor: palette.border, color: palette.muted }}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    data-testid="probset-delete-option"
+                    onClick={() => setConfirmDeleteSetId(setContextMenu.def.id)}
+                    className="w-full px-3 py-2 text-left text-xs font-semibold flex items-center gap-2 cursor-pointer transition-colors hover:opacity-90"
+                    style={{
+                      color: '#f43f5e',
+                      backgroundColor: 'transparent',
+                    }}
+                  >
+                    <Trash2 className="w-3.5 h-3.5 shrink-0" aria-hidden />
+                    <span>Delete probset</span>
+                  </button>
+                )}
               </div>
+            );
+          })(),
+          document.body
+        )}
+
+      {dragging?.kind === 'set' &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          (() => {
+            const draggedDef = curriculum.sets.find((s) => s.id === dragging.id);
+            const overTrash = pointerPos
+              ? isPointOverTrashZone(pointerPos.x, pointerPos.y)
+              : false;
+            return (
+              <>
+                {pointerPos && draggedDef && !overTrash && (
+                  <div
+                    className="pointer-events-none fixed z-[145] -translate-x-1/2 -translate-y-1/2 rounded-xl border px-3 py-1.5 shadow-xl text-xs font-bold flex items-center gap-2 whitespace-nowrap"
+                    style={{
+                      left: `${pointerPos.x}px`,
+                      top: `${pointerPos.y - 28}px`,
+                      backgroundColor: palette.card,
+                      borderColor: palette.accent,
+                      color: palette.text,
+                    }}
+                  >
+                    <GripVertical className="w-3.5 h-3.5 shrink-0" aria-hidden />
+                    <span>{draggedDef.label}</span>
+                  </div>
+                )}
+
+                <div
+                  ref={trashZoneRef}
+                  data-testid="probset-trash-dropzone"
+                  data-over-trash={overTrash ? 'true' : 'false'}
+                  className="pointer-events-none fixed bottom-6 left-1/2 -translate-x-1/2 z-[140] rounded-2xl border-2 px-5 py-3 shadow-2xl flex items-center gap-3 transition-all duration-150"
+                  style={{
+                    backgroundColor: overTrash
+                      ? '#e11d48'
+                      : palette.isDark
+                      ? 'rgba(15, 23, 42, 0.94)'
+                      : 'rgba(255, 255, 255, 0.96)',
+                    borderColor: overTrash ? '#fda4af' : '#f43f5e',
+                    color: overTrash ? '#ffffff' : '#f43f5e',
+                    transform: overTrash ? 'scale(1.08)' : 'scale(1)',
+                  }}
+                >
+                  <span
+                    className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+                    style={{
+                      backgroundColor: overTrash
+                        ? 'rgba(255, 255, 255, 0.2)'
+                        : 'rgba(244, 63, 94, 0.14)',
+                    }}
+                  >
+                    <Trash2 className="w-5 h-5" aria-hidden />
+                  </span>
+                  <div className="text-left leading-tight">
+                    <p className="text-xs font-extrabold uppercase tracking-wider">
+                      {overTrash ? 'Release to delete probset' : 'Drop here to delete'}
+                    </p>
+                    <p
+                      className="text-[0.68rem] font-medium"
+                      style={{
+                        color: overTrash ? 'rgba(255, 255, 255, 0.9)' : palette.muted,
+                      }}
+                    >
+                      Drag {draggedDef?.label ?? 'probset'} into bin to remove
+                    </p>
+                  </div>
+                </div>
+              </>
             );
           })(),
           document.body

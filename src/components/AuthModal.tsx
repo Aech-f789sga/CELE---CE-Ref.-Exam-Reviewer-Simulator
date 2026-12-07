@@ -275,6 +275,42 @@ export const AuthModal: React.FC = () => {
               </button>
             </div>
 
+            {/* Local/cached session notice when Firebase Auth is not connected */}
+            {profile && !user && (
+              <div className="p-4 rounded-2xl bg-amber-500/15 border border-amber-500/40 text-amber-200 text-xs space-y-3">
+                <div className="flex items-start space-x-2.5">
+                  <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                  <div className="space-y-0.5">
+                    <p className="font-bold text-white">Local / Cached Session Only</p>
+                    <p className="text-[11px] text-slate-300 leading-relaxed">
+                      Firebase Auth is not currently signed in. Admin switches, reports, and live stats require a verified Google or Email/Password sign-in.
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={loading}
+                    onClick={handleGoogleSignInClick}
+                    className="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 text-slate-900 font-bold text-xs transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    {loading ? 'Connecting...' : 'Sign In with Google Popup'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await signOut();
+                      setEmail(activeUser.email || '');
+                      setAuthMode('signin');
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition-colors cursor-pointer"
+                  >
+                    Sign In with Email / Password
+                  </button>
+                </div>
+              </div>
+            )}
+
             {/* Username Modification Feature (Once Per Week) */}
             <div className="p-4 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-4">
               <div className="flex items-center justify-between pb-2 border-b border-slate-800">

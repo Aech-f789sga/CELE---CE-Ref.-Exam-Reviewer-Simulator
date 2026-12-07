@@ -1682,6 +1682,73 @@ export function deleteTopic(
   return nextStore;
 }
 
+/**
+ * Deletes a single problem set from the curriculum and cleans up its progress,
+ * notes, trend-exclusion flag, and per-set daily logs while leaving sibling
+ * sets and its parent topic intact.
+ */
+export function deleteSet(
+  store: ProgressStore,
+  curriculum: Curriculum,
+  setId: string
+): ProgressStore {
+  if (!curriculum.sets.some((s) => s.id === setId)) return store;
+
+  const nextCurriculum: Curriculum = {
+    topics: curriculum.topics,
+    sets: curriculum.sets.filter((s) => s.id !== setId),
+  };
+
+  const nextSets = { ...store.sets };
+  delete nextSets[setId];
+
+  const nextSetNotes = store.setNotes ? { ...store.setNotes } : undefined;
+  if (nextSetNotes) {
+    delete nextSetNotes[setId];
+  }
+
+  const nextExcludedTrend = store.excludedTrendSetIds
+    ? store.excludedTrendSetIds.filter((id) => id !== setId)
+    : undefined;
+
+  let nextDailySolvedBySet: Record<string, Record<string, number>> | undefined;
+  if (store.dailySolvedBySet) {
+    const cleaned: Record<string, Record<string, number>> = {};
+    for (const [day, map] of Object.entries(store.dailySolvedBySet)) {
+      if (!map || !(setId in map)) {
+        if (map && Object.keys(map).length > 0) cleaned[day] = map;
+        continue;
+      }
+      const { [setId]: _removed, ...rest } = map;
+      if (Object.keys(rest).length > 0) cleaned[day] = rest;
+    }
+    if (Object.keys(cleaned).length > 0) {
+      nextDailySolvedBySet = cleaned;
+    }
+  }
+
+  const nextStore: ProgressStore = {
+    ...store,
+    sets: nextSets,
+    ...(nextSetNotes && Object.keys(nextSetNotes).length > 0 ? { setNotes: nextSetNotes } : {}),
+    curriculum: nextCurriculum,
+  };
+  if (!nextSetNotes || Object.keys(nextSetNotes).length === 0) {
+    delete nextStore.setNotes;
+  }
+  if (nextDailySolvedBySet) {
+    nextStore.dailySolvedBySet = nextDailySolvedBySet;
+  } else {
+    delete nextStore.dailySolvedBySet;
+  }
+  if (nextExcludedTrend && nextExcludedTrend.length > 0) {
+    nextStore.excludedTrendSetIds = nextExcludedTrend;
+  } else {
+    delete nextStore.excludedTrendSetIds;
+  }
+  return nextStore;
+}
+
 export function isProbsetExcludedFromTrend(store: ProgressStore, setId: string): boolean {
   return Boolean(store.excludedTrendSetIds?.includes(setId));
 }

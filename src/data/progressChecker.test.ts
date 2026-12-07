@@ -14,6 +14,7 @@ import {
   computeSetStats,
   computeTopicStats,
   daysUntil,
+  deleteSet,
   deleteTopic,
   emptyStore,
   findCoveredTopicForItem,
@@ -882,7 +883,69 @@ test('dailySolvedBySet and excludedTrendSetIds persist across save/load and clea
   }
 });
 
+test('deleteSet removes only the target probset, cleans its records, and keeps sibling sets and topic intact', () => {
+  const prevStorage = (globalThis as { localStorage?: unknown }).localStorage;
+  const memory = new Map<string, string>();
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (k: string) => memory.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        memory.set(k, v);
+      },
+      removeItem: (k: string) => {
+        memory.delete(k);
+      },
+      clear: () => memory.clear(),
+    },
+  });
 
+  try {
+    const day1 = new Date(2026, 11, 6, 9, 30, 0);
+    let store = emptyStore();
+    let curriculum = resolveCurriculum(store, false);
+    const firstSet = setsForTopic('ut-mstc', curriculum.sets)[0];
+    const added = addSet(store, curriculum, 'ut-mstc');
+    store = added.store;
+    const secondSet = added.set;
+    curriculum = resolveCurriculum(store, false);
 
+    store = setItemCount(store, firstSet, 20, day1);
+    store = setItemCount(store, secondSet, 15, day1);
+    store = toggleAnswered(store, firstSet, 1, day1);
+    store = toggleAnswered(store, secondSet, 1, day1);
+    store = setSetNote(store, secondSet.id, 'Pre-solved handout');
+    store = toggleProbsetTrendExcluded(store, secondSet.id);
 
+    // Unknown ID should return identical store
+    assert.equal(deleteSet(store, curriculum, 'missing-set-id'), store);
 
+    const afterDelete = deleteSet(store, curriculum, secondSet.id);
+    const nextCurriculum = resolveCurriculum(afterDelete, false);
+
+    // Parent topic & sibling set stay intact
+    assert.equal(nextCurriculum.topics.some((t) => t.id === 'ut-mstc'), true);
+    assert.equal(nextCurriculum.sets.some((s) => s.id === firstSet.id), true);
+    assert.equal(nextCurriculum.sets.some((s) => s.id === secondSet.id), false);
+
+    // Deleted set progress, note, trend exclusion, and daily per-set entry are removed
+    assert.equal(secondSet.id in afterDelete.sets, false);
+    assert.equal(secondSet.id in (afterDelete.setNotes ?? {}), false);
+    assert.equal(isProbsetExcludedFromTrend(afterDelete, secondSet.id), false);
+    assert.equal(afterDelete.dailySolvedBySet?.['2026-12-06']?.[secondSet.id], undefined);
+    // Sibling daily log stays
+    assert.equal(afterDelete.dailySolvedBySet?.['2026-12-06']?.[firstSet.id], 1);
+
+    // Persists across save/load
+    saveProgress('u-delete-set', afterDelete);
+    const reloaded = loadProgress('u-delete-set');
+    const reloadedCurriculum = resolveCurriculum(reloaded, false);
+    assert.equal(reloadedCurriculum.sets.some((s) => s.id === secondSet.id), false);
+    assert.equal(reloadedCurriculum.sets.some((s) => s.id === firstSet.id), true);
+  } finally {
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: prevStorage,
+    });
+  }
+});

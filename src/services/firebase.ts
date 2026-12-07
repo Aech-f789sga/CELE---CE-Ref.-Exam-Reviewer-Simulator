@@ -391,7 +391,11 @@ export async function syncUserProfile(fbUser: FirebaseUser): Promise<UserProfile
   try {
     await setDoc(userRef, profile, { merge: true });
     if (profile.role === 'admin') {
+      const authUid = sanitizeDocId(fbUser.uid);
       await setDoc(doc(db, 'admins', uid), { email, uid, grantedAt: now }, { merge: true });
+      if (authUid && authUid !== uid) {
+        await setDoc(doc(db, 'admins', authUid), { email, uid: authUid, grantedAt: now }, { merge: true });
+      }
     }
   } catch (err) {
     console.warn('Could not persist user profile to Firestore:', err);

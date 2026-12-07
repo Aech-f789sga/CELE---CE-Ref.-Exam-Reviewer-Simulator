@@ -34,6 +34,11 @@ interface Props {
   resettingAwaken?: boolean;
   awakenMessage?: string | null;
   onResetAwakenAll?: () => void;
+  /** True only when Firebase Auth has a live signed-in user (not a cached/local shortcut). */
+  hasFirebaseAuth?: boolean;
+  authEmail?: string | null;
+  onSignInGoogle?: () => void;
+  onOpenAuthModal?: () => void;
 }
 
 export function FeatureAccessSection({
@@ -53,6 +58,10 @@ export function FeatureAccessSection({
   resettingAwaken = false,
   awakenMessage = null,
   onResetAwakenAll,
+  hasFirebaseAuth = true,
+  authEmail = null,
+  onSignInGoogle,
+  onOpenAuthModal,
 }: Props) {
   const { themeConfig } = useTheme();
   const busy = saving || unlocked === null;
@@ -85,6 +94,51 @@ export function FeatureAccessSection({
           </p>
         </div>
       </div>
+
+      {!hasFirebaseAuth && (
+        <div
+          data-testid="feature-access-auth-warning"
+          className="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 flex flex-col sm:flex-row sm:items-center gap-3"
+        >
+          <div className="flex items-start gap-2.5 flex-1 min-w-0">
+            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+            <div className="space-y-1">
+              <p className="text-xs font-bold" style={{ color: themeConfig.textPrimary }}>
+                Sign in with Firebase Auth to lock or unlock features
+              </p>
+              <p className="text-[11px] leading-relaxed" style={{ color: themeConfig.textSecondary }}>
+                You are currently using a cached/local admin profile{authEmail ? ` (${authEmail})` : ''} without
+                an active Firebase Auth session, so Firestore will refuse writes to Feature Access.
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0 flex-wrap">
+            {onSignInGoogle && (
+              <button
+                type="button"
+                onClick={onSignInGoogle}
+                className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition-colors cursor-pointer"
+              >
+                Sign in with Google
+              </button>
+            )}
+            {onOpenAuthModal && (
+              <button
+                type="button"
+                onClick={onOpenAuthModal}
+                className="px-3 py-1.5 rounded-xl border font-semibold text-xs transition-colors cursor-pointer"
+                style={{
+                  borderColor: themeConfig.border,
+                  backgroundColor: themeConfig.bgCard,
+                  color: themeConfig.textPrimary,
+                }}
+              >
+                Email / Password
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       <div
         className="rounded-2xl border p-4 flex flex-col sm:flex-row sm:items-center gap-4"
