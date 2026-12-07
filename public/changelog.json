@@ -2,6 +2,25 @@
   "note": "Release notes shown in the update prompt and the What's new panel. Newest first. Edit this file only — src/data/changelog.ts imports it and re-fetches it from the network so a stale tab can name the build it is about to receive.",
   "releases": [
     {
+      "version": "1.29.4",
+      "date": "2026-12-07",
+      "title": "Reinforced Concrete Design: every figure now carries its dimensions",
+      "changes": [
+        {
+          "kind": "fixed",
+          "text": "All 45 drawings in Reinforced Concrete Design were cropped too tight and lost the labels the questions ask you to use — the L and s of a floor framing plan, the B of a footing, the d-c-c-d spacing under a pile cap, the axis numbers of an interaction diagram. The old crops were cut around the darkest ink only, which is why a dimension letter or an arrowhead could fall outside the frame. Every one is re-cut from the page at full resolution, so the label is on screen and its stroke is sharp."
+        },
+        {
+          "kind": "fixed",
+          "text": "Two figures that need a second view now have it: Situation 57's pile cap was showing the footing elevation with the plan cut off underneath, and Situation 61's plan was missing the row of spacing dimensions along its bottom edge."
+        },
+        {
+          "kind": "fixed",
+          "text": "Where a description column runs alongside a drawing, the crop no longer carries the tail of a sentence down its left edge — Situation 5 and Situation 7 were the visible offenders."
+        }
+      ]
+    },
+    {
       "version": "1.29.3",
       "date": "2026-12-07",
       "title": "Reinforced Concrete Design: descriptions as text, figures as figures",
