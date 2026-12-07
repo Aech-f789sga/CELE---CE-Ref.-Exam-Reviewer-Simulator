@@ -2,18 +2,7 @@
   "note": "Release notes shown in the update prompt and the What's new panel. Newest first. Edit this file only — src/data/changelog.ts imports it and re-fetches it from the network so a stale tab can name the build it is about to receive.",
   "releases": [
     {
-      "version": "1.29.2",
-      "date": "2026-12-07",
-      "title": "Delete probsets by right-click or drag-to-trash in Progress Checker",
-      "changes": [
-        {
-          "kind": "new",
-          "text": "Added two ways to remove a probset in Progress Checker: right-click any probset and choose Delete probset, or click-and-hold to drag a probset into the bottom-center trash bin that appears while moving."
-        }
-      ]
-    },
-    {
-      "version": "1.29.1",
+      "version": "1.29.3",
       "date": "2026-12-07",
       "title": "Reinforced Concrete Design: descriptions as text, figures as figures",
       "changes": [
@@ -28,6 +17,17 @@
         {
           "kind": "fixed",
           "text": "Ten figures were cropped too tight and lost a dimension on the way — the B under a wall footing, the h of a tied column, the 50 mm and 60 mm of an I-section, the axis numbers of the interaction diagram, the last row of the ACI moment table. Each is re-cut from the page, so the label an item is asking you to use is on screen."
+        }
+      ]
+    },
+    {
+      "version": "1.29.2",
+      "date": "2026-12-07",
+      "title": "Delete probsets by right-click or drag-to-trash in Progress Checker",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Added two ways to remove a probset in Progress Checker: right-click any probset and choose Delete probset, or click-and-hold to drag a probset into the bottom-center trash bin that appears while moving."
         }
       ]
     },
