@@ -11,16 +11,14 @@
  *
  * ## Key status
  *
- * **No answer key has been supplied for this booklet.** Every item is therefore
- * `keyPending` and nothing here is scored: the drill reports the sitting as
- * unscoreable rather than marking every answer wrong. The arithmetic that keeps
- * a pending item out of a score, a pass mark and the leaderboard lives in
- * `grading.ts`; `keyPending` is the only switch, and it is set once per item by
- * the factory below.
+ * Keyed. The booklet's own printed key — "[THEORY OF STRUCTURES] / ANSWER KEY",
+ * one page, items 1–154 in five columns — is encoded in `TOS_KEY` below,
+ * indexed by item number. Every item is therefore scorable and nothing in this
+ * module sets `keyPending`.
  *
- * When the key arrives it is encoded as a letters-only array in this module,
- * the way `FLUID_KEY` and `HYD_KEY` already are, and the `keyPending` flag comes
- * off the topic definitions in `topicBanks.ts`. Nothing else changes.
+ * The key is letters only; the booklet prints no worked solutions, so
+ * `solution` says exactly that rather than inventing a derivation for an answer
+ * we only know the letter of.
  *
  * ## Sections
  *
@@ -145,6 +143,25 @@ function tosPanel(file: string, caption: string): string {
 /** Which panel an item points at: the situation's, or one of its own. */
 type TosFigure = boolean | { file: string; caption: string };
 
+export const TOS_KEY: string[] = [
+  'B', 'A', 'D', 'A', 'C', 'A', 'B', 'B', 'A', 'B',
+  'C', 'B', 'B', 'B', 'B', 'B', 'A', 'D', 'B', 'A',
+  'C', 'A', 'C', 'B', 'C', 'D', 'B', 'C', 'A', 'C',
+  'B', 'B', 'C', 'D', 'A', 'C', 'B', 'A', 'B', 'B',
+  'A', 'B', 'A', 'A', 'D', 'B', 'D', 'A', 'D', 'B',
+  'C', 'A', 'A', 'A', 'A', 'A', 'A', 'B', 'B', 'B',
+  'B', 'A', 'C', 'A', 'B', 'A', 'B', 'B', 'C', 'C',
+  'B', 'D', 'C', 'B', 'C', 'B', 'C', 'B', 'C', 'C',
+  'B', 'D', 'D', 'C', 'A', 'D', 'D', 'A', 'C', 'A',
+  'A', 'A', 'B', 'D', 'D', 'D', 'A', 'C', 'A', 'A',
+  'B', 'B', 'A', 'B', 'B', 'B', 'D', 'B', 'A', 'A',
+  'A', 'B', 'A', 'C', 'A', 'D', 'B', 'A', 'D', 'B',
+  'B', 'A', 'C', 'D', 'C', 'B', 'B', 'B', 'C', 'D',
+  'C', 'D', 'D', 'B', 'B', 'A', 'A', 'B', 'B', 'C',
+  'A', 'A', 'B', 'B', 'D', 'C', 'C', 'B', 'C', 'B',
+  'A', 'A', 'A', 'B',
+];
+
 function makeTosItem(topicId: string, category: string) {
   return (
     number: number,
@@ -174,18 +191,18 @@ function makeTosItem(topicId: string, category: string) {
       figureCaption: panel?.caption,
       options: opts.map((t, i) => ({ label: 'ABCD'[i] as 'A', text: t })),
       /*
-       * Placeholder only. `keyPending` below is what stops this letter from ever
-       * being compared against a learner's answer; see `grading.ts`.
+       * `TOS_KEY` is complete for 1–154. A new item outside that range has no
+       * key, and silently inheriting the `'A'` fallback would score it wrongly —
+       * extend the array with the printed letter first.
        */
-      correctAnswer: 'A',
+      correctAnswer: (TOS_KEY[number - 1] ?? 'A') as 'A' | 'B' | 'C' | 'D',
       topicId,
-      keyPending: true,
       situation,
       situationText: situationText || undefined,
       solution: {
-        summary: 'No answer key has been supplied for this booklet yet.',
+        summary: 'Printed key only — this booklet carries no worked solutions.',
         steps: [],
-        finalAnswer: '',
+        finalAnswer: TOS_KEY[number - 1] ?? '',
       },
     };
   };

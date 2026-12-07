@@ -11,16 +11,14 @@
  *
  * ## Key status
  *
- * **No answer key has been supplied for this booklet.** Every item is therefore
- * `keyPending` and nothing here is scored: the drill reports the sitting as
- * unscoreable rather than marking every answer wrong. The arithmetic that keeps
- * a pending item out of a score, a pass mark and the leaderboard lives in
- * `grading.ts`; `keyPending` is the only switch, and it is set here once per
- * item by the factory below.
+ * Keyed. The booklet's own printed key — "[ENGINEERING ECONOMY] / ANSWER KEY",
+ * one page, items 1–85 in five columns — is encoded in `ECO_KEY` below,
+ * indexed by item number. Every item is therefore scorable and nothing in this
+ * module sets `keyPending`.
  *
- * When the key arrives it is encoded as a letters-only array in this module, the
- * way `FLUID_KEY` and `HYD_KEY` already are, and the `keyPending` flag comes off
- * the five topic definitions in `topicBanks.ts`. Nothing else changes.
+ * The key is letters only; the booklet prints no worked solutions, so
+ * `solution` says exactly that rather than inventing a derivation for an answer
+ * we only know the letter of.
  *
  * ## Sections
  *
@@ -85,6 +83,18 @@ function ecoPanel(number: number, caption: string): string {
 </div>`;
 }
 
+export const ECO_KEY: string[] = [
+  'B', 'B', 'B', 'C', 'A', 'A', 'B', 'B', 'C', 'C',
+  'B', 'C', 'A', 'B', 'D', 'A', 'B', 'C', 'A', 'A',
+  'D', 'C', 'C', 'A', 'A', 'C', 'D', 'C', 'B', 'A',
+  'B', 'C', 'B', 'D', 'B', 'D', 'B', 'C', 'A', 'D',
+  'B', 'B', 'C', 'C', 'B', 'A', 'D', 'B', 'D', 'C',
+  'A', 'C', 'A', 'B', 'A', 'C', 'C', 'D', 'B', 'B',
+  'A', 'C', 'A', 'B', 'C', 'A', 'D', 'C', 'B', 'D',
+  'C', 'D', 'C', 'D', 'A', 'C', 'B', 'D', 'B', 'D',
+  'C', 'B', 'B', 'C', 'D',
+];
+
 function makeEcoItem(topicId: string, category: string) {
   /**
    * Escape the dollar signs.
@@ -117,14 +127,17 @@ function makeEcoItem(topicId: string, category: string) {
     figureCaption: figure ? `Item ${number}` : undefined,
     options: opts.map((t, i) => ({ label: 'ABCD'[i] as 'A', text: esc(t) })),
     /*
-     * Placeholder only. `keyPending` below is what stops this letter from ever
-     * being compared against a learner's answer, so it is deliberately not a
-     * guess at the right one.
+     * `ECO_KEY` is complete for 1–85. A new item outside that range has no key,
+     * and silently inheriting the `'A'` fallback would score it wrongly —
+     * extend the array with the printed letter first.
      */
-    correctAnswer: 'A',
-    keyPending: true,
+    correctAnswer: (ECO_KEY[number - 1] ?? 'A') as 'A' | 'B' | 'C' | 'D',
     topicId,
-    solution: { summary: '', steps: [], finalAnswer: '' },
+    solution: {
+      summary: 'Printed key only — this booklet carries no worked solutions.',
+      steps: [],
+      finalAnswer: ECO_KEY[number - 1] ?? '',
+    },
   });
 }
 

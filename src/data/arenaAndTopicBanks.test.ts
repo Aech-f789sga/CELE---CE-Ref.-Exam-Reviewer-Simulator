@@ -8,6 +8,9 @@ import {
   pickTopicQuestions,
   topicCount,
 } from './topicBanks';
+import { ECO_KEY } from './topicBanksEco';
+import { PS_KEY } from './topicBanksProbStat';
+import { TOS_KEY } from './topicBanksTheory';
 import {
   ARENA_SKILLS,
   SKILL_RARITIES,
@@ -110,6 +113,44 @@ test('topicBanks: no subject has lost items against its transcribed booklet', ()
       `${subject.name} holds ${held} items, but its booklet was transcribed to at least ${floors[subject.id]}`
     );
   }
+});
+
+test('topicBanks: Engineering Economy, Theory of Structures, and Prob & Stats answer keys are complete and scorable', () => {
+  assert.equal(ECO_KEY.length, 85);
+  assert.equal(TOS_KEY.length, 154);
+  assert.equal(PS_KEY.length, 111);
+
+  for (const key of [ECO_KEY, TOS_KEY, PS_KEY]) {
+    for (const letter of key) {
+      assert.ok(['A', 'B', 'C', 'D'].includes(letter), `Unexpected answer letter "${letter}"`);
+    }
+  }
+
+  for (const topic of TOPICS) {
+    assert.equal(Boolean(topic.keyPending), false, `Topic ${topic.id} should no longer be keyPending`);
+  }
+
+  const byId = new Map(TOPIC_QUESTIONS.map((q) => [q.id, q]));
+  for (const q of TOPIC_QUESTIONS) {
+    assert.equal(Boolean(q.keyPending), false, `Question ${q.id} should be scorable`);
+    assert.ok(['A', 'B', 'C', 'D'].includes(q.correctAnswer), `Invalid correctAnswer on ${q.id}`);
+  }
+
+  // Spot-check boundary & column-break answers against the three printed PDF answer keys
+  assert.equal(byId.get('eco-001')?.correctAnswer, 'B');
+  assert.equal(byId.get('eco-040')?.correctAnswer, 'D');
+  assert.equal(byId.get('eco-051')?.correctAnswer, 'A');
+  assert.equal(byId.get('eco-085')?.correctAnswer, 'D');
+
+  assert.equal(byId.get('tos-001')?.correctAnswer, 'B');
+  assert.equal(byId.get('tos-050')?.correctAnswer, 'B');
+  assert.equal(byId.get('tos-101')?.correctAnswer, 'B');
+  assert.equal(byId.get('tos-154')?.correctAnswer, 'B');
+
+  assert.equal(byId.get('ps-001')?.correctAnswer, 'C');
+  assert.equal(byId.get('ps-050')?.correctAnswer, 'B');
+  assert.equal(byId.get('ps-101')?.correctAnswer, 'B');
+  assert.equal(byId.get('ps-111')?.correctAnswer, 'B');
 });
 
 test('arenaCatalog: over 100 skills per rarity, strictly increasing SP cost by rarity, no duplicate clones, and level-based scaling', () => {

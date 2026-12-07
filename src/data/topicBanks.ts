@@ -38,13 +38,20 @@
  *                   `topicBanksHydraulics.ts`. Filed under HPGE, which is the
  *                   booklet's own footer grouping.
  *   Prob & Stats .. same series, "[PROBABILITY | STATISTICS]" practice set, 111
- *                   items across the booklet's two printed sections. **No answer
- *                   key yet**, so it carries the `keyPending` treatment.
+ *                   items across the booklet's two printed sections. Keyed: the
+ *                   printed key (items 1–111) is encoded in
+ *                   `topicBanksProbStat.ts`, so both topics are scored.
  *   Engg Econ ..... same series, "[ENGINEERING ECONOMY]" practice set, 85 items
  *                   across five printed sections, ending with a printed
- *                   "--- END ---". **No answer key yet**, so all five topics are
- *                   `keyPending` too. Filed under MSTC, which is the board area
- *                   the booklet's own running foot names.
+ *                   "--- END ---". Keyed: the printed key (items 1–85) is
+ *                   encoded in `topicBanksEco.ts`, so all five topics are
+ *                   scored. Filed under MSTC, which is the board area the
+ *                   booklet's own running foot names.
+ *   Theory ........ same series, "[THEORY OF STRUCTURES]" practice set, 154
+ *                   items across seven printed sections, ending with a printed
+ *                   "--- END ---". Keyed: the printed key (items 1–154) is
+ *                   encoded in `topicBanksTheory.ts`. Filed under PSAD, which
+ *                   is the booklet's own footer grouping.
  *
  * ## Adaptive draws
  *
@@ -252,56 +259,25 @@ export const TOPICS: TopicDef[] = [
   { id: 'hyd-reservoirs', subject: 'Hydraulics', name: 'Three-Reservoir Problem', boardArea: 'HPGE' },
   { id: 'hyd-open-channel', subject: 'Hydraulics', name: 'Open Channel', boardArea: 'HPGE' },
   { id: 'hyd-momentum', subject: 'Hydraulics', name: 'Momentum', boardArea: 'HPGE' },
-  { id: 'ps-statistics', subject: 'ProbStat', name: 'Statistics', boardArea: 'MSTC', keyPending: true },
-  { id: 'ps-probability', subject: 'ProbStat', name: 'Probability', boardArea: 'MSTC', keyPending: true },
-  {
-    id: 'eco-interest',
-    subject: 'Eco',
-    name: 'Simple & Compound Interest',
-    boardArea: 'MSTC',
-    keyPending: true,
-  },
-  { id: 'eco-annuity', subject: 'Eco', name: 'Annuity & Gradient', boardArea: 'MSTC', keyPending: true },
-  { id: 'eco-depreciation', subject: 'Eco', name: 'Depreciation', boardArea: 'MSTC', keyPending: true },
-  { id: 'eco-worth', subject: 'Eco', name: 'PW, FW, EUAS/EUAC', boardArea: 'MSTC', keyPending: true },
-  { id: 'eco-bc-ratio', subject: 'Eco', name: 'B/C Ratio', boardArea: 'MSTC', keyPending: true },
-  { id: 'tos-determinacy', subject: 'Theory', name: 'Determinacy', boardArea: 'PSAD', keyPending: true },
-  {
-    id: 'tos-determinate',
-    subject: 'Theory',
-    name: 'Statically Determinate Structures',
-    boardArea: 'PSAD',
-    keyPending: true,
-  },
+  { id: 'ps-statistics', subject: 'ProbStat', name: 'Statistics', boardArea: 'MSTC' },
+  { id: 'ps-probability', subject: 'ProbStat', name: 'Probability', boardArea: 'MSTC' },
+  { id: 'eco-interest', subject: 'Eco', name: 'Simple & Compound Interest', boardArea: 'MSTC' },
+  { id: 'eco-annuity', subject: 'Eco', name: 'Annuity & Gradient', boardArea: 'MSTC' },
+  { id: 'eco-depreciation', subject: 'Eco', name: 'Depreciation', boardArea: 'MSTC' },
+  { id: 'eco-worth', subject: 'Eco', name: 'PW, FW, EUAS/EUAC', boardArea: 'MSTC' },
+  { id: 'eco-bc-ratio', subject: 'Eco', name: 'B/C Ratio', boardArea: 'MSTC' },
+  { id: 'tos-determinacy', subject: 'Theory', name: 'Determinacy', boardArea: 'PSAD' },
+  { id: 'tos-determinate', subject: 'Theory', name: 'Statically Determinate Structures', boardArea: 'PSAD' },
   {
     id: 'tos-deflection',
     subject: 'Theory',
     name: 'Deflection of Determinate Structures',
     boardArea: 'PSAD',
-    keyPending: true,
   },
-  { id: 'tos-il-beams', subject: 'Theory', name: 'Influence Line for Beams', boardArea: 'PSAD', keyPending: true },
-  {
-    id: 'tos-il-trusses',
-    subject: 'Theory',
-    name: 'Influence Line for Trusses',
-    boardArea: 'PSAD',
-    keyPending: true,
-  },
-  {
-    id: 'tos-abs-max',
-    subject: 'Theory',
-    name: 'Absolute Maximum Response',
-    boardArea: 'PSAD',
-    keyPending: true,
-  },
-  {
-    id: 'tos-indeterminate',
-    subject: 'Theory',
-    name: 'Indeterminate Structures',
-    boardArea: 'PSAD',
-    keyPending: true,
-  },
+  { id: 'tos-il-beams', subject: 'Theory', name: 'Influence Line for Beams', boardArea: 'PSAD' },
+  { id: 'tos-il-trusses', subject: 'Theory', name: 'Influence Line for Trusses', boardArea: 'PSAD' },
+  { id: 'tos-abs-max', subject: 'Theory', name: 'Absolute Maximum Response', boardArea: 'PSAD' },
+  { id: 'tos-indeterminate', subject: 'Theory', name: 'Indeterminate Structures', boardArea: 'PSAD' },
 ];
 
 const TOPIC_DEF_BY_ID = new Map(TOPICS.map((t) => [t.id, t]));

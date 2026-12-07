@@ -2,6 +2,17 @@
   "note": "Release notes shown in the update prompt and the What's new panel. Newest first. Edit this file only — src/data/changelog.ts imports it and re-fetches it from the network so a stale tab can name the build it is about to receive.",
   "releases": [
     {
+      "version": "1.28.2",
+      "date": "2026-12-06",
+      "title": "Answer keys live for Engineering Economics, Theory of Structures & Prob/Stats",
+      "changes": [
+        {
+          "kind": "content",
+          "text": "Added the printed answer keys to By topics for Engineering Economics (85 items), Theory of Structures (154 items), and Probability & Statistics (111 items). All three subjects now score your drills automatically and are unlocked for Multiplayer & Guild Arena matches."
+        }
+      ]
+    },
+    {
       "version": "1.28.1",
       "date": "2026-12-06",
       "title": "Progress Checker day streak, Due Today picker, and trend-line filter",
