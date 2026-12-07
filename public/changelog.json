@@ -2,6 +2,29 @@
   "note": "Release notes shown in the update prompt and the What's new panel. Newest first. Edit this file only — src/data/changelog.ts imports it and re-fetches it from the network so a stale tab can name the build it is about to receive.",
   "releases": [
     {
+      "version": "1.28.1",
+      "date": "2026-12-06",
+      "title": "Progress Checker day streak, Due Today picker, and trend-line filter",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Added a Day Streak tracker right beside your Board Exam countdown in Progress Checker. The flame stays gray while your daily quota is still open, then lights up alongside a surprise celebration animation as soon as you finish your plan for the day."
+        },
+        {
+          "kind": "new",
+          "text": "You can now right-click any probset in Progress Checker and choose Remove from trend line to hide pre-solved sets from the Solved vs Target / Day chart while keeping your total and answered counts intact—then right-click again anytime to include it back."
+        },
+        {
+          "kind": "new",
+          "text": "Clicking the Due Today KPI card in Progress Checker now opens a quick list of probsets that still need work today (skipping ones already surfaced in Priority Deadlines, or listing all of them when none are shown) and jumps straight to whichever probset you pick."
+        },
+        {
+          "kind": "fixed",
+          "text": "Fixed the Offline App install guide modal clipping at the top on smaller screens so every installation step stays readable and scrollable."
+        }
+      ]
+    },
+    {
       "version": "1.28.0",
       "date": "2026-12-05",
       "title": "Engineering Economics joins By topics",
