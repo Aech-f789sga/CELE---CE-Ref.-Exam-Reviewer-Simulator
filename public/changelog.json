@@ -15,15 +15,19 @@
     {
       "version": "1.29.1",
       "date": "2026-12-07",
-      "title": "Reinforced Concrete Design: text situations read as text",
+      "title": "Reinforced Concrete Design: descriptions as text, figures as figures",
       "changes": [
         {
           "kind": "improved",
-          "text": "26 of the 71 Situations print no drawing at all. Those now render as real text instead of a picture of text, so the givens can be selected, searched and read at any zoom or text size — and the drill loads about 1 MB lighter."
+          "text": "A Situation's description is now real text instead of a picture of text, for all 71 of them — selectable, searchable, and it grows with your text size. The cropped panel that comes with an item now holds the drawing alone, so the givens are no longer said twice."
         },
         {
           "kind": "fixed",
-          "text": "Six Situations whose drawing sits on the facing page (13, 27, 35, 58, 59 and 66) were showing their wording without it. Each now carries its joist section, floor framing plan, beam elevation, pile-cap plan or I-section."
+          "text": "Six Situations whose drawing sits on the facing page (13, 27, 35, 58, 59 and 66) were showing their wording without it. Each now carries its joist section, floor framing plan, beam elevation, pile-cap plan or I-section — and where the booklet pastes an ACI table or interaction diagram into the page, that pasted page is what you see."
+        },
+        {
+          "kind": "fixed",
+          "text": "Ten figures were cropped too tight and lost a dimension on the way — the B under a wall footing, the h of a tied column, the 50 mm and 60 mm of an I-section, the axis numbers of the interaction diagram, the last row of the ACI moment table. Each is re-cut from the page, so the label an item is asking you to use is on screen."
         }
       ]
     },

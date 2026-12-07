@@ -30,23 +30,27 @@
  * ## Situations
  *
  * Unlike the other banks in this series, the items are not self-contained: they
- * hang off 71 numbered "Situation" blocks that share one set of givens and one
- * drawing. Every item of a situation points at the same panel, which is why a
- * stem such as "Determine the maximum shear (kN) at span CD" is answerable at
- * all.
+ * hang off 71 numbered "Situation" blocks that share one set of givens and, in
+ * 45 cases, one drawing. Every item of a situation carries the same wording in
+ * `situationText` (repeated into `text`, so the item still stands alone in a
+ * flat list), which is why a stem such as "Determine the maximum shear (kN) at
+ * span CD" is answerable at all.
  *
- * A panel takes one of two forms, depending on what the page prints:
+ * The two halves are kept apart on purpose:
  *
- *   - **A drawing.** The panel is a crop of the page — heading, givens and
- *     figure, in the order printed — saved as `public/images/rcd/sit-NN.jpg`.
- *     Panels are crops, never redrawn: a redrawn figure would be invented data.
- *     Where the drawing sits in the other column or on the facing page, the
- *     panel is the whole page instead, because a crop that guessed wrong would
- *     silently drop the figure an item depends on.
- *   - **Text only.** Twenty-six situations print no drawing at all. Those are
- *     transcribed into `SITUATION_TEXT` and rendered as text, so the givens stay
- *     selectable, searchable and legible to a screen reader. The other 45 keep
- *     an image panel.
+ *   - **The wording is text.** `SITUATION_TEXT` holds all 71 descriptions —
+ *     heading, givens, whatever the page prints as type. Text is selectable,
+ *     searchable, scales with the reader's font size and is legible to a screen
+ *     reader; a JPEG of the same words is none of those and costs ~40 kB.
+ *   - **Only the figure is cropped.** `public/images/rcd/sit-NN.jpg` holds the
+ *     drawing alone, never the description above it, so nothing is said twice.
+ *     Crops are never redrawn — a redrawn figure would be invented data. Where
+ *     the booklet pastes an ACI table or interaction diagram into the page
+ *     (situations 9, 49, 50), that pasted page is the figure and is cropped
+ *     as-is.
+ *
+ * Twenty-six situations print no drawing at all, so they carry no image: the
+ * wording is the whole of what their items need.
  *
  * ## Editorial notes
  *
@@ -63,22 +67,18 @@
 import type { TopicQuestion } from './topicBanks';
 
 /**
- * Situations whose page carries no drawing.
+ * Every situation's wording, transcribed.
  *
- * Twenty-six of the 71 situations are printed as text alone — the givens are
- * complete in the type, so there is nothing to look at. Cropping those to a
- * JPEG of the same words would be strictly worse: the text stops being
- * selectable, searchable, zoomable and readable by a screen reader, and the
- * panel costs ~40 kB to say what a paragraph says for free. So they are
- * transcribed here and rendered as text; the other 45 keep their cropped panel
- * in `public/images/rcd/`.
+ * All 71 are here. The booklet prints these as type, and type belongs in text:
+ * selectable, searchable, scaling with the reader's font size, legible to a
+ * screen reader — none of which a JPEG of the same words is, at ~40 kB a go.
  *
  * Blank strings are paragraph breaks. Two leading spaces indent a given.
  *
- * Anything whose text refers to a drawing is deliberately **not** in this map —
- * situations 13, 27, 35, 58, 59 and 66 all depend on a figure (dimension
- * letters `a`–`e`, a framing plan, a pile-cap plan, an I-section), and each of
- * those keeps an image panel instead.
+ * This map is the whole of what 26 situations need, because their pages print
+ * no drawing. The other 45 also carry a crop of the figure in
+ * `public/images/rcd/` — see `FIGURED` below. Nothing is said twice: the crop
+ * holds the drawing, never the description above it.
  */
 const SITUATION_TEXT: Record<number, string[]> = {
   18: [
@@ -270,6 +270,379 @@ const SITUATION_TEXT: Record<number, string[]> = {
     'Given:',
     '  Total service load = 25 kN/m (including own weight)',
   ],
+  1: [
+    "Reinforced concrete beams are spaced at s = 2.5 m as shown.",
+    "",
+    "Given:",
+    "  Dead load = 3 kPa (including all weights)",
+    "  Live load = 3.6 kPa",
+    "  L1 = L2 = 5.8 m",
+    "  U = 1.2D + 1.6L",
+    "  Columns E and H are omitted such that girder BEHK support beams DEF at E and GHI at H.",
+  ],
+  2: [
+    "Reinforced concrete beams are spaced at s = 2.5 m as shown.",
+    "",
+    "Given:",
+    "  Loads on girder BEHK at ultimate stage",
+    "  Concentrated load at E = 280 kN",
+    "  Concentrated load at H = 280 kN",
+    "  Uniform load throughout its length = 4 kN/m",
+    "  Columns E and H are omitted such that girder BEHK support beams DEF at E and GHI at H.",
+    "  L1 = L2 = 6 m",
+  ],
+  3: [
+    "A 3-span beam is simply supported at A, B, C, and D.",
+    "",
+    "Given:",
+    "  Factored loads DL = 15.0 kN/m; LL = 13.6 kN/m",
+    "  Span, L = 7.5 m",
+    "  Consider pattern loading of live load for maximum stresses.",
+  ],
+  4: [
+    "Refer to the given figure.",
+    "",
+    "Given:",
+    "  L = 6 m; s = 2.5 m",
+    "  Loads: W_D = 5.0 kPa (including self-weight); W_L = 3.6 kPa",
+    "  U = 1.2D + 1.6L",
+  ],
+  5: [
+    "Refer to the given figure.",
+    "",
+    "Given:",
+    "  L = 6 m; s1 = 2.5 m; s2 = 2.2 m",
+    "  Loads: W_D = 5.2 kPa (including self-weight); W_L = 3.8 kPa",
+    "  U = 1.2D + 1.6L",
+  ],
+  6: [
+    "A 4-span beam is simply supported at A, B, C, D, and E.",
+    "",
+    "Given:",
+    "  Factored loads DL = 15.0 kN/m; LL = 13.6 kN/m",
+    "  Span, L = 5 m",
+    "  Consider pattern loading of live load for maximum stresses.",
+  ],
+  7: [
+    "Beam DEF is supported by spandrel beam at the exterior edge at F and by columns at D and E. Use ACI coefficients.",
+    "",
+    "Given:",
+    "  For all beams, b × h = 350 mm × 500 mm",
+    "  For all columns, section = 450 mm × 450 mm",
+    "  L1 = 6 m, L2 = 5 m, s = 2.5 m",
+    "  Service loads: dead load, w = 12 kN/m (all weights); live load, w = 15 kN/m",
+  ],
+  8: [
+    "The figure shown is a continuous beam.",
+    "",
+    "Given:",
+    "  Clear spans L1 = 6 m, L2 = 7 m, L3 = 8 m",
+    "  Service uniform loads DL = 12 kN/m, LL = 30 kN/m",
+  ],
+  9: [
+    "A four-span beam shown has a clear span length of AB = 8 m, BC = 9 m, CD = 8 m and DE = 7 m.",
+  ],
+  10: [
+    "The beam shown is supported on a 5-m-span simple supports. Unit weight of concrete = 24 kN/m³.",
+    "",
+    "Given:",
+    "  f'c = 28 MPa",
+    "  fr = 0.62 λ √f'c",
+  ],
+  11: [
+    "The beam shown is used for a 6-m simple span. Unit weight of concrete = 24 kN/m³.",
+    "",
+    "Given:",
+    "  Compressive strength, f'c = 28 MPa",
+    "  Tensile strength, ft = 2.8 MPa",
+  ],
+  12: [
+    "The decorative beam shown has a circular hole of 150 mm diameter and weighs 3.8 kN/m.",
+    "",
+    "Given:",
+    "  Compressive strength, f'c = 28 MPa",
+    "  Tensile strength, ft = 0.1 f'c",
+    "  Dimensions: b1 = 200; b2 = 400; h = 600",
+  ],
+  13: [
+    "Precast joists with typical section are cast using a concrete strength f'c = 28 MPa. The resulting tensile strength, f't = 2.75 MPa.",
+    "",
+    "Given:",
+    "  a = 200 mm; b = 150 mm; c = 150 mm; d = 200 mm; e = 500 mm",
+  ],
+  14: [
+    "Refer to the given T-beam below.",
+  ],
+  15: [
+    "Refer to the given figure.",
+    "",
+    "Given:",
+    "  Beam size, b × h = 300 mm × 500 mm",
+    "  Column size, 500 mm × 500 mm",
+    "  Cover to centroid of reinforcement = 70 mm",
+    "  L1 = 7 m; L2 = 8 m",
+    "  Service loads: W_D = 5.0 kN/m, W_L = 4.5 kN/m",
+    "  U = 1.2D + 1.6L",
+    "  Use f'c = 28 MPa and fy = 415 MPa",
+  ],
+  16: [
+    "A beam is loaded as shown.",
+    "",
+    "Given:",
+    "  Beam dimension, b × h = 350 mm × 600 mm",
+    "  Cover to centroid of reinforcement = 70 mm",
+    "  Tensile reinforcement: 4–25 mm bars",
+    "  Use f'c = 28 MPa and fy = 415 MPa",
+    "  Concentrated dead load = P and 2P",
+    "  U = 1.2D + 1.6L",
+    "  Neglect weight of the beam",
+  ],
+  17: [
+    "Refer to the given floor framing plan shown:",
+    "",
+    "Given:",
+    "  Beam dimensions, b = 300 mm, h = 500 mm",
+    "  Column dimensions, 400 mm × 400 mm",
+    "  Concrete cover to centroid of reinforcement = 70 mm",
+    "  L = 5 m and s = 2.5 m",
+    "  Material properties: f'c = 28 MPa; fy = 420 MPa",
+  ],
+  21: [
+    "The section of a reinforced concrete beam is shown.",
+    "",
+    "Given:",
+    "  Dimensions, b = 400 mm, h1 = 100 mm, h2 = 400 mm",
+    "  Concrete cover to centroid of reinforcement = 70 mm",
+    "  f'c = 28 MPa; fy = 420 MPa",
+    "  Top bars: 5–32 mm φ",
+    "  Bottom bars: 3–25 mm φ",
+  ],
+  22: [
+    "A cantilever beam shown in the figure supports a uniform service (unfactored) dead load of 15 kN/m plus its own weight and a concentrated service (unfactored) live load of 54 kN, as shown. The concrete is normal-weight concrete with f'c = 28 MPa and the steel is Grade 420. Unit weight of concrete = 24 kN/m³.",
+  ],
+  27: [
+    "Refer to the given floor framing plan shown:",
+    "",
+    "Given:",
+    "  Ultimate load, Wu = 12 kPa",
+    "  Slab thickness, t = 100 mm",
+    "  Beam dimensions, b = 300 mm, h = 400 mm",
+    "  L = 6 m and s = 2.8 m",
+    "  Slab reinforcement = 10 mm diameter",
+    "  Clear concrete cover to reinforcement = 20 mm",
+    "  f'c = 28 MPa; fy = 280 MPa",
+    "  Use ACI coefficient method for critical moment computation.",
+  ],
+  28: [
+    "Refer to the given floor framing plan shown:",
+    "",
+    "Given:",
+    "  Beam dimensions, b = 300 mm, h = 500 mm",
+    "  Column dimensions, 400 mm × 400 mm",
+    "  Concrete cover to centroid of bars = 70 mm",
+    "  Lateral ties = 3 legs of 12 mm φ spaced at 125 mm on centers",
+    "  L = 5 m and s = 2.5 m",
+    "  Material properties: f'c = 28 MPa; fyl = 420 MPa, fyv = 280 MPa",
+  ],
+  29: [
+    "Refer to the given floor framing plan shown:",
+    "",
+    "Given:",
+    "  Beam dimensions, b = 300 mm, h = 520 mm",
+    "  Column dimensions, 400 mm × 400 mm",
+    "  Concrete cover to centroid of bars = 80 mm",
+    "  Lateral ties = 12 mm",
+    "  L = 6 m and s = 2.5 m",
+    "  Loads: dead load = 12.0 kPa (including all weights), live load = 9.8 kPa, U = 1.2D + 1.6L",
+    "  Material properties: f'c = 21 MPa",
+  ],
+  30: [
+    "The beam shown supports the unfactored loads shown in the figure. The dead load includes the weight of the beam. Use f'c = 35 MPa and fyt = 280 MPa.",
+  ],
+  31: [
+    "The section of a reinforced concrete beam is shown.",
+    "",
+    "Given:",
+    "  Dimensions, h1 = 100 mm, h2 = 400 mm",
+    "  Clear concrete cover = 40 mm",
+    "  f'c = 28 MPa; fy = 420 MPa",
+    "  As = 5–20 mm φ",
+    "  As' = 3–20 mm φ",
+    "  Stirrups: 10 mm φ",
+  ],
+  32: [
+    "The concrete beam shown is 6 m long and fixed at left end with roller support at the right end.",
+    "",
+    "Given:",
+    "  Dimensions, b = 400 mm, h1 = 120 mm, h2 = 500 mm",
+    "  f'c = 21 MPa; fyl = 420 MPa and fyv = 280 MPa",
+    "  Top bars: 8–28 mm φ",
+    "  Bottom bars: 4–28 mm φ",
+    "  a = 55 mm",
+    "  Clear concrete cover = 40 mm",
+    "  Stirrups, dt = 10 mm",
+    "  Maximum reinforcement ratio = 0.019",
+  ],
+  35: [
+    "Answer the following questions about shear in beams.",
+  ],
+  36: [
+    "The short-tied column shown is subjected to a factored axial load of Pu = 3200 kN.",
+    "",
+    "Given:",
+    "  Cross section, b × h = 450 mm × 450 mm",
+    "  Main reinforcement, Ast = 10–28 mm φ bars",
+    "  Lateral ties, ds = 12 mm φ",
+    "  f'c = 28 MPa",
+    "  Main bars, fyl = 415 MPa",
+    "  Confining ties, fyv = 275 MPa",
+    "  Clear concrete cover = 40 mm",
+  ],
+  37: [
+    "Refer to the figure.",
+    "",
+    "Material properties: f'c = 28 MPa; fy,l = 420 MPa; fy,h = 280 MPa",
+    "Column dimensions: b = 500 mm; h = 800 mm",
+    "Reinforcements: db = 25 mm; dt = 12 mm",
+    "Clear concrete cover = 40 mm",
+  ],
+  44: [
+    "The column shown is of T-section to comply with architectural requirements. The longitudinal reinforcement consists of 6–16 mm diameter bars in the flange and 3–20 mm diameter bars in the web. The concrete cover of the 10-mm lateral ties = 40 mm. Concrete, f'c = 27.5 MPa; steel yield strength, fy = 415 MPa.",
+  ],
+  45: [
+    "A column is shown below. Use f'c = 21 MPa and fy = 415 MPa.",
+  ],
+  49: [
+    "A rectangular column is acted upon by the following loads:",
+    "",
+    "  Axial load due to dead load = 450 kN",
+    "  Axial load due to live load = 500 kN",
+    "  Bending moment due to dead load = 134 kN·m",
+    "  Bending moment due to live load = 150 kN·m",
+    "",
+    "Use b = 400 mm, h = 600 mm, and γ = 0.75.",
+  ],
+  50: [
+    "Use the interaction diagram to select reinforcement to support the loads given in the accompanying list. In each case, use f'c = 28 MPa, fy = 420 MPa, and γ = 0.75.",
+  ],
+  51: [
+    "For the wall footing shown in the figure:",
+    "",
+    "Given:",
+    "  Concrete, f'c = 28 MPa; steel, fy = 280 MPa",
+    "  Unit weight of concrete = 24 kN/m³; unit weight of soil = 16 kN/m³",
+    "  B = 3.50 m; H1 = 0.30 m; H2 = 1.20 m",
+    "  Footing thickness, t = 460 mm; effective depth, d = 390 mm",
+    "  Loads: W_DL = 200 kN/m; W_LL = 180 kN/m; H_DL = 60 kN/m; H_LL = 30 kN/m",
+    "  U = 1.2D + 1.6L",
+  ],
+  52: [
+    "For the isolated square footing shown in the figure:",
+    "",
+    "Given:",
+    "  H1 = 0.30 m; H2 = 1.20 m",
+    "  Footing thickness, t = 460 mm",
+    "  Loads: P_DL = 700 kN; P_LL = 630 kN; H_DL = 210 kN; H_LL = 105 kN",
+  ],
+  57: [
+    "A combined rectangular footing supports an exterior column (450 mm square) and an interior column of (500 mm square) placed at a distance center to center equal to 3.6 m.",
+    "",
+    "Loads:",
+    "  Exterior column, face along the property line: DL = 535 kN and LL = 446 kN",
+    "  Interior column: DL = 892 kN and LL = 668 kN",
+    "",
+    "  f'c = 20.7 MPa, fy = 415 MPa",
+    "  B = 2.53 m and L = 4.87 m",
+    "  Assume thickness of footing = 675 mm",
+  ],
+  58: [
+    "A reinforced concrete square footing supports a 400 mm × 400 mm square column. Assume piles are adequate to resist the loads. Effective depth = 600 mm. Diameter of pile = 300 mm.",
+    "",
+    "Given:",
+    "  a = 0.5 m, b = 2.0 m, c = 1.5 m, d = 0.5 m",
+    "  Factored loads: axial Pu = 2600 kN; moment Mu = 800 kN·m about the x-axis",
+  ],
+  59: [
+    "A reinforced concrete square footing supports a 400 mm × 400 mm square column. Assume piles are adequate to resist the loads. Effective depth = 600 mm. Size of pile = 300 mm.",
+    "",
+    "Given:",
+    "  a = 0.5 m, b = 0.9 m, c = 0.5 m, d = 1.2 m",
+    "  Factored loads: axial Pu = 2500 kN; moment Mu = 600 kN·m about the y-axis",
+  ],
+  60: [
+    "The pile cap shown supports a 400-mm square column. Effective depth = 600 mm. Diameter of pile = 300 mm.",
+    "",
+    "Given:",
+    "  Dimensions: x1 = 2.6 m, x2 = 1.5 m, and x3 = 0.8 m",
+    "",
+    "Loads:",
+    "  Axial dead load, P_DL = 430 kN",
+    "  Axial live load, P_LL = 380 kN",
+    "  Moment at ultimate condition, Mu = 170 kN·m (about y-axis)",
+    "  Load combination: U = 1.2D + 1.6L",
+  ],
+  61: [
+    "A pile cap shown in the figure. The column is 400 mm × 400 mm and carries a service dead load of 900 kN and service live load of 1300 kN. Centroid main reinforcing bars are located 85 mm from the bottom of the footing. Use f'c = 21 MPa and fy = 345 MPa.",
+    "",
+    "Given:",
+    "  a = 0.6 m, b = 1.6 m, c = 0.9 m, d = 0.6 m",
+  ],
+  62: [
+    "Refer to the given figure. A 400 mm square column is supported by a 3.5 m square footing on 5 circular 300 mm diameter piles as shown. Dimensions are: a = 0.75 m, b = 2 m.",
+    "",
+    "  Effective footing depth = 0.60 m",
+    "  Column axial loads: D = 420 kN; L = 360 kN; E = 210 kN",
+    "  Column moment due to earthquake, Mex = 160 kN·m",
+    "",
+    "The required strength is based on the following factored load combination:",
+    "  U = 1.52D + 1.1L + 1.1E",
+  ],
+  63: [
+    "A pile foundation shown consists of seven piles. The foundation is subjected to an ultimate vertical load on the 600 mm × 600 mm column section equal to 890 kN and a moment of 190 kN·m with respect to y-axis.",
+    "",
+    "  Diameter of piles = 0.30 m",
+    "  Effective depth, d = 430 mm",
+    "  f'c = 21 MPa, fy = 420 MPa",
+    "  Use normal weight of concrete",
+    "  Dimensions: a = 0.45 m, b = 0.90 m, c = 1.10 m, d = 0.45 m",
+  ],
+  65: [
+    "A post-tensioned T-section is to carry a total service load of 15 kN/m (not including self-weight) on a 12 m simply supported span.",
+    "",
+    "Given:",
+    "  bf = 1200 mm; bw = 350 mm; tf = 120 mm; h = 800 mm",
+    "  Unit weight of concrete = 24 kN/m³",
+    "  Modulus of Elasticity = 29,700 MPa",
+    "  The strands are placed 100 mm from the bottom fiber.",
+  ],
+  66: [
+    "An unsymmetrical I-section beam is used to support an imposed load of 2 kN/m over a span of 8 m. At the centre of the span, the effective prestressing force of 100 kN is located at 50 mm from the soffit of the beam. Unit weight of concrete = 24 kN/m³.",
+    "",
+    "The sectional details are:",
+    "  Area of concrete, A = 46,400 mm²",
+    "  Distance of centroid from top, y = 156 mm",
+    "  Second moment of area, I = 75.8 × 10⁷ mm⁴",
+  ],
+  67: [
+    "An 8-m-long simply supported T-beam shown supports a uniformly distributed load of 15 kN/m including its own weight throughout its length. To prevent excessive deflection of the beam, it is pre-stressed with 16-mm-diameter strands causing a pre-stress force of 560 kN.",
+    "",
+    "Given:",
+    "  Ag = 80,000 mm²",
+    "  I_NA = 2754.167 × 10⁶ mm⁴",
+    "  Location of neutral axis: Ctop = 237.5 mm, Cbot = 362.5 mm",
+  ],
+  69: [
+    "Consider the figure shown below.",
+    "",
+    "Given:",
+    "  Beam dimension: B = 250 mm, H = 550 mm",
+    "  Beam length, L = 9 m",
+    "  Point load, P = 16 kN",
+    "  Initial prestressing force = 750 kN",
+    "  Eccentricity = 100 mm below the neutral axis",
+    "  Prestress loss = 19%",
+    "  Neglect the self-weight of beam",
+  ],
 };
 
 /**
@@ -282,20 +655,25 @@ const SITUATION_TEXT: Record<number, string[]> = {
  * drawing renders the crop of the page, because redrawing a figure would be
  * inventing data the booklet never printed.
  */
-function rcdPanel(situation: number): string {
-  const text = SITUATION_TEXT[situation];
-  if (text) {
-    return `<div data-situation-text class="w-full max-w-2xl mx-auto rounded-lg bg-white p-4 shadow-sm border border-slate-200">
-  <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-2">Situation ${situation}</div>
-  <div class="whitespace-pre-wrap text-sm leading-relaxed text-slate-800">${text.join('\n')}</div>
-</div>`;
-  }
+/** The 45 situations whose page prints a drawing; the other 26 print text alone. */
+const FIGURED = new Set([
+  1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 21, 22, 27, 28, 29, 30, 31, 32, 35,
+  36, 37, 44, 45, 49, 50, 51, 52, 57, 58, 59, 60, 61, 62, 63, 65, 66, 67, 69,
+]);
 
+/**
+ * The situation's drawing, cropped to the figure alone.
+ *
+ * Returns `undefined` when the page prints no drawing — the wording in
+ * `situationText` is then the whole of what the item needs.
+ */
+function rcdFigure(situation: number): string | undefined {
+  if (!FIGURED.has(situation)) return undefined;
   const file = String(situation).padStart(2, '0');
   return `<div class="flex flex-col items-center justify-center w-full py-2">
   <img
     src="/images/rcd/sit-${file}.jpg"
-    alt="Reinforced Concrete Design — Situation ${situation}"
+    alt="Reinforced Concrete Design — Situation ${situation} figure"
     class="max-w-2xl w-auto h-auto object-contain rounded-lg bg-white p-2 shadow-sm border border-slate-200"
     loading="lazy"
   />
@@ -322,10 +700,15 @@ function rcdItem(topicId: string, category: string) {
     year: 0,
     month: 'May',
     category,
-    text,
+    /*
+     * The situation's wording is repeated into `text` so the item still stands
+     * on its own in a flat list — same arrangement as the Statics bank.
+     */
+    text: `${SITUATION_TEXT[situation].join('\n')}\n\n${text}`,
     situation,
-    figureSvg: rcdPanel(situation),
+    figureSvg: rcdFigure(situation),
     figureCaption: `Situation ${situation}`,
+    situationText: SITUATION_TEXT[situation].join('\n'),
     options: opts.map((t, i) => ({ label: 'ABCD'[i] as 'A', text: t })),
     /*
      * No key was supplied for this booklet. `keyPending` is what stops the

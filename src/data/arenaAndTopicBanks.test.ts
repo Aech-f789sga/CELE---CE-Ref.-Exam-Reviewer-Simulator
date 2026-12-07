@@ -150,22 +150,26 @@ test('topicBanks: printed answer keys are complete, and RCD is the only bank sti
     .sort((a, b) => a - b);
   assert.equal(situations.length, 71);
 
-  // A situation shows either a crop of its printed figure or its transcribed
-  // text, never both — 45 pages carry a drawing, 26 print text alone.
+  // A situation's wording is text on every item; a cropped figure is attached
+  // only where the page actually prints a drawing — 45 of the 71 do.
   const firstOf = (n: number) => rcd.find((q) => q.situation === n)?.figureSvg ?? '';
   const withFigure = situations.filter((n) => firstOf(n).includes('/images/rcd/sit-'));
-  const withText = situations.filter((n) => !withFigure.includes(n));
   assert.equal(withFigure.length, 45, 'situations that render a cropped figure');
-  assert.equal(withText.length, 26, 'situations that render transcribed text');
+  assert.equal(situations.length - withFigure.length, 26, 'situations that print no drawing');
 
   for (const q of rcd) {
-    const panel = q.figureSvg ?? '';
-    if (q.situation !== undefined && withText.includes(q.situation)) {
-      assert.ok(!panel.includes('<img'), `Situation ${q.situation} is text-only but renders an image`);
-      assert.ok(panel.length > 200, `Situation ${q.situation} text panel looks empty`);
+    const shared = q.situationText ?? '';
+    assert.ok(shared.length > 20, `Question ${q.id} carries no situation text`);
+    assert.ok(q.text.startsWith(shared), `Question ${q.id} does not repeat its situation wording`);
+    const n = q.situation;
+    if (n !== undefined && withFigure.includes(n)) {
+      const file = String(n).padStart(2, '0');
+      assert.ok(
+        (q.figureSvg ?? '').includes(`/images/rcd/sit-${file}.jpg`),
+        `Question ${q.id} is missing its situation figure`
+      );
     } else {
-      const file = String(q.situation).padStart(2, '0');
-      assert.ok(panel.includes(`/images/rcd/sit-${file}.jpg`), `Question ${q.id} is missing its situation panel`);
+      assert.equal(q.figureSvg, undefined, `Situation ${n} prints no drawing but carries a figure`);
     }
   }
 
