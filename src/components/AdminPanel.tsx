@@ -59,6 +59,8 @@ import {
   formatAnnouncerName,
   fetchAllFeatureInteractions,
   subscribeFeatureInteractions,
+  fetchFeatureInteractionsByFeature,
+  subscribeFeatureInteractionsByFeature,
   fetchAllUserPresence,
   subscribeUserPresence,
   isUserCurrentlyOnline,
@@ -98,6 +100,8 @@ import {
 } from '../services/multiplayerAnalytics';
 import {
   formatFeatureLabel,
+  LIVE_FEATURE_ID,
+  mergeFeatureInteractions,
   sortProfileHistory,
   sortRoomHistory,
   summariseMultiplayer,
@@ -165,6 +169,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
 
   // New analytics & presence states
   const [interactionsList, setInteractionsList] = useState<FeatureInteraction[]>([]);
+  const [liveInteractionsList, setLiveInteractionsList] = useState<FeatureInteraction[]>([]);
+  const [progressInteractionsList, setProgressInteractionsList] = useState<FeatureInteraction[]>([]);
   const [presencesList, setPresencesList] = useState<UserPresence[]>([]);
   const [selectedUserForHistory, setSelectedUserForHistory] = useState<string>('all');
   const [selectedFeatureFilter, setSelectedFeatureFilter] = useState<string>('all');
@@ -287,6 +293,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
         allAnnouncements,
         allMessages,
         allInteractions,
+        liveInteractions,
+        progressInteractions,
         allPresences,
         allReports,
         multiplayerSnapshot,
@@ -298,7 +306,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
         fetchExamAttempts(undefined, true),
         fetchAnnouncements(false),
         fetchUserAdminMessages(),
-        fetchAllFeatureInteractions(500),
+        fetchAllFeatureInteractions(1000),
+        fetchFeatureInteractionsByFeature(LIVE_FEATURE_ID, 5000),
+        fetchFeatureInteractionsByFeature(PROGRESS_FEATURE_ID, 5000),
         fetchAllUserPresence(),
         // The reports queue is the newest collection, so it is the one most
         // likely to be missing from a published ruleset. Degrade to an empty
@@ -325,6 +335,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
       // this rule existed (or by a stale tab) are dropped here, so the totals
       // describe the examinees only.
       setInteractionsList(excludeAnalyticsAccounts(allInteractions));
+      setLiveInteractionsList(excludeAnalyticsAccounts(liveInteractions));
+      setProgressInteractionsList(excludeAnalyticsAccounts(progressInteractions));
       setPresencesList(excludeAnalyticsAccounts(allPresences));
       setMultiplayer(multiplayerSnapshot);
     } catch (e) {
@@ -409,6 +421,16 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
     return interactionsList.reduce((acc, curr) => acc + (curr.durationSeconds || 0), 0);
   }, [interactionsList]);
 
+  const mergedLiveInteractions = React.useMemo(
+    () => mergeFeatureInteractions(interactionsList, liveInteractionsList),
+    [interactionsList, liveInteractionsList]
+  );
+
+  const mergedProgressInteractions = React.useMemo(
+    () => mergeFeatureInteractions(interactionsList, progressInteractionsList),
+    [interactionsList, progressInteractionsList]
+  );
+
   /**
    * The multiplayer funnel: arrived, awakened, played.
    *
@@ -419,9 +441,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
   const multiplayerStats = React.useMemo(
     () =>
       multiplayer
-        ? summariseMultiplayer(multiplayer.rooms, multiplayer.profiles, interactionsList)
+        ? summariseMultiplayer(multiplayer.rooms, multiplayer.profiles, mergedLiveInteractions)
         : null,
-    [multiplayer, interactionsList]
+    [multiplayer, mergedLiveInteractions]
   );
 
   /** Examinees sitting in the Multiplayer section right now, from presence. */
@@ -445,7 +467,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
 
   const progressSummary = React.useMemo(
     () =>
-      summariseProgressCheckerUsage(interactionsList, presencesList, usersList, {
+      summariseProgressCheckerUsage(mergedProgressInteractions, presencesList, usersList, {
         isPresenceOnline: (p) =>
           isUserCurrentlyOnline({
             isOnline: Boolean(p.isOnline),
@@ -453,7 +475,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
           }),
         isEmailExcluded: isAnalyticsExcluded,
       }),
-    [interactionsList, presencesList, usersList]
+    [mergedProgressInteractions, presencesList, usersList]
   );
 
   const filteredProgressUsers = React.useMemo(() => {
@@ -610,12 +632,28 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
     const unsubInteractions = subscribeFeatureInteractions((updatedList) => {
       setInteractionsList(excludeAnalyticsAccounts(updatedList));
     }, 1000);
+    const unsubLiveInteractions = subscribeFeatureInteractionsByFeature(
+      LIVE_FEATURE_ID,
+      (updatedList) => {
+        setLiveInteractionsList(excludeAnalyticsAccounts(updatedList));
+      },
+      5000
+    );
+    const unsubProgressInteractions = subscribeFeatureInteractionsByFeature(
+      PROGRESS_FEATURE_ID,
+      (updatedList) => {
+        setProgressInteractionsList(excludeAnalyticsAccounts(updatedList));
+      },
+      5000
+    );
     const unsubMultiplayer = subscribeMultiplayerSnapshot((snapshot) => {
       setMultiplayer(snapshot);
     });
     return () => {
       unsubPresence();
       unsubInteractions();
+      unsubLiveInteractions();
+      unsubProgressInteractions();
       unsubMultiplayer();
     };
   }, [isAdmin, user?.uid]);

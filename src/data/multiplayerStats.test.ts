@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   formatFeatureLabel,
+  mergeFeatureInteractions,
   sortProfileHistory,
   sortRoomHistory,
   summariseMultiplayer,
@@ -147,3 +148,35 @@ test('formatFeatureLabel returns human-readable names for tracked tabs', () => {
   assert.equal(formatFeatureLabel('setup'), 'Exam Simulator');
   assert.equal(formatFeatureLabel('exam_MSTC'), 'Sitting: MSTC');
 });
+
+test('summariseMultiplayer deduplicates multiple UIDs belonging to the same email', () => {
+  const interactions: MultiplayerVisitRow[] = [
+    { id: 'v1', userId: 'local_juan', userEmail: 'Juan@Example.com', featureId: 'live', durationSeconds: 120 },
+    { id: 'v2', userId: 'google_juan', userEmail: 'juan@example.com', featureId: 'live', durationSeconds: 180 },
+    { id: 'v3', userId: 'u_maria', userEmail: 'maria@example.com', featureId: 'live', durationSeconds: 60 },
+  ];
+
+  const stats = summariseMultiplayer([], [], interactions, NOW);
+  assert.equal(stats.visitedUsers, 2);
+  assert.equal(stats.visits, 3);
+  assert.equal(stats.timeSeconds, 360);
+});
+
+test('mergeFeatureInteractions deduplicates overlapping global and live streams without losing older visits or duration', () => {
+  const recentGlobal: MultiplayerVisitRow[] = [
+    { id: 'v_new', userId: 'u2', userEmail: 'b@example.com', featureId: 'live', durationSeconds: 90, endTime: iso(1) },
+    { id: 'other1', userId: 'u9', featureId: 'setup', durationSeconds: 400, endTime: iso(0) },
+  ];
+  const allLiveScoped: MultiplayerVisitRow[] = [
+    { id: 'v_old', userId: 'u1', userEmail: 'a@example.com', featureId: 'live', durationSeconds: 200, endTime: iso(500) },
+    // Older snapshot of v_new with shorter duration
+    { id: 'v_new', userId: 'u2', userEmail: 'b@example.com', featureId: 'live', durationSeconds: 10, endTime: iso(2) },
+  ];
+
+  const merged = mergeFeatureInteractions(recentGlobal, allLiveScoped);
+  const stats = summariseMultiplayer([], [], merged, NOW);
+  assert.equal(stats.visitedUsers, 2);
+  assert.equal(stats.visits, 2);
+  assert.equal(stats.timeSeconds, 290);
+});
+

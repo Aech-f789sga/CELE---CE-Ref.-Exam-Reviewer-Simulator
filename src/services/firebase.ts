@@ -1255,6 +1255,42 @@ export function subscribeFeatureInteractions(
   );
 }
 
+export async function fetchFeatureInteractionsByFeature(
+  featureId: string,
+  limitCount = 5000
+): Promise<FeatureInteraction[]> {
+  try {
+    const snap = await getDocs(
+      query(
+        collection(db, 'featureInteractions'),
+        where('featureId', '==', featureId),
+        limit(limitCount)
+      )
+    );
+    return snap.docs.map((d) => d.data() as FeatureInteraction);
+  } catch {
+    return [];
+  }
+}
+
+export function subscribeFeatureInteractionsByFeature(
+  featureId: string,
+  cb: (list: FeatureInteraction[]) => void,
+  limitCount = 5000
+): Unsubscribe {
+  return onSnapshot(
+    query(
+      collection(db, 'featureInteractions'),
+      where('featureId', '==', featureId),
+      limit(limitCount)
+    ),
+    (snap) => {
+      cb(snap.docs.map((d) => d.data() as FeatureInteraction));
+    },
+    () => undefined
+  );
+}
+
 export async function submitQuestionReport(
   report: Omit<QuestionReport, 'id' | 'status' | 'createdAt'>
 ): Promise<QuestionReport> {

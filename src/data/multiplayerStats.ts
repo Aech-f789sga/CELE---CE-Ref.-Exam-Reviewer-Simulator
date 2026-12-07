@@ -119,9 +119,45 @@ export { roomTitle };
 
 /** The slice of a `featureInteractions` document this summary needs. */
 export interface MultiplayerVisitRow {
+  id?: string;
   userId: string;
+  userEmail?: string;
   featureId: string;
   durationSeconds: number;
+  endTime?: string;
+}
+
+/**
+ * Merges feature interaction lists by document `id` without double-counting,
+ * preferring whichever copy recorded the longer active duration or later endTime.
+ */
+export function mergeFeatureInteractions<
+  T extends { id?: string; durationSeconds?: number; endTime?: string }
+>(...lists: ReadonlyArray<ReadonlyArray<T>>): T[] {
+  const byId = new Map<string, T>();
+  const unkeyed: T[] = [];
+  for (const list of lists) {
+    for (const item of list) {
+      if (!item) continue;
+      if (!item.id) {
+        unkeyed.push(item);
+        continue;
+      }
+      const prev = byId.get(item.id);
+      if (!prev) {
+        byId.set(item.id, item);
+        continue;
+      }
+      const prevDur = Number(prev.durationSeconds) || 0;
+      const nextDur = Number(item.durationSeconds) || 0;
+      const prevEnd = Date.parse(prev.endTime || '') || 0;
+      const nextEnd = Date.parse(item.endTime || '') || 0;
+      if (nextDur > prevDur || (nextDur === prevDur && nextEnd > prevEnd)) {
+        byId.set(item.id, item);
+      }
+    }
+  }
+  return [...byId.values(), ...unkeyed];
 }
 
 export interface MultiplayerModeRow {
@@ -180,7 +216,9 @@ export function summariseMultiplayer(
 
   for (const interaction of interactions) {
     if (interaction.featureId !== LIVE_FEATURE_ID) continue;
-    if (interaction.userId) visitors.add(interaction.userId);
+    const emailKey = (interaction.userEmail || '').trim().toLowerCase();
+    const visitorKey = emailKey || interaction.userId;
+    if (visitorKey) visitors.add(visitorKey);
     visits += 1;
     const seconds = Number(interaction.durationSeconds);
     if (Number.isFinite(seconds) && seconds > 0) timeSeconds += seconds;
