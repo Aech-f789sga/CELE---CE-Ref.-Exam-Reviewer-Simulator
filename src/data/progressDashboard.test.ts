@@ -19,6 +19,7 @@ import {
 import {
   addSet,
   addTopic,
+  computeOverall,
   emptyStore,
   resolveCurriculum,
   setExamDate,
@@ -27,6 +28,7 @@ import {
   setTopicDeadline,
   setsForTopic,
   toggleAnswered,
+  toggleProbsetTrendExcluded,
   upsertSetTopicRange,
   type TopicStats,
 } from './progressChecker';
@@ -497,6 +499,110 @@ test('computeDayStreak stays gray until today plan finishes, then lights up and 
   const pickB = pickStreakCelebrationGif('2026-12-06', 4);
   assert.equal(pickA.id, pickStreakCelebrationGif('2026-12-05', 3).id);
   assert.ok(pickB.src.endsWith('.gif'));
+});
+
+test('computeDailyTrend hides excluded probsets and restores their full history when re-included without altering overall totals', () => {
+  const day1 = new Date(2026, 11, 4, 10, 0, 0); // 2026-12-04
+  const day2 = new Date(2026, 11, 5, 10, 0, 0); // 2026-12-05 (today)
+
+  let store = emptyStore();
+  let curriculum = resolveCurriculum(store, false);
+  const preSolvedSet = setsForTopic('ut-mstc', curriculum.sets)[0];
+  const added = addSet(store, curriculum, 'ut-mstc');
+  store = added.store;
+  const activeSet = added.set;
+  curriculum = resolveCurriculum(store, false);
+
+  // User already finished 50 items in preSolvedSet before using Progress Checker (40 logged day1, 10 day2)
+  // and solves 3 items in activeSet on day2.
+  store = setItemCount(store, preSolvedSet, 50, day1);
+  store = setItemCount(store, activeSet, 10, day1);
+  for (let i = 1; i <= 40; i += 1) store = toggleAnswered(store, preSolvedSet, i, day1);
+  for (let i = 41; i <= 50; i += 1) store = toggleAnswered(store, preSolvedSet, i, day2);
+  for (let i = 1; i <= 3; i += 1) store = toggleAnswered(store, activeSet, i, day2);
+
+  // Baseline trend includes all solves: day1 = 40, day2 = 13
+  const before = computeDailyTrend(store, curriculum.topics, curriculum.sets, 'all', 7, day2);
+  assert.equal(before.excludedSetCount, 0);
+  assert.equal(before.todaySolved, 13);
+  assert.equal(before.totalSolvedInWindow, 53);
+  assert.equal(before.points[before.points.length - 2].byArea.MSTC, 40);
+  assert.equal(before.points[before.points.length - 1].byArea.MSTC, 13);
+
+  // Remove preSolvedSet from trend line -> its 40 (day1) and 10 (day2) disappear; activeSet's 3 remains!
+  store = toggleProbsetTrendExcluded(store, preSolvedSet.id);
+  const hidden = computeDailyTrend(store, curriculum.topics, curriculum.sets, 'all', 7, day2);
+  assert.equal(hidden.excludedSetCount, 1);
+  assert.equal(hidden.todaySolved, 3);
+  assert.equal(hidden.totalSolvedInWindow, 3);
+  assert.equal(hidden.points[hidden.points.length - 2].byArea.MSTC, 0);
+  assert.equal(hidden.points[hidden.points.length - 1].byArea.MSTC, 3);
+
+  // Overall answered & total items STILL include preSolvedSet (53/60)
+  const overall = computeOverall(
+    store,
+    curriculum.topics.map((t) => t.id),
+    day2,
+    curriculum.sets
+  );
+  assert.equal(overall.answered, 53);
+  assert.equal(overall.totalItems, 60);
+
+  // Re-include preSolvedSet -> exact historical & today records reappear on the trend line
+  store = toggleProbsetTrendExcluded(store, preSolvedSet.id);
+  const restored = computeDailyTrend(store, curriculum.topics, curriculum.sets, 'all', 7, day2);
+  assert.equal(restored.excludedSetCount, 0);
+  assert.equal(restored.todaySolved, 13);
+  assert.equal(restored.totalSolvedInWindow, 53);
+  assert.equal(restored.points[restored.points.length - 2].byArea.MSTC, 40);
+  assert.equal(restored.points[restored.points.length - 1].byArea.MSTC, 13);
+});
+
+test('computeDailyTrend excludes legacy pre-solved probsets that predate dailySolvedBySet tracking', () => {
+  const day1 = new Date(2026, 11, 4, 10, 0, 0);
+  const day2 = new Date(2026, 11, 5, 10, 0, 0);
+  let store = emptyStore();
+  let curriculum = resolveCurriculum(store, false);
+  const legacySet = setsForTopic('ut-mstc', curriculum.sets)[0];
+  const added = addSet(store, curriculum, 'ut-mstc');
+  store = added.store;
+  const newSet = added.set;
+  curriculum = resolveCurriculum(store, false);
+
+  // Simulate legacy ledger: legacySet was marked answered before dailySolvedBySet existed
+  store = setItemCount(store, legacySet, 25, day1);
+  store = {
+    ...store,
+    sets: {
+      ...store.sets,
+      [legacySet.id]: {
+        itemCount: 25,
+        answered: Array.from({ length: 25 }, (_, i) => i + 1),
+        difficulty: {},
+      },
+    },
+    dailySolved: {
+      '2026-12-04': { MSTC: 25 },
+    },
+  };
+
+  // New solves today on newSet ARE tracked in dailySolvedBySet
+  store = setItemCount(store, newSet, 10, day2);
+  store = toggleAnswered(store, newSet, 1, day2);
+  store = toggleAnswered(store, newSet, 2, day2);
+
+  // Exclude legacySet -> legacy 25 on day1 disappears cleanly while newSet's 2 on day2 stays!
+  store = toggleProbsetTrendExcluded(store, legacySet.id);
+  const hidden = computeDailyTrend(store, curriculum.topics, curriculum.sets, 'MSTC', 7, day2);
+  assert.equal(hidden.points[hidden.points.length - 2].byArea.MSTC, 0);
+  assert.equal(hidden.points[hidden.points.length - 1].byArea.MSTC, 2);
+  assert.equal(hidden.totalSolvedInWindow, 2);
+
+  // Re-include legacySet -> day1 25 returns
+  store = toggleProbsetTrendExcluded(store, legacySet.id);
+  const restored = computeDailyTrend(store, curriculum.topics, curriculum.sets, 'MSTC', 7, day2);
+  assert.equal(restored.points[restored.points.length - 2].byArea.MSTC, 25);
+  assert.equal(restored.totalSolvedInWindow, 27);
 });
 
 

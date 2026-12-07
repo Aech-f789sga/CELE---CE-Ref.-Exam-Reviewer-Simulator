@@ -17,6 +17,7 @@ import {
   useState,
   type CSSProperties,
   type FormEvent,
+  type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
 import { createPortal } from 'react-dom';
@@ -25,6 +26,8 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  Eye,
+  EyeOff,
   FileText,
   GripVertical,
   Pencil,
@@ -48,6 +51,7 @@ import {
   deleteTopic,
   findCoveredTopicForItem,
   findFirstUnansweredItem,
+  isProbsetExcludedFromTrend,
   loadProgress,
   loadSetScrollTop,
   markAllSetAnswered,
@@ -70,6 +74,7 @@ import {
   setTopicRangeTarget,
   setsForTopic,
   toggleAnswered,
+  toggleProbsetTrendExcluded,
   todayKey,
   topicsForArea,
   upsertSetTopicRange,
@@ -250,6 +255,7 @@ function SetCard({
   store,
   palette,
   onOpen,
+  onContextMenu,
   editing,
   onStartRename,
   onCommitName,
@@ -257,12 +263,14 @@ function SetCard({
   dragHandle,
   dragging,
   highlighted = false,
+  excludedFromTrend = false,
 }: {
   def: ProblemSetDef;
   areaId: ReviewAreaId;
   store: ProgressStore;
   palette: ProgressPalette;
   onOpen: () => void;
+  onContextMenu?: (event: ReactMouseEvent<HTMLDivElement>) => void;
   editing: boolean;
   onStartRename: () => void;
   onCommitName: (next: string) => void;
@@ -270,6 +278,7 @@ function SetCard({
   dragHandle: (event: ReactPointerEvent) => void;
   dragging: boolean;
   highlighted?: boolean;
+  excludedFromTrend?: boolean;
 }) {
   const stats = computeSetStats(def, store);
   const rangeCount = setProgressFor(store, def).topicRanges?.length ?? 0;
@@ -366,15 +375,25 @@ function SetCard({
               </span>
             </span>
           ))}
-          {(rangeCount > 0 || store.setNotes?.[def.id]) && (
-            <span className="ml-auto flex items-center gap-2 text-[0.7rem] font-semibold">
+          {(rangeCount > 0 || store.setNotes?.[def.id] || excludedFromTrend) && (
+            <span className="ml-auto flex items-center gap-1.5 text-[0.68rem] font-semibold min-w-0">
+              {excludedFromTrend && (
+                <span
+                  className="inline-flex items-center gap-0.5 whitespace-nowrap"
+                  style={{ color: palette.muted }}
+                  title="Excluded from trend line — right-click to include again"
+                >
+                  <EyeOff className="w-3 h-3 shrink-0" aria-hidden />
+                  <span>Off trend</span>
+                </span>
+              )}
               {rangeCount > 0 && (
-                <span style={{ color: palette.muted }}>
+                <span className="whitespace-nowrap" style={{ color: palette.muted }}>
                   {rangeCount} {rangeCount === 1 ? 'topic' : 'topics'}
                 </span>
               )}
               {store.setNotes?.[def.id] && (
-                <span style={{ color: palette.accent }}>
+                <span className="whitespace-nowrap" style={{ color: palette.accent }}>
                   Note
                 </span>
               )}
@@ -390,6 +409,13 @@ function SetCard({
       data-drag-kind="set"
       data-drag-id={def.id}
       data-due-today-highlighted={highlighted ? 'true' : undefined}
+      data-trend-excluded={excludedFromTrend ? 'true' : undefined}
+      onContextMenu={(event) => {
+        if (editing) return;
+        event.preventDefault();
+        event.stopPropagation();
+        onContextMenu?.(event);
+      }}
       className="relative group"
       style={{
         scrollMarginTop: '96px',
@@ -1100,6 +1126,7 @@ interface TopicSectionProps {
   setEditing: (next: DragPayload | null) => void;
   commitName: (kind: DragPayload['kind'], id: string, name: string) => void;
   setOpenSetId: (id: string) => void;
+  onSetContextMenu: (def: ProblemSetDef, event: ReactMouseEvent<HTMLDivElement>) => void;
   onDeadlineChange: (deadline: string | null) => void;
   onAddSet: () => void;
   onDeleteTopic: () => void;
@@ -1120,6 +1147,7 @@ function TopicSection({
   setEditing,
   commitName,
   setOpenSetId,
+  onSetContextMenu,
   onDeadlineChange,
   onAddSet,
   onDeleteTopic,
@@ -1249,6 +1277,7 @@ function TopicSection({
               store={store}
               palette={palette}
               onOpen={() => setOpenSetId(def.id)}
+              onContextMenu={(event) => onSetContextMenu(def, event)}
               editing={editing?.kind === 'set' && editing.id === def.id}
               onStartRename={() => setEditing({ kind: 'set', id: def.id })}
               onCommitName={(next) => commitName('set', def.id, next)}
@@ -1256,6 +1285,7 @@ function TopicSection({
               dragHandle={startDrag({ kind: 'set', id: def.id })}
               dragging={dragging?.kind === 'set' && dragging.id === def.id}
               highlighted={highlightedSetId === def.id}
+              excludedFromTrend={isProbsetExcludedFromTrend(store, def.id)}
             />
           ))}
 
@@ -1383,6 +1413,11 @@ export function ProgressChecker({
   const [highlightedTopicId, setHighlightedTopicId] = useState<string | null>(null);
   const [highlightedSetId, setHighlightedSetId] = useState<string | null>(null);
   const [dueTodayOpen, setDueTodayOpen] = useState(false);
+  const [setContextMenu, setSetContextMenu] = useState<{
+    def: ProblemSetDef;
+    x: number;
+    y: number;
+  } | null>(null);
 
   const loadedFor = useRef<string | null>(ownerId);
   useEffect(() => {
@@ -1450,6 +1485,29 @@ export function ProgressChecker({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [dueTodayOpen]);
+
+  useEffect(() => {
+    if (!setContextMenu) return;
+    const close = () => setSetContextMenu(null);
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest?.('[data-testid="probset-context-menu"]')) return;
+      close();
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') close();
+    };
+    window.addEventListener('pointerdown', onPointerDown, true);
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('scroll', close, true);
+    window.addEventListener('resize', close);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown, true);
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('scroll', close, true);
+      window.removeEventListener('resize', close);
+    };
+  }, [setContextMenu]);
 
   const statsMap = useMemo(() => {
     const map: Record<string, TopicStats> = {};
@@ -1922,6 +1980,13 @@ export function ProgressChecker({
                     setEditing={setEditing}
                     commitName={commitName}
                     setOpenSetId={setOpenSetId}
+                    onSetContextMenu={(def, event) =>
+                      setSetContextMenu({
+                        def,
+                        x: event.clientX,
+                        y: event.clientY,
+                      })
+                    }
                     onDeadlineChange={(deadline) =>
                       setStore(setTopicDeadline(store, topic.id, deadline))
                     }
@@ -2141,6 +2206,82 @@ export function ProgressChecker({
               )}
             </div>
           </div>,
+          document.body
+        )}
+
+      {setContextMenu &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          (() => {
+            const isExcluded = isProbsetExcludedFromTrend(store, setContextMenu.def.id);
+            const menuWidth = 248;
+            const menuHeight = 100;
+            const left =
+              typeof window !== 'undefined'
+                ? Math.min(window.innerWidth - menuWidth - 8, Math.max(8, setContextMenu.x))
+                : setContextMenu.x;
+            const top =
+              typeof window !== 'undefined'
+                ? Math.min(window.innerHeight - menuHeight - 8, Math.max(8, setContextMenu.y))
+                : setContextMenu.y;
+
+            return (
+              <div
+                role="menu"
+                aria-label={`Options for ${setContextMenu.def.label}`}
+                data-testid="probset-context-menu"
+                className="fixed z-[130] w-[248px] rounded-xl border shadow-2xl overflow-hidden py-1"
+                style={{
+                  left: `${left}px`,
+                  top: `${top}px`,
+                  backgroundColor: palette.card,
+                  borderColor: palette.border,
+                  color: palette.text,
+                }}
+              >
+                <div
+                  className="px-3 py-1.5 border-b"
+                  style={{ borderColor: palette.border }}
+                >
+                  <p className="text-xs font-bold truncate" style={{ color: palette.text }}>
+                    {setContextMenu.def.label}
+                  </p>
+                  <p className="text-[0.68rem]" style={{ color: palette.muted }}>
+                    {isExcluded
+                      ? 'Hidden from trend line · totals kept'
+                      : 'Included on daily trend line'}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-testid="probset-trend-toggle"
+                  onClick={() => {
+                    setStore((prev) => toggleProbsetTrendExcluded(prev, setContextMenu.def.id));
+                    setSetContextMenu(null);
+                  }}
+                  className="w-full px-3 py-2 text-left text-xs font-semibold flex items-center gap-2 cursor-pointer transition-colors hover:opacity-90"
+                  style={{
+                    color: isExcluded ? '#16a34a' : palette.text,
+                    backgroundColor: 'transparent',
+                  }}
+                >
+                  {isExcluded ? (
+                    <>
+                      <Eye className="w-3.5 h-3.5 shrink-0" aria-hidden />
+                      <span>Include on trend line</span>
+                    </>
+                  ) : (
+                    <>
+                      <EyeOff className="w-3.5 h-3.5 shrink-0" aria-hidden />
+                      <span>Remove from trend line</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            );
+          })(),
           document.body
         )}
     </div>

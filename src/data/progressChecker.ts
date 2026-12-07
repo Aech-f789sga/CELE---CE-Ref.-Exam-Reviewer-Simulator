@@ -242,6 +242,14 @@ export interface ProgressStore {
    * topic id so each topic and the daily summary count items left for today.
    */
   dailySolvedByTopic?: Record<string, Record<string, number>>;
+  /**
+   * Net solved problem count per local calendar day (`YYYY-MM-DD`), split by
+   * problem set id so excluding/including a probset on the trend line hides and
+   * restores that set's daily solve history without touching overall progress.
+   */
+  dailySolvedBySet?: Record<string, Record<string, number>>;
+  /** Problem set ids currently hidden from the Solved vs Target / Day trend line. */
+  excludedTrendSetIds?: string[];
 }
 
 const STORAGE_PREFIX = 'ce_progress_checker_v1';
@@ -369,6 +377,35 @@ export function loadProgress(ownerId?: string | null): ProgressStore {
       }
     }
 
+    const cleanDailySolvedBySet: Record<string, Record<string, number>> = {};
+    if (parsed.dailySolvedBySet && typeof parsed.dailySolvedBySet === 'object') {
+      for (const [dateKey, perSet] of Object.entries(parsed.dailySolvedBySet)) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey) || !perSet || typeof perSet !== 'object') {
+          continue;
+        }
+        const entry: Record<string, number> = {};
+        for (const [setId, rawVal] of Object.entries(perSet as Record<string, unknown>)) {
+          const val = Number(rawVal);
+          if (typeof setId === 'string' && setId && Number.isFinite(val) && val > 0) {
+            entry[setId] = Math.round(val);
+          }
+        }
+        if (Object.keys(entry).length > 0) {
+          cleanDailySolvedBySet[dateKey] = entry;
+        }
+      }
+    }
+
+    const cleanExcludedTrendSetIds: string[] = Array.isArray(parsed.excludedTrendSetIds)
+      ? Array.from(
+          new Set(
+            parsed.excludedTrendSetIds.filter(
+              (id): id is string => typeof id === 'string' && id.trim().length > 0
+            )
+          )
+        )
+      : [];
+
     return {
       version: 1,
       sets,
@@ -390,6 +427,12 @@ export function loadProgress(ownerId?: string | null): ProgressStore {
       ...(Object.keys(cleanDailySolved).length > 0 ? { dailySolved: cleanDailySolved } : {}),
       ...(Object.keys(cleanDailySolvedByTopic).length > 0
         ? { dailySolvedByTopic: cleanDailySolvedByTopic }
+        : {}),
+      ...(Object.keys(cleanDailySolvedBySet).length > 0
+        ? { dailySolvedBySet: cleanDailySolvedBySet }
+        : {}),
+      ...(cleanExcludedTrendSetIds.length > 0
+        ? { excludedTrendSetIds: cleanExcludedTrendSetIds }
         : {}),
       ...(curriculum ? { curriculum } : {}),
     };
@@ -980,9 +1023,14 @@ function recordDailySolvedDeltas(
 ): {
   dailySolved: Record<string, Partial<Record<ReviewAreaId, number>>> | undefined;
   dailySolvedByTopic: Record<string, Record<string, number>> | undefined;
+  dailySolvedBySet: Record<string, Record<string, number>> | undefined;
 } {
   if (delta === 0) {
-    return { dailySolved: store.dailySolved, dailySolvedByTopic: store.dailySolvedByTopic };
+    return {
+      dailySolved: store.dailySolved,
+      dailySolvedByTopic: store.dailySolvedByTopic,
+      dailySolvedBySet: store.dailySolvedBySet,
+    };
   }
   const day = todayKey(now);
 
@@ -1003,9 +1051,26 @@ function recordDailySolvedDeltas(
   const dailySolvedByTopic =
     Object.keys(nextDailySolvedByTopic).length > 0 ? nextDailySolvedByTopic : undefined;
 
+  const nextDailySolvedBySet = { ...(store.dailySolvedBySet ?? {}) };
+  const existingSets = nextDailySolvedBySet[day] ?? {};
+  const nextSetVal = Math.max(0, (existingSets[def.id] ?? 0) + delta);
+  const nextDaySets: Record<string, number> = { ...existingSets };
+  if (nextSetVal > 0) {
+    nextDaySets[def.id] = nextSetVal;
+  } else {
+    delete nextDaySets[def.id];
+  }
+  if (Object.keys(nextDaySets).length > 0) {
+    nextDailySolvedBySet[day] = nextDaySets;
+  } else {
+    delete nextDailySolvedBySet[day];
+  }
+  const dailySolvedBySet =
+    Object.keys(nextDailySolvedBySet).length > 0 ? nextDailySolvedBySet : undefined;
+
   const area = resolveAreaForTopic(store, def.topicId);
   if (!area) {
-    return { dailySolved: store.dailySolved, dailySolvedByTopic };
+    return { dailySolved: store.dailySolved, dailySolvedByTopic, dailySolvedBySet };
   }
   const existingDay = store.dailySolved?.[day] ?? {};
   const nextVal = Math.max(0, (existingDay[area] ?? 0) + delta);
@@ -1023,7 +1088,7 @@ function recordDailySolvedDeltas(
   }
   const dailySolved = Object.keys(nextDailySolved).length > 0 ? nextDailySolved : undefined;
 
-  return { dailySolved, dailySolvedByTopic };
+  return { dailySolved, dailySolvedByTopic, dailySolvedBySet };
 }
 
 function withSet(
@@ -1036,7 +1101,7 @@ function withSet(
   const updated = update(current);
   const prevCount = computeEffectiveSetCounts(current).effectiveAnswered;
   const nextCount = computeEffectiveSetCounts(updated).effectiveAnswered;
-  const { dailySolved, dailySolvedByTopic } = recordDailySolvedDeltas(
+  const { dailySolved, dailySolvedByTopic, dailySolvedBySet } = recordDailySolvedDeltas(
     store,
     def,
     nextCount - prevCount,
@@ -1055,6 +1120,11 @@ function withSet(
     nextStore.dailySolvedByTopic = dailySolvedByTopic;
   } else {
     delete nextStore.dailySolvedByTopic;
+  }
+  if (dailySolvedBySet) {
+    nextStore.dailySolvedBySet = dailySolvedBySet;
+  } else {
+    delete nextStore.dailySolvedBySet;
   }
   return nextStore;
 }
@@ -1592,7 +1662,11 @@ export function deleteTopic(
   const nextStartedAt = { ...store.topicStartedAt };
   delete nextStartedAt[topicId];
 
-  return {
+  const nextExcludedTrend = store.excludedTrendSetIds
+    ? store.excludedTrendSetIds.filter((id) => !removedSetIds.has(id))
+    : undefined;
+
+  const nextStore: ProgressStore = {
     ...store,
     sets: nextSets,
     topicDeadlines: nextDeadlines,
@@ -1600,6 +1674,40 @@ export function deleteTopic(
     ...(nextSetNotes ? { setNotes: nextSetNotes } : {}),
     curriculum: nextCurriculum,
   };
+  if (nextExcludedTrend && nextExcludedTrend.length > 0) {
+    nextStore.excludedTrendSetIds = nextExcludedTrend;
+  } else {
+    delete nextStore.excludedTrendSetIds;
+  }
+  return nextStore;
+}
+
+export function isProbsetExcludedFromTrend(store: ProgressStore, setId: string): boolean {
+  return Boolean(store.excludedTrendSetIds?.includes(setId));
+}
+
+/**
+ * Marks or unmarks a problem set as excluded from the daily trend line chart
+ * while preserving its underlying solved counts so re-including restores its record.
+ */
+export function setProbsetTrendExcluded(
+  store: ProgressStore,
+  setId: string,
+  excluded: boolean
+): ProgressStore {
+  const existing = store.excludedTrendSetIds ?? [];
+  const has = existing.includes(setId);
+  if (has === excluded) return store;
+  const next = excluded ? [...existing, setId] : existing.filter((id) => id !== setId);
+  if (next.length === 0) {
+    const { excludedTrendSetIds: _dropped, ...rest } = store;
+    return rest;
+  }
+  return { ...store, excludedTrendSetIds: next };
+}
+
+export function toggleProbsetTrendExcluded(store: ProgressStore, setId: string): ProgressStore {
+  return setProbsetTrendExcluded(store, setId, !isProbsetExcludedFromTrend(store, setId));
 }
 
 /**

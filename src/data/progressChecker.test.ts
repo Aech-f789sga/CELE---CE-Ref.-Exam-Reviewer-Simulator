@@ -18,6 +18,7 @@ import {
   emptyStore,
   findCoveredTopicForItem,
   findFirstUnansweredItem,
+  isProbsetExcludedFromTrend,
   loadProgress,
   loadSetScrollTop,
   markAllSetAnswered,
@@ -35,12 +36,14 @@ import {
   setSetNote,
   setItemCount,
   setItemDifficulty,
+  setProbsetTrendExcluded,
   setProgressFor,
   setTopicDeadline,
   setTopicRangeTarget,
   setsForTopic,
   solvedOn,
   toggleAnswered,
+  toggleProbsetTrendExcluded,
   topicsForArea,
   upsertSetTopicRange,
 } from './progressChecker';
@@ -815,6 +818,68 @@ test('custom range targetCount adjusts set/topic totals, daily pace, capping, an
   assert.equal(topicStats.remaining, 0);
   assert.equal(topicStats.solvedToday, 20);
   assert.equal(topicStats.leftToday, 0);
+});
+
+test('dailySolvedBySet and excludedTrendSetIds persist across save/load and clean up on topic deletion', () => {
+  const prevStorage = (globalThis as { localStorage?: unknown }).localStorage;
+  const memory = new Map<string, string>();
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (k: string) => memory.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        memory.set(k, v);
+      },
+      removeItem: (k: string) => {
+        memory.delete(k);
+      },
+      clear: () => memory.clear(),
+    },
+  });
+
+  try {
+    const day1 = new Date(2026, 11, 5, 10, 0, 0);
+    let store = emptyStore();
+    let curriculum = resolveCurriculum(store, false);
+    const set1 = setsForTopic('ut-mstc', curriculum.sets)[0];
+    const addedSet = addSet(store, curriculum, 'ut-mstc');
+    store = addedSet.store;
+    const set2 = addedSet.set;
+    curriculum = resolveCurriculum(store, false);
+
+    store = setItemCount(store, set1, 40, day1);
+    store = setItemCount(store, set2, 10, day1);
+    store = markAllSetAnswered(store, set1, day1);
+    store = toggleAnswered(store, set2, 1, day1);
+    store = toggleAnswered(store, set2, 2, day1);
+
+    assert.equal(store.dailySolvedBySet?.['2026-12-05']?.[set1.id], 40);
+    assert.equal(store.dailySolvedBySet?.['2026-12-05']?.[set2.id], 2);
+
+    assert.equal(isProbsetExcludedFromTrend(store, set1.id), false);
+    store = toggleProbsetTrendExcluded(store, set1.id);
+    assert.equal(isProbsetExcludedFromTrend(store, set1.id), true);
+
+    saveProgress('u-trend-excl', store);
+    const reloaded = loadProgress('u-trend-excl');
+    assert.equal(isProbsetExcludedFromTrend(reloaded, set1.id), true);
+    assert.equal(reloaded.dailySolvedBySet?.['2026-12-05']?.[set1.id], 40);
+
+    // Re-including drops the excludedTrendSetIds key cleanly
+    const reincluded = setProbsetTrendExcluded(reloaded, set1.id, false);
+    assert.equal(isProbsetExcludedFromTrend(reincluded, set1.id), false);
+    assert.equal(reincluded.excludedTrendSetIds, undefined);
+
+    // Deleting the parent topic removes its excluded set IDs
+    const deleted = deleteTopic(toggleProbsetTrendExcluded(reloaded, set2.id), curriculum, 'ut-mstc');
+    assert.equal(isProbsetExcludedFromTrend(deleted, set1.id), false);
+    assert.equal(isProbsetExcludedFromTrend(deleted, set2.id), false);
+  } finally {
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: prevStorage,
+    });
+  }
 });
 
 

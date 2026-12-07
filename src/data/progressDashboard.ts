@@ -163,6 +163,7 @@ export interface DailyTrendSummary {
   avgTarget: number;
   totalSolvedInWindow: number;
   maxY: number;
+  excludedSetCount: number;
 }
 
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -183,6 +184,8 @@ function parseIsoDate(iso?: string): Date | null {
  * comparing actual problems solved per day (`store.dailySolved`) against the
  * expected daily pace ("supposed to be done per day") derived from topic
  * deadlines (or board exam date fallback when no topic deadlines cover a day).
+ * Problem sets listed in `store.excludedTrendSetIds` have their daily solved
+ * records omitted from the chart while keeping all set/topic totals intact.
  */
 export function computeDailyTrend(
   store: ProgressStore,
@@ -196,6 +199,61 @@ export function computeDailyTrend(
   const scopedTopics = area === 'all' ? topics : topics.filter((t) => t.area === area);
   const scopeAreas: ReviewAreaId[] = area === 'all' ? ['MSTC', 'HPGE', 'PSAD'] : [area];
   const today = todayKey(now);
+  const excludedSetIds = new Set(store.excludedTrendSetIds ?? []);
+  const scopedTopicIds = new Set(scopedTopics.map((t) => t.id));
+  const areaByTopicId = new Map<string, ReviewAreaId>(topics.map((t) => [t.id, t.area]));
+
+  const setsByArea: Record<ReviewAreaId, ProblemSetDef[]> = {
+    MSTC: [],
+    HPGE: [],
+    PSAD: [],
+  };
+  let excludedSetCount = 0;
+  for (const s of sets) {
+    const a = areaByTopicId.get(s.topicId);
+    if (!a) continue;
+    setsByArea[a].push(s);
+    if (scopedTopicIds.has(s.topicId) && excludedSetIds.has(s.id)) {
+      excludedSetCount += 1;
+    }
+  }
+
+  // Precompute per-set tracked sums and untracked legacy answered pools per area
+  const hasAnyExcludedInArea: Record<ReviewAreaId, boolean> = {
+    MSTC: setsByArea.MSTC.some((s) => excludedSetIds.has(s.id)),
+    HPGE: setsByArea.HPGE.some((s) => excludedSetIds.has(s.id)),
+    PSAD: setsByArea.PSAD.some((s) => excludedSetIds.has(s.id)),
+  };
+
+  const trackedAcrossDaysBySet = new Map<string, number>();
+  if (store.dailySolvedBySet && (hasAnyExcludedInArea.MSTC || hasAnyExcludedInArea.HPGE || hasAnyExcludedInArea.PSAD)) {
+    for (const perSet of Object.values(store.dailySolvedBySet)) {
+      for (const [setId, count] of Object.entries(perSet)) {
+        trackedAcrossDaysBySet.set(setId, (trackedAcrossDaysBySet.get(setId) ?? 0) + (Number(count) || 0));
+      }
+    }
+  }
+
+  const untrackedPoolRatioByArea: Record<ReviewAreaId, number> = {
+    MSTC: 0,
+    HPGE: 0,
+    PSAD: 0,
+  };
+  for (const areaId of ['MSTC', 'HPGE', 'PSAD'] as const) {
+    if (!hasAnyExcludedInArea[areaId]) continue;
+    let totalPool = 0;
+    let excludedPool = 0;
+    for (const s of setsByArea[areaId]) {
+      const effAnswered = computeEffectiveSetCounts(setProgressFor(store, s)).effectiveAnswered;
+      const tracked = trackedAcrossDaysBySet.get(s.id) ?? 0;
+      const pool = Math.max(0, effAnswered - tracked);
+      totalPool += pool;
+      if (excludedSetIds.has(s.id)) excludedPool += pool;
+    }
+    if (totalPool > 0) {
+      untrackedPoolRatioByArea[areaId] = excludedPool / totalPool;
+    }
+  }
 
   // Precompute current topic stats + total remaining in scope
   let scopeRemaining = 0;
@@ -241,10 +299,36 @@ export function computeDailyTrend(
     const dNum = dateObj.getDate();
 
     const dayLog = store.dailySolved?.[dateKey] ?? {};
+    const daySetLog = store.dailySolvedBySet?.[dateKey];
+    const filteredAreaVal = (areaId: ReviewAreaId): number => {
+      const rawTotal = Number(dayLog[areaId] ?? 0) || 0;
+      if (rawTotal <= 0 || !hasAnyExcludedInArea[areaId]) return rawTotal;
+
+      let trackedInArea = 0;
+      let trackedExcludedInArea = 0;
+      if (daySetLog) {
+        for (const s of setsByArea[areaId]) {
+          const val = Number(daySetLog[s.id] ?? 0) || 0;
+          if (val <= 0) continue;
+          trackedInArea += val;
+          if (excludedSetIds.has(s.id)) trackedExcludedInArea += val;
+        }
+      }
+
+      const untrackedOnDay = Math.max(0, rawTotal - trackedInArea);
+      const untrackedExcludedOnDay =
+        untrackedOnDay > 0 && untrackedPoolRatioByArea[areaId] > 0
+          ? Math.round(untrackedOnDay * untrackedPoolRatioByArea[areaId])
+          : 0;
+
+      const excludedForArea = Math.min(rawTotal, trackedExcludedInArea + untrackedExcludedOnDay);
+      return Math.max(0, rawTotal - excludedForArea);
+    };
+
     const byArea: Record<ReviewAreaId, number> = {
-      MSTC: Number(dayLog.MSTC ?? 0) || 0,
-      HPGE: Number(dayLog.HPGE ?? 0) || 0,
-      PSAD: Number(dayLog.PSAD ?? 0) || 0,
+      MSTC: filteredAreaVal('MSTC'),
+      HPGE: filteredAreaVal('HPGE'),
+      PSAD: filteredAreaVal('PSAD'),
     };
     const solved = scopeAreas.reduce((sum, a) => sum + byArea[a], 0);
 
@@ -302,6 +386,7 @@ export function computeDailyTrend(
     avgTarget,
     totalSolvedInWindow,
     maxY: Math.max(4, maxY),
+    excludedSetCount,
   };
 }
 

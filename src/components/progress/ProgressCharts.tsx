@@ -638,6 +638,9 @@ export function DailyTrendChartCard({
           </h2>
           <p className="text-xs" style={{ color: palette.muted }}>
             Last {points.length} days · MSTC, HPGE &amp; PSAD trends vs supposed daily pace
+            {trend.excludedSetCount > 0
+              ? ` · ${trend.excludedSetCount} probset${trend.excludedSetCount === 1 ? '' : 's'} hidden from trend`
+              : ''}
           </p>
         </div>
 
