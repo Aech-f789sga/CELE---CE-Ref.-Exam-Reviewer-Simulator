@@ -45,12 +45,14 @@ interface ScratchpadHubProps {
   onBackToPortal?: () => void;
   initialOpenPadId?: string;
   onOpenDonation?: () => void;
+  onActivityChange?: (detail: string | undefined) => void;
 }
 
 export const ScratchpadHub: React.FC<ScratchpadHubProps> = ({
   onBackToPortal,
   initialOpenPadId,
   onOpenDonation,
+  onActivityChange,
 }) => {
   const [scratchpads, setScratchpads] = useState<ScratchpadMetadata[]>([]);
   const [activeTab, setActiveTab] = useState<'all' | 'exam_session' | 'standalone'>('all');
@@ -79,6 +81,25 @@ export const ScratchpadHub: React.FC<ScratchpadHubProps> = ({
   useEffect(() => {
     saveEngine(padEngine);
   }, [padEngine]);
+
+  useEffect(() => {
+    if (!onActivityChange) return;
+    if (isEditorOpen && activePad) {
+      onActivityChange(`Editing: "${activePad.title}"`);
+      return;
+    }
+    if (padEngine === 'v2') {
+      onActivityChange('SLATE Notebook');
+      return;
+    }
+    onActivityChange(
+      activeTab === 'exam_session'
+        ? 'Inkpad Library (Exam Sheets)'
+        : activeTab === 'standalone'
+        ? 'Inkpad Library (Standalone)'
+        : 'Inkpad Library'
+    );
+  }, [onActivityChange, isEditorOpen, activePad, padEngine, activeTab]);
 
   const { user, profile, openAuthModal } = useAuth();
   const activeUser = profile || user;

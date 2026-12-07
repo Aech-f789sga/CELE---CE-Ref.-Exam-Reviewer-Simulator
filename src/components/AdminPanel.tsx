@@ -83,6 +83,7 @@ import {
 import { CommunityStatsCards } from './CommunityStatsCards';
 import { FeatureAccessSection } from './FeatureAccessSection';
 import { AdminQuestionReports } from './AdminQuestionReports';
+import { resolvePresenceFeatureDisplay } from '../data/activityDescriptor';
 import { errorCode, setTopicUnlocked, watchTopicLock, type TopicLock } from '../data/topicLock';
 import {
   watchFeatureLock,
@@ -522,6 +523,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
       'theme_customizer',
       'contact_admin',
       'exam_results',
+      'exam_by_topics',
     ];
     const set = new Set<string>(known);
     for (const row of interactionsList) {
@@ -770,10 +772,15 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
 
   const filteredUsers = rosterUsers.filter((u) => {
     const q = searchTerm.toLowerCase();
+    if (!q) return true;
+    const presence = getUserPresence(u.uid, u.email);
+    const featureDisplay = resolvePresenceFeatureDisplay(presence);
     return (
       (u.email || '').toLowerCase().includes(q) ||
       (u.displayName || '').toLowerCase().includes(q) ||
-      (u.role || '').toLowerCase().includes(q)
+      (u.role || '').toLowerCase().includes(q) ||
+      featureDisplay.title.toLowerCase().includes(q) ||
+      (featureDisplay.detail || '').toLowerCase().includes(q)
     );
   });
 
@@ -1792,11 +1799,23 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
                           </span>
                         )}
                       </td>
-                      <td className="py-3.5 px-4 text-xs">
-                        <span className={`font-semibold block ${isOnline ? 'text-emerald-300' : 'text-slate-200'}`}>
-                          {presence?.currentFeature || 'Portal Dashboard'}
-                        </span>
-                        <span className="text-[10px] text-slate-500 font-mono">
+                      <td className="py-3.5 px-4 text-xs max-w-[280px]">
+                        {(() => {
+                          const featureDisplay = resolvePresenceFeatureDisplay(presence);
+                          return (
+                            <>
+                              <span className={`font-semibold block leading-snug ${isOnline ? 'text-emerald-300' : 'text-slate-200'}`}>
+                                {featureDisplay.title}
+                              </span>
+                              {featureDisplay.detail && (
+                                <span className="text-[11px] text-amber-300/90 font-medium block mt-0.5 leading-snug break-words">
+                                  {featureDisplay.detail}
+                                </span>
+                              )}
+                            </>
+                          );
+                        })()}
+                        <span className="text-[10px] text-slate-500 font-mono block mt-0.5">
                           {!isTracked
                             ? 'Excluded from analytics'
                             : isOnline
@@ -2813,7 +2832,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
                           </td>
                           <td className="py-3 px-4 text-xs text-slate-300">
                             {item.metadata ? (
-                              <span className="px-2 py-0.5 rounded bg-slate-950 border border-slate-800 text-[11px] font-mono text-amber-300">
+                              <span className="inline-block max-w-xs px-2 py-0.5 rounded bg-slate-950 border border-slate-800 text-[11px] font-mono text-amber-300 whitespace-normal break-words leading-snug">
                                 {item.metadata}
                               </span>
                             ) : (

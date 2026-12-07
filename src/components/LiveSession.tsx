@@ -11,6 +11,7 @@ import { loadAdventurerProfile } from '../services/arenaProfile';
 import { joinOrSyncArenaPlayer, leaveArenaLobbyPlayer } from '../services/arenaRooms';
 import { loadTermBook } from '../services/formulaCards';
 import { termBookReady } from '../data/livePaper';
+import { roomTitle } from '../data/liveRoom';
 import type { AdventurerProfile } from '../data/arenaTypes';
 import { LiveHub } from './LiveHub';
 import { LiveLobby } from './LiveLobby';
@@ -27,13 +28,14 @@ interface Props {
   /** Admin has closed multiplayer to reviewees. The gate sits here, at the
    *  hub, rather than in App: a room already in progress keeps its screen. */
   locked?: boolean;
+  onActivityChange?: (detail: string | undefined) => void;
 }
 
-export function LiveSession({ onExit, locked = false }: Props) {
+export function LiveSession({ onExit, locked = false, onActivityChange }: Props) {
   return (
     <div className="space-y-3">
       <BetaStrip />
-      <LiveSessionBody onExit={onExit} locked={locked} />
+      <LiveSessionBody onExit={onExit} locked={locked} onActivityChange={onActivityChange} />
     </div>
   );
 }
@@ -65,7 +67,7 @@ function BetaStrip() {
   );
 }
 
-function LiveSessionBody({ onExit, locked = false }: Props) {
+function LiveSessionBody({ onExit, locked = false, onActivityChange }: Props) {
   const { user, profile } = useAuth();
   const { themeConfig } = useTheme();
   const uid = user?.uid ?? profile?.uid;
@@ -79,6 +81,34 @@ function LiveSessionBody({ onExit, locked = false }: Props) {
 
   const live = useLiveRoom(code, uid);
   const isTermsRoom = live.room?.config.kind === 'terms';
+
+  useEffect(() => {
+    if (!onActivityChange) return;
+    if (locked && !code) {
+      onActivityChange('Multiplayer Hub (Locked)');
+      return;
+    }
+    if (!code || !live.room) {
+      onActivityChange('Multiplayer Hub (Create / Join Room)');
+      return;
+    }
+    const modeLabel =
+      live.room.mode === 'arena'
+        ? 'Guild Arena'
+        : live.room.mode === 'versus'
+        ? 'Versus'
+        : 'Co-op';
+    const phaseLabel =
+      live.room.phase === 'lobby'
+        ? 'Lobby'
+        : live.room.phase === 'appraisal'
+        ? 'Appraisal'
+        : live.room.phase === 'live'
+        ? 'Live Match'
+        : 'Results';
+    const title = roomTitle(live.room);
+    onActivityChange(`${modeLabel} · ${phaseLabel} · ${title}`);
+  }, [onActivityChange, locked, code, live.room]);
 
   useEffect(() => {
     if (!isTermsRoom) return;

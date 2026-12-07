@@ -26,7 +26,7 @@ import {
   Unsubscribe,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
-import { ExamMonth, ReferenceSource, SubjectArea, SUBJECT_CONFIGS, TimerMode } from '../types/exam';
+import { ExamMode, ExamMonth, ReferenceSource, SubjectArea, SUBJECT_CONFIGS, TimerMode } from '../types/exam';
 
 export const DESIGNATED_ADMIN_EMAIL = 'derrickdarrack@gmail.com';
 export const PRESENCE_IDLE_TIMEOUT_MINUTES = 15;
@@ -124,11 +124,18 @@ export interface UserPresence {
   isOnline: boolean;
   currentTab?: string;
   currentFeature?: string;
+  currentFeatureDetail?: string | null;
   examDetails?: {
     subject: SubjectArea;
     year: number;
     month: ExamMonth;
-  };
+    source?: ReferenceSource;
+    examMode?: ExamMode;
+    isTopicDrill?: boolean;
+    topicIds?: string[];
+    topicNames?: string[];
+    questionCount?: number;
+  } | null;
   lastSeenAt: string;
   lastActiveAt?: string;
   lastActivityAt?: string;
@@ -1138,16 +1145,32 @@ export function isUserIdle(
   return resolvePresenceState(p) === 'idle';
 }
 
+function stripUndefinedDeep<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value.map((item) => stripUndefinedDeep(item)) as unknown as T;
+  }
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (v !== undefined) {
+        out[k] = stripUndefinedDeep(v);
+      }
+    }
+    return out as T;
+  }
+  return value;
+}
+
 export async function updateUserPresence(presence: Omit<UserPresence, 'lastSeenAt'>): Promise<void> {
   const userId = sanitizeDocId(presence.userId);
   const now = new Date().toISOString();
-  const payload: UserPresence = {
+  const payload = stripUndefinedDeep<UserPresence>({
     ...presence,
     userId,
     lastSeenAt: now,
     lastActiveAt: now,
     lastActivityAt: now,
-  };
+  });
   await setDoc(doc(db, 'userPresence', userId), payload, { merge: true });
 }
 

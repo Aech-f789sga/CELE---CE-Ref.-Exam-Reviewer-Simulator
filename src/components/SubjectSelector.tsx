@@ -90,6 +90,7 @@ interface SubjectSelectorProps {
   onNavigateToFlashcards?: () => void;
   onOpenTour?: () => void;
   onOpenDonation?: () => void;
+  onTopicModalOpenChange?: (open: boolean) => void;
 }
 
 export const SubjectSelector: React.FC<SubjectSelectorProps> = ({
@@ -114,9 +115,20 @@ export const SubjectSelector: React.FC<SubjectSelectorProps> = ({
   onNavigateToFlashcards,
   onOpenTour,
   onOpenDonation,
+  onTopicModalOpenChange,
 }) => {
   const [showCustomTimeInput, setShowCustomTimeInput] = useState(false);
   const [topicOpen, setTopicOpen] = useState(false);
+
+  useEffect(() => {
+    onTopicModalOpenChange?.(topicOpen);
+  }, [topicOpen, onTopicModalOpenChange]);
+
+  useEffect(() => {
+    return () => {
+      onTopicModalOpenChange?.(false);
+    };
+  }, [onTopicModalOpenChange]);
   const [pausedSessionsList, setPausedSessionsList] = useState<PausedExamSession[]>(() => getAllPausedSessions());
 
   useEffect(() => {

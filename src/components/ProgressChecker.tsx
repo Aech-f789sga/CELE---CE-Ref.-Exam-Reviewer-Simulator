@@ -1448,11 +1448,13 @@ function TopicSection({
 export interface ProgressCheckerProps {
   focusTopicId?: string | null;
   onFocusTopicHandled?: () => void;
+  onActivityChange?: (detail: string | undefined) => void;
 }
 
 export function ProgressChecker({
   focusTopicId = null,
   onFocusTopicHandled,
+  onActivityChange,
 }: ProgressCheckerProps = {}) {
   const { themeConfig } = useTheme();
   const { user, profile, isAdmin } = useAuth();
@@ -1679,6 +1681,35 @@ export function ProgressChecker({
     scopeStats.difficulties.easy + scopeStats.difficulties.medium + scopeStats.difficulties.hard;
 
   const openDef = openSetId ? curriculum.sets.find((d) => d.id === openSetId) ?? null : null;
+
+  useEffect(() => {
+    if (!onActivityChange) return;
+    if (openDef) {
+      const topic = curriculum.topics.find((t) => t.id === openDef.topicId);
+      const setStats = computeSetStats(openDef, store);
+      const ctxParts = [topic?.area, topic?.name, `${setStats.answered}/${setStats.total}`].filter(Boolean);
+      onActivityChange(`Probset: "${openDef.label}" (${ctxParts.join(' · ')})`);
+      return;
+    }
+    if (dueTodayOpen) {
+      onActivityChange('Reviewing Due Today Probsets');
+      return;
+    }
+    if (notesTarget) {
+      if (notesTarget.kind === 'area') {
+        onActivityChange(`Notes: ${notesTarget.id} Area`);
+      } else {
+        const noteSet = curriculum.sets.find((s) => s.id === notesTarget.id);
+        onActivityChange(`Notes: "${noteSet?.label ?? 'Probset'}"`);
+      }
+      return;
+    }
+    if (area !== 'all') {
+      onActivityChange(`Area Filter: ${area}`);
+      return;
+    }
+    onActivityChange('Review Checklist Overview');
+  }, [onActivityChange, openDef, curriculum.topics, curriculum.sets, store, dueTodayOpen, notesTarget, area]);
 
   const isPointOverTrashZone = (clientX: number, clientY: number): boolean => {
     const el = trashZoneRef.current;

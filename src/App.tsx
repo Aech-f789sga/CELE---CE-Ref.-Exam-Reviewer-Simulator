@@ -160,6 +160,8 @@ function MainApp() {
 
   const [selectedScratchpadId, setSelectedScratchpadId] = useState<string | undefined>(undefined);
   const [progressFocusTopicId, setProgressFocusTopicId] = useState<string | null>(null);
+  const [isTopicModalOpen, setIsTopicModalOpen] = useState<boolean>(false);
+  const [subFeatureDetail, setSubFeatureDetail] = useState<string | undefined>(undefined);
   const [isThemeModalOpen, setIsThemeModalOpen] = useState<boolean>(false);
   const [isTourOpen, setIsTourOpen] = useState<boolean>(false);
   const [isContactAdminOpen, setIsContactAdminOpen] = useState<boolean>(false);
@@ -395,19 +397,45 @@ function MainApp() {
     [interrupted]
   );
 
+  useEffect(() => {
+    setSubFeatureDetail(undefined);
+  }, [currentTab]);
+
+  const isTopicDrillExam = useMemo(
+    () => isTopicDrill(activeQuestions),
+    [activeQuestions]
+  );
+
+  const activeTopicIds = useMemo(
+    () =>
+      isTopicDrillExam
+        ? activeQuestions
+            .map((q) => q.topicId)
+            .filter((id): id is string => typeof id === 'string' && id.length > 0)
+        : [],
+    [activeQuestions, isTopicDrillExam]
+  );
+
   // User activity & presence tracking (Admin feature usage analytics)
   useUserActivityTracker({
     user: activeUser,
     currentTab,
     isExamRunning,
     isExamFinished,
+    isTopicDrillExam,
+    topicIds: activeTopicIds,
+    questionCount: activeQuestions.length,
     examDetails: {
       subject: selectedSubject,
       year: selectedYear,
       month: selectedMonth,
+      source: selectedSource,
+      examMode,
     },
     isThemeModalOpen,
     isContactAdminOpen,
+    isTopicModalOpen,
+    subFeatureDetail,
   });
 
   // Load stored attempts, announcements, and register tour & donation listeners on mount
@@ -966,6 +994,7 @@ function MainApp() {
             <LiveRoomSession
               onExit={() => setCurrentTab('setup')}
               locked={multiplayerLocked}
+              onActivityChange={setSubFeatureDetail}
             />
           )}
 
@@ -1036,6 +1065,7 @@ function MainApp() {
                   onNavigateToFlashcards={() => setCurrentTab('flashcards')}
                   onOpenTour={() => setIsTourOpen(true)}
                   onOpenDonation={handleOpenDonation}
+                  onTopicModalOpenChange={setIsTopicModalOpen}
                 />
               )}
 
@@ -1085,17 +1115,22 @@ function MainApp() {
                   }}
                   initialOpenPadId={selectedScratchpadId}
                   onOpenDonation={handleOpenDonation}
+                  onActivityChange={setSubFeatureDetail}
                 />
               )}
 
               {currentTab === 'flashcards' && (
-                <FormulaCardsHub onOpenDonation={handleOpenDonation} />
+                <FormulaCardsHub
+                  onOpenDonation={handleOpenDonation}
+                  onActivityChange={setSubFeatureDetail}
+                />
               )}
 
               {currentTab === 'progress' && (
                 <ProgressChecker
                   focusTopicId={progressFocusTopicId}
                   onFocusTopicHandled={() => setProgressFocusTopicId(null)}
+                  onActivityChange={setSubFeatureDetail}
                 />
               )}
 

@@ -1681,14 +1681,22 @@ type Tab = 'deck' | 'quiz' | 'glossary';
 
 interface FormulaCardsHubProps {
   onOpenDonation?: () => void;
+  onActivityChange?: (detail: string | undefined) => void;
 }
 
-export const FormulaCardsHub: React.FC<FormulaCardsHubProps> = ({ onOpenDonation }) => {
+export const FormulaCardsHub: React.FC<FormulaCardsHubProps> = ({ onOpenDonation, onActivityChange }) => {
   const { themeConfig: t } = useTheme();
   const { user, profile, openAuthModal } = useAuth();
   const activeUser = profile || user;
 
   const [tab, setTab] = useState<Tab>('quiz');
+
+  useEffect(() => {
+    if (!onActivityChange) return;
+    onActivityChange(
+      tab === 'quiz' ? 'Term Quiz' : tab === 'deck' ? 'Formula Deck' : 'Terms Glossary'
+    );
+  }, [tab, onActivityChange]);
 
   const handleTabChange = (nextTab: Tab) => {
     setTab(nextTab);

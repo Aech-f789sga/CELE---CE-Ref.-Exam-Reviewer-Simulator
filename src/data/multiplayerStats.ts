@@ -82,6 +82,7 @@ const FEATURE_LABELS: Record<string, string> = {
   theme_customizer: 'Theme Customizer',
   contact_admin: 'Message Admin & Support',
   exam_results: 'Exam Results',
+  exam_by_topics: 'By Topics Drill',
 };
 
 export function formatFeatureLabel(featureId: string): string {
