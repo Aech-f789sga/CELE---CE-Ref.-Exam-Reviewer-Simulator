@@ -71,6 +71,7 @@ import {
 import { getDrillResults } from '../data/drillResults';
 import { loadDifficulty, tallyDifficulty, weightOf, type DifficultyMap } from '../data/itemDifficulty';
 import { watchTopicLock } from '../data/topicLock';
+import { watchIndividualTopicLocks } from '../data/topicLocks';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 
@@ -142,14 +143,19 @@ function exactLabel(iso: string): string {
 function DrillLedgerPanel({
   ownerId,
   onResume,
+  lockedTopicIds = [],
+  isAdmin = false,
 }: {
   ownerId?: string;
   onResume: (drill: SavedDrill) => void;
+  lockedTopicIds?: string[];
+  isAdmin?: boolean;
 }) {
   const { themeConfig } = useTheme();
   const isLight = themeConfig.category === 'light';
   const [parked, setParked] = useState<SavedDrill[]>(() => getSavedDrills(ownerId));
   const [history, setHistory] = useState(() => getDrillResults());
+  const lockedSet = useMemo(() => new Set(lockedTopicIds), [lockedTopicIds]);
   /**
    * Which parked drill is waiting on a "really discard?" tap. A parked drill is
    * the answers to a paper the learner already sat — one stray click on a 3 mm
@@ -230,33 +236,46 @@ function DrillLedgerPanel({
                 const pct = drill.totalQuestions
                   ? Math.round((answered / drill.totalQuestions) * 100)
                   : 0;
+                const lockedParked = !isAdmin && drill.topicIds.some((id) => lockedSet.has(id));
                 return (
                   <li
                     key={drill.id}
-                    className="relative rounded-lg border transition-colors hover:brightness-105"
+                    className={`relative rounded-lg border transition-colors ${
+                      lockedParked ? 'opacity-65' : 'hover:brightness-105'
+                    }`}
                     style={{
-                      borderColor: `${themeConfig.accent}55`,
-                      backgroundColor: `${themeConfig.accent}14`,
+                      borderColor: lockedParked ? 'rgba(244, 63, 94, 0.45)' : `${themeConfig.accent}55`,
+                      backgroundColor: lockedParked ? 'rgba(244, 63, 94, 0.08)' : `${themeConfig.accent}14`,
                     }}
                   >
                     <button
                       type="button"
-                      onClick={() => onResume(drill)}
-                      title={`Resume ${savedDrillFullLabel(drill)} — saved ${exactLabel(drill.savedAt)}`}
-                      className="block w-full px-2 py-1.5 pr-6 text-left cursor-pointer"
+                      disabled={lockedParked}
+                      onClick={() => {
+                        if (!lockedParked) onResume(drill);
+                      }}
+                      title={
+                        lockedParked
+                          ? `Includes a topic currently locked by admin (${savedDrillFullLabel(drill)})`
+                          : `Resume ${savedDrillFullLabel(drill)} — saved ${exactLabel(drill.savedAt)}`
+                      }
+                      className={`block w-full px-2 py-1.5 pr-6 text-left ${
+                        lockedParked ? 'cursor-not-allowed' : 'cursor-pointer'
+                      }`}
                     >
                       <span
-                        className="block truncate text-[11px] font-semibold"
+                        className="flex items-center gap-1 truncate text-[11px] font-semibold"
                         style={{ color: themeConfig.textPrimary }}
                       >
-                        {savedDrillLabel(drill)}
+                        {lockedParked && <Lock className="h-3 w-3 shrink-0 text-rose-400" />}
+                        <span className="truncate">{savedDrillLabel(drill)}</span>
                       </span>
                       <span
                         className="mt-0.5 flex items-center justify-between gap-1 font-tech-mono text-[9px]"
-                        style={{ color: themeConfig.accent }}
+                        style={{ color: lockedParked ? '#fb7185' : themeConfig.accent }}
                       >
                         <span>
-                          {answered}/{drill.totalQuestions}
+                          {lockedParked ? 'Topic locked' : `${answered}/${drill.totalQuestions}`}
                         </span>
                         <span>{agoLabel(drill.savedAt)}</span>
                       </span>
@@ -268,7 +287,7 @@ function DrillLedgerPanel({
                           className="block h-full rounded-full"
                           style={{
                             width: `${Math.max(3, pct)}%`,
-                            backgroundColor: themeConfig.accent,
+                            backgroundColor: lockedParked ? '#fb7185' : themeConfig.accent,
                           }}
                         />
                       </span>
@@ -581,6 +600,7 @@ export function TopicExamModal({ onClose, onStart }: Props) {
   const ownerId = profile?.uid || user?.uid;
   const [unlocked, setUnlocked] = useState<boolean>(false);
   const [checked, setChecked] = useState(false);
+  const [lockedTopicIds, setLockedTopicIds] = useState<string[]>([]);
   /**
    * Nothing is picked on open. Pre-selecting a topic quietly turns "choose what
    * you want to drill" into "confirm our guess", and a learner who starts
@@ -602,6 +622,25 @@ export function TopicExamModal({ onClose, onStart }: Props) {
       }),
     []
   );
+
+  useEffect(() => watchIndividualTopicLocks((state) => setLockedTopicIds(state.lockedTopicIds)), []);
+
+  const lockedSet = useMemo(() => new Set(lockedTopicIds), [lockedTopicIds]);
+
+  // If the admin locks a topic while a reviewee already has it selected, clear
+  // it immediately so Start cannot launch a locked topic.
+  useEffect(() => {
+    if (isAdmin || lockedTopicIds.length === 0) return;
+    setPicked((prev) => {
+      let changed = false;
+      const next = new Set<string>();
+      for (const id of prev) {
+        if (lockedSet.has(id)) changed = true;
+        else next.add(id);
+      }
+      return changed ? next : prev;
+    });
+  }, [isAdmin, lockedTopicIds, lockedSet]);
 
   const view = topicAccessView({ checked, isAdmin, unlocked });
   const chosen = useMemo(() => TOPICS.filter((t) => picked.has(t.id)), [picked]);
@@ -654,6 +693,7 @@ export function TopicExamModal({ onClose, onStart }: Props) {
   const ratedTotal = rated.easy + rated.mid + rated.hard;
 
   const toggle = (id: string) => {
+    if (!isAdmin && lockedSet.has(id)) return;
     setPicked((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
@@ -852,46 +892,70 @@ export function TopicExamModal({ onClose, onStart }: Props) {
                         const n = topicCount(t.id);
                         const on = picked.has(t.id);
                         const empty = n === 0;
+                        const isTopicLocked = lockedSet.has(t.id);
+                        const lockedForUser = !isAdmin && isTopicLocked;
+                        const disabled = empty || lockedForUser;
                         return (
                           <button
                             key={t.id}
                             type="button"
-                            disabled={empty}
+                            disabled={disabled}
+                            data-topic-locked={isTopicLocked ? 'true' : undefined}
                             onClick={() => toggle(t.id)}
                             className={
                               'flex items-center gap-2 rounded-xl border px-3 py-2 text-left text-xs font-semibold transition-all ' +
-                              (empty ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer hover:brightness-105')
+                              (disabled ? 'opacity-55 cursor-not-allowed' : 'cursor-pointer hover:brightness-105')
                             }
                             style={
-                              empty
+                              lockedForUser
                                 ? {
-                                    borderColor: themeConfig.border,
-                                    backgroundColor: themeConfig.bgCardSubtle,
+                                    borderColor: 'rgba(244, 63, 94, 0.4)',
+                                    backgroundColor: 'rgba(244, 63, 94, 0.08)',
                                     color: themeConfig.textMuted,
                                   }
-                                : on
+                                : empty
                                   ? {
-                                      borderColor: themeConfig.accent,
-                                      backgroundColor: `${themeConfig.accent}1f`,
-                                      color: themeConfig.textPrimary,
-                                    }
-                                  : {
                                       borderColor: themeConfig.border,
                                       backgroundColor: themeConfig.bgCardSubtle,
-                                      color: themeConfig.textSecondary,
+                                      color: themeConfig.textMuted,
                                     }
+                                  : on
+                                    ? {
+                                        borderColor: themeConfig.accent,
+                                        backgroundColor: `${themeConfig.accent}1f`,
+                                        color: themeConfig.textPrimary,
+                                      }
+                                    : isTopicLocked
+                                      ? {
+                                          borderColor: 'rgba(244, 63, 94, 0.45)',
+                                          backgroundColor: themeConfig.bgCardSubtle,
+                                          color: themeConfig.textSecondary,
+                                        }
+                                      : {
+                                          borderColor: themeConfig.border,
+                                          backgroundColor: themeConfig.bgCardSubtle,
+                                          color: themeConfig.textSecondary,
+                                        }
                             }
                             title={
-                              empty
-                                ? 'No items transcribed yet'
-                                : `${n} items available${t.keyPending ? ' — answer key coming soon, so they will not be scored yet' : ''}`
+                              lockedForUser
+                                ? 'Locked by the admin'
+                                : isTopicLocked
+                                  ? `Locked for reviewees (admin access) — ${n} items available`
+                                  : empty
+                                    ? 'No items transcribed yet'
+                                    : `${n} items available${t.keyPending ? ' — answer key coming soon, so they will not be scored yet' : ''}`
                             }
                           >
-                            {on && !empty ? (
+                            {lockedForUser ? (
+                              <Lock className="w-3.5 h-3.5 shrink-0 text-rose-400" />
+                            ) : on && !empty ? (
                               <CheckCircle2
                                 className="w-3.5 h-3.5 shrink-0"
                                 style={{ color: themeConfig.accent }}
                               />
+                            ) : isTopicLocked ? (
+                              <Lock className="w-3.5 h-3.5 shrink-0 text-rose-400" />
                             ) : (
                               <span className="w-3.5 h-3.5 rounded-full border border-current shrink-0 opacity-60" />
                             )}
@@ -906,6 +970,11 @@ export function TopicExamModal({ onClose, onStart }: Props) {
                             <span className="flex-1 min-w-0 leading-snug break-words">
                               {t.name}
                             </span>
+                            {isTopicLocked && (
+                              <span className="shrink-0 rounded px-1 py-0.5 text-[8px] font-black uppercase tracking-wider border border-rose-500/45 text-rose-400">
+                                Locked
+                              </span>
+                            )}
                             {t.keyPending && (
                               <span
                                 className="shrink-0 rounded px-1 py-0.5 text-[8px] font-black uppercase tracking-wider border"
@@ -1085,7 +1154,12 @@ export function TopicExamModal({ onClose, onStart }: Props) {
                 backgroundColor: themeConfig.bgCardSubtle,
               }}
             >
-              <DrillLedgerPanel ownerId={ownerId} onResume={resumeParked} />
+              <DrillLedgerPanel
+                ownerId={ownerId}
+                onResume={resumeParked}
+                lockedTopicIds={lockedTopicIds}
+                isAdmin={isAdmin}
+              />
             </aside>
           )}
         </div>

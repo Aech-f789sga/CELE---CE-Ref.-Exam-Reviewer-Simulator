@@ -10,8 +10,16 @@
  * implying the questions are protected. An admin who reads "locked" and assumes
  * the content is hidden would be wrong, and that is worth one line of copy.
  */
-import { AlertTriangle, Layers, RotateCcw, Users } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { AlertTriangle, Layers, Lock, RotateCcw, Search, Unlock } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
+import {
+  TOPICS,
+  TOPIC_SUBJECTS,
+  topicCount,
+  type TopicSubject,
+} from '../data/topicBanks';
+import { countLockedTopicsInSubject } from '../data/topicLocks';
 
 interface Props {
   /** null while the first read is in flight. */
@@ -30,6 +38,15 @@ interface Props {
   multiplayerReadSource?: 'firestore' | 'fallback' | null;
   multiplayerReadError?: string | null;
   onToggleMultiplayer: (next: boolean) => void;
+  /** Individual topic locks inside "Drills by topic". */
+  lockedTopicIds?: string[];
+  topicLocksSaving?: boolean;
+  topicLocksError?: string | null;
+  topicLocksReadSource?: 'firestore' | 'fallback' | null;
+  topicLocksReadError?: string | null;
+  onToggleIndividualTopic?: (topicId: string) => void;
+  onToggleSubjectTopics?: (subject: TopicSubject, shouldLock: boolean) => void;
+  onUnlockAllTopics?: () => void;
   awakeningEpoch?: number | null;
   resettingAwaken?: boolean;
   awakenMessage?: string | null;
@@ -54,6 +71,14 @@ export function FeatureAccessSection({
   multiplayerReadSource = null,
   multiplayerReadError = null,
   onToggleMultiplayer,
+  lockedTopicIds = [],
+  topicLocksSaving = false,
+  topicLocksError = null,
+  topicLocksReadSource = null,
+  topicLocksReadError = null,
+  onToggleIndividualTopic,
+  onToggleSubjectTopics,
+  onUnlockAllTopics,
   awakeningEpoch = null,
   resettingAwaken = false,
   awakenMessage = null,
@@ -66,6 +91,28 @@ export function FeatureAccessSection({
   const { themeConfig } = useTheme();
   const busy = saving || unlocked === null;
   const liveBusy = multiplayerSaving || multiplayerUnlocked === null;
+  const [topicFilter, setTopicFilter] = useState('');
+  const lockedSet = useMemo(() => new Set(lockedTopicIds), [lockedTopicIds]);
+
+  const filteredGroups = useMemo(() => {
+    const q = topicFilter.trim().toLowerCase();
+    return TOPIC_SUBJECTS.map((sub) => {
+      const groupTopics = TOPICS.filter((t) => t.subject === sub.id);
+      const visibleTopics = q
+        ? groupTopics.filter(
+            (t) =>
+              t.name.toLowerCase().includes(q) ||
+              sub.name.toLowerCase().includes(q) ||
+              sub.blurb.toLowerCase().includes(q)
+          )
+        : groupTopics;
+      return {
+        subject: sub,
+        allTopics: groupTopics,
+        visibleTopics,
+      };
+    }).filter((g) => g.visibleTopics.length > 0);
+  }, [topicFilter]);
 
   return (
     <div
@@ -325,6 +372,219 @@ export function FeatureAccessSection({
         </div>
       )}
 
+      {onToggleIndividualTopic && (
+        <div
+          data-testid="individual-topic-locks-section"
+          className="rounded-2xl border p-4 space-y-4"
+          style={{
+            borderColor: themeConfig.border,
+            backgroundColor: themeConfig.bgCardSubtle,
+          }}
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-sm font-bold" style={{ color: themeConfig.textPrimary }}>
+                  Lock Individual Topics (Drills by Topic)
+                </span>
+                <span
+                  data-testid="individual-topics-lock-count"
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
+                    lockedTopicIds.length > 0
+                      ? 'bg-rose-500/20 text-rose-400'
+                      : 'bg-emerald-500/20 text-emerald-400'
+                  }`}
+                >
+                  {lockedTopicIds.length === 0
+                    ? `All ${TOPICS.length} open`
+                    : `${lockedTopicIds.length} of ${TOPICS.length} locked`}
+                </span>
+              </div>
+              <p className="text-xs mt-1" style={{ color: themeConfig.textSecondary }}>
+                Lock specific topics inside Drills by Topic and Multiplayer By-topics drills. Reviewees
+                see locked topics disabled and cannot select or resume them; admins keep access to test.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0 flex-wrap">
+              <div className="relative">
+                <Search
+                  className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                  style={{ color: themeConfig.textMuted }}
+                />
+                <input
+                  type="text"
+                  data-testid="admin-topic-search"
+                  value={topicFilter}
+                  onChange={(e) => setTopicFilter(e.target.value)}
+                  placeholder="Filter topics or subjects…"
+                  className="pl-8 pr-3 py-1.5 rounded-xl border text-xs outline-none w-48 sm:w-56"
+                  style={{
+                    borderColor: themeConfig.border,
+                    backgroundColor: themeConfig.bgCard,
+                    color: themeConfig.textPrimary,
+                  }}
+                />
+              </div>
+
+              {onUnlockAllTopics && lockedTopicIds.length > 0 && (
+                <button
+                  type="button"
+                  data-testid="unlock-all-topics-btn"
+                  disabled={topicLocksSaving}
+                  onClick={onUnlockAllTopics}
+                  className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition-opacity hover:opacity-90 disabled:opacity-50 cursor-pointer"
+                  style={{
+                    borderColor: `${themeConfig.accent}66`,
+                    backgroundColor: themeConfig.accentBadge,
+                    color: themeConfig.accent,
+                  }}
+                >
+                  <Unlock className="w-3.5 h-3.5" />
+                  Unlock all
+                </button>
+              )}
+            </div>
+          </div>
+
+          {topicLocksError && (
+            <div className="flex items-start gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-[11px] text-rose-300">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>Topic locks: {topicLocksError}</span>
+            </div>
+          )}
+
+          {filteredGroups.length === 0 ? (
+            <p className="text-xs text-center py-4" style={{ color: themeConfig.textMuted }}>
+              No topics match “{topicFilter}”.
+            </p>
+          ) : (
+            <div className="space-y-4 max-h-[30rem] overflow-y-auto pr-1">
+              {filteredGroups.map(({ subject, allTopics, visibleTopics }) => {
+                const lockedInSubject = countLockedTopicsInSubject(lockedTopicIds, subject.id);
+                const allSubjectLocked =
+                  allTopics.length > 0 && lockedInSubject === allTopics.length;
+                return (
+                  <div key={subject.id} className="space-y-2">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span
+                          className="text-[11px] font-bold uppercase tracking-[0.14em]"
+                          style={{ color: themeConfig.textSecondary }}
+                        >
+                          {subject.name}
+                        </span>
+                        <span
+                          className={`text-[10px] font-tech-mono ${
+                            lockedInSubject > 0 ? 'text-rose-400 font-bold' : ''
+                          }`}
+                          style={lockedInSubject > 0 ? undefined : { color: themeConfig.textMuted }}
+                        >
+                          {lockedInSubject > 0
+                            ? `${lockedInSubject}/${allTopics.length} locked`
+                            : `${allTopics.length} open`}
+                        </span>
+                      </div>
+
+                      {onToggleSubjectTopics && (
+                        <button
+                          type="button"
+                          data-testid={`lock-subject-${subject.id}`}
+                          disabled={topicLocksSaving}
+                          onClick={() => onToggleSubjectTopics(subject.id, !allSubjectLocked)}
+                          className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[10px] font-bold transition-colors hover:brightness-110 disabled:opacity-50 cursor-pointer"
+                          style={{
+                            borderColor: allSubjectLocked
+                              ? `${themeConfig.accent}66`
+                              : themeConfig.border,
+                            backgroundColor: themeConfig.bgCard,
+                            color: allSubjectLocked
+                              ? themeConfig.accent
+                              : themeConfig.textSecondary,
+                          }}
+                        >
+                          {allSubjectLocked ? (
+                            <>
+                              <Unlock className="w-3 h-3" />
+                              Unlock subject
+                            </>
+                          ) : (
+                            <>
+                              <Lock className="w-3 h-3" />
+                              Lock subject
+                            </>
+                          )}
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                      {visibleTopics.map((topic) => {
+                        const isLocked = lockedSet.has(topic.id);
+                        const count = topicCount(topic.id);
+                        return (
+                          <button
+                            key={topic.id}
+                            type="button"
+                            data-testid={`admin-topic-lock-${topic.id}`}
+                            aria-pressed={isLocked}
+                            disabled={topicLocksSaving}
+                            onClick={() => onToggleIndividualTopic(topic.id)}
+                            className="flex items-center gap-2 rounded-xl border px-3 py-2 text-left text-xs font-semibold transition-all hover:brightness-105 disabled:opacity-50 cursor-pointer"
+                            style={
+                              isLocked
+                                ? {
+                                    borderColor: 'rgba(244, 63, 94, 0.55)',
+                                    backgroundColor: 'rgba(244, 63, 94, 0.12)',
+                                    color: themeConfig.textPrimary,
+                                  }
+                                : {
+                                    borderColor: themeConfig.border,
+                                    backgroundColor: themeConfig.bgCard,
+                                    color: themeConfig.textSecondary,
+                                  }
+                            }
+                            title={
+                              isLocked
+                                ? `${topic.name} is locked for reviewees — click to unlock`
+                                : `${topic.name} is open — click to lock`
+                            }
+                          >
+                            {isLocked ? (
+                              <Lock className="w-3.5 h-3.5 shrink-0 text-rose-400" />
+                            ) : (
+                              <Unlock
+                                className="w-3.5 h-3.5 shrink-0 opacity-60"
+                                style={{ color: themeConfig.textMuted }}
+                              />
+                            )}
+                            <span className="flex-1 min-w-0 leading-snug break-words">
+                              {topic.name}
+                            </span>
+                            {topic.keyPending && (
+                              <span
+                                className="shrink-0 rounded px-1 py-0.5 text-[8px] font-black uppercase border"
+                                style={{
+                                  borderColor: `${themeConfig.accent}55`,
+                                  color: themeConfig.accent,
+                                }}
+                              >
+                                no key
+                              </span>
+                            )}
+                            <span className="font-tech-mono text-[10px] opacity-70">{count}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
       {error && (
         <div className="flex items-start gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-[11px] text-rose-300">
           <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
@@ -340,7 +600,7 @@ export function FeatureAccessSection({
       )}
 
       <p className="text-[11px]" style={{ color: themeConfig.textMuted }}>
-        Both switches apply to everyone else immediately — they are stored in Firestore, not in this
+        All switches apply to everyone else immediately — they are stored in Firestore, not in this
         browser. They gate visibility only: the topic items ship inside the app bundle, and room
         creation needs no server privilege.
       </p>
@@ -366,6 +626,19 @@ export function FeatureAccessSection({
         multiplayer read: {multiplayerReadSource ?? 'pending'}
         {multiplayerReadError ? ` (${multiplayerReadError})` : ''}
         {multiplayerReadSource === 'fallback' && !multiplayerReadError
+          ? ' — not confirmed by the server'
+          : ''}
+      </div>
+      <div
+        data-testid="individual-topic-lock-source"
+        className={`text-[10px] font-tech-mono ${
+          topicLocksReadError ? 'text-rose-400' : ''
+        }`}
+        style={topicLocksReadError ? undefined : { color: themeConfig.textMuted }}
+      >
+        individual topics read: {topicLocksReadSource ?? 'pending'}
+        {topicLocksReadError ? ` (${topicLocksReadError})` : ''}
+        {topicLocksReadSource === 'fallback' && !topicLocksReadError
           ? ' — not confirmed by the server'
           : ''}
       </div>

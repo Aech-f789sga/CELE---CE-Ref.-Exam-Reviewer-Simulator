@@ -118,6 +118,7 @@ export function recordDrillResult(input: {
   try {
     localStorage.setItem(DRILLS_STORAGE_KEY, JSON.stringify(next));
     window.dispatchEvent(new CustomEvent('ce_board_drills_updated'));
+    window.dispatchEvent(new CustomEvent('ce-study-data-dirty'));
   } catch (e) {
     console.error('Failed to save drill result:', e);
   }

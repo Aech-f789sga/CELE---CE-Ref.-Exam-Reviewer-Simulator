@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Bot,
   Check,
@@ -11,8 +11,10 @@ import {
   Swords,
   Users,
 } from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { buildLivePaper, expectedItemCount } from '../../data/livePaper';
+import { watchIndividualTopicLocks } from '../../data/topicLocks';
 import type { LiveRoom } from '../../data/liveRoom';
 import type {
   AdventurerProfile,
@@ -46,18 +48,23 @@ export const ArenaLobbyView: React.FC<ArenaLobbyViewProps> = ({
   onOpenSanctum,
   onLeave,
 }) => {
+  const { isAdmin } = useAuth();
   const { themeConfig } = useTheme();
   const [copied, setCopied] = useState(false);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [inspected, setInspected] = useState<AppraisalSnapshot | null>(null);
+  const [lockedTopicIds, setLockedTopicIds] = useState<string[]>([]);
+
+  useEffect(() => watchIndividualTopicLocks((state) => setLockedTopicIds(state.lockedTopicIds)), []);
+  const excludedTopicIds = isAdmin ? [] : lockedTopicIds;
 
   const isHost = room.hostId === profile.uid;
   const playersList = Object.values(arenaState.players);
   const redPlayers = playersList.filter((p) => p.team === 'red');
   const bluePlayers = playersList.filter((p) => p.team === 'blue');
   const me = arenaState.players[profile.uid];
-  const drawCount = expectedItemCount(room.config);
+  const drawCount = expectedItemCount(room.config, excludedTopicIds);
 
   const redHumans = redPlayers.filter((p) => !p.isBot).length;
   const blueHumans = bluePlayers.filter((p) => !p.isBot).length;
@@ -98,9 +105,9 @@ export const ArenaLobbyView: React.FC<ArenaLobbyViewProps> = ({
     setStarting(true);
     setError(null);
     try {
-      const paper = buildLivePaper(room.config);
+      const paper = buildLivePaper(room.config, Math.random, excludedTopicIds);
       if (paper.length === 0) {
-        setError('This question configuration yielded 0 items.');
+        setError('This question configuration yielded 0 items (or selected topics are currently locked).');
         return;
       }
       await beginArenaAppraisalPhase(

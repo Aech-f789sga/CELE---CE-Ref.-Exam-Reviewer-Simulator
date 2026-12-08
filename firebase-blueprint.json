@@ -224,8 +224,31 @@
       "type": "object",
       "properties": {
         "enabled": { "type": "boolean" },
+        "lockedTopicIds": { "type": "array", "description": "Individual topic IDs locked by administrators in Drills by Topic." },
         "updatedAt": { "type": "string" }
       }
+    },
+    "UserStudyRecord": {
+      "title": "UserStudyRecord",
+      "description": "Cloud backup of a user's study progress (formula card marks, progress checker sets/notes/history, drill ledger, difficulty flags, paused sessions, and attempt mirror).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Canonical UID of the user (must match document ID)." },
+        "userEmail": { "type": "string", "format": "email", "description": "Normalized lowercase email of the user." },
+        "version": { "type": "number", "description": "Backup schema version." },
+        "updatedAt": { "type": "string", "description": "ISO timestamp of last study record backup." },
+        "cardsActivity": { "type": "object", "description": "Formula deck marks, position, and term quiz progress." },
+        "progressStore": { "type": "object", "description": "Progress checker sets, answered items, deadlines, and notes." },
+        "drillResults": { "type": "array", "description": "Completed by-topics drill ledger." },
+        "savedDrills": { "type": "array", "description": "Parked unfinished topic drills." },
+        "itemDifficulty": { "type": "object", "description": "Easy/Mid/Hard item ratings." },
+        "pausedSessions": { "type": "array", "description": "Paused board-paper sessions." },
+        "examAttempts": { "type": "array", "description": "Mirror of completed board-paper attempts." },
+        "engCardStatusMap": { "type": "object", "description": "Legacy engineering card mastery map." },
+        "aliasUids": { "type": "array", "description": "Alternate or legacy UIDs consolidated into this account." },
+        "mediaOmittedLocalOnly": { "type": "boolean", "description": "True when oversized embedded images were kept local-only to fit Firestore document limits." }
+      },
+      "required": ["userId", "version", "updatedAt"]
     }
   },
   "firestore": {
@@ -263,11 +286,15 @@
     },
     "/app_config/{docId}": {
       "schema": { "$ref": "entities/AppConfig" },
-      "description": "App-wide feature flags (e.g., By topics and Multiplayer gates)."
+      "description": "App-wide feature flags (e.g., By topics, individual topic locks, and Multiplayer gates)."
     },
     "/rpgProfiles/{userId}": {
       "schema": { "$ref": "entities/RpgProfile" },
       "description": "Guild Arena RPG character progression, rank, species, role, and skill tree unlocks."
+    },
+    "/userStudyRecords/{userId}": {
+      "schema": { "$ref": "entities/UserStudyRecord" },
+      "description": "Private cloud backup of each user's formula card marks, progress checker ledger/notes, drills, and paused sessions."
     },
     "/liveRooms/{roomCode}": {
       "schema": { "$ref": "entities/LiveRoom" },

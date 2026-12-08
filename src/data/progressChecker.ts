@@ -452,6 +452,11 @@ export function saveProgress(ownerId: string | null | undefined, store: Progress
           detail: { ownerId: ownerId || null, store },
         })
       );
+      window.dispatchEvent(
+        new CustomEvent('ce-study-data-dirty', {
+          detail: { uid: ownerId || null },
+        })
+      );
     }
   } catch {
     // A full or blocked quota must not break the screen; the in-memory state

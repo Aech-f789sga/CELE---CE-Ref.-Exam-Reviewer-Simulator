@@ -41,6 +41,7 @@ import {
   Filter,
   Flag,
   ArrowUpDown,
+  Database,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
@@ -85,6 +86,19 @@ import { FeatureAccessSection } from './FeatureAccessSection';
 import { AdminQuestionReports } from './AdminQuestionReports';
 import { resolvePresenceFeatureDisplay } from '../data/activityDescriptor';
 import { errorCode, setTopicUnlocked, watchTopicLock, type TopicLock } from '../data/topicLock';
+import {
+  watchIndividualTopicLocks,
+  setLockedTopicIds,
+  toggleTopicLockInList,
+  setSubjectTopicsLockInList,
+  type TopicLocksState,
+} from '../data/topicLocks';
+import {
+  inspectUserRecordsForAdmin,
+  recoverAndConsolidateUserRecords,
+  type UserRecordAuditSummary,
+} from '../services/studySync';
+import type { TopicSubject } from '../data/topicBanks';
 import {
   watchFeatureLock,
   setFeatureUnlocked,
@@ -221,6 +235,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
     if (user) {
       setTopicError(null);
       setLiveError(null);
+      setTopicLocksError(null);
     }
   }, [user]);
 
@@ -269,6 +284,121 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
   const liveUnlocked = liveLock ? liveLock.unlocked : null;
 
   useEffect(() => watchFeatureLock('multiplayer', setLiveLock), []);
+
+  // Individual topic locks inside "Drills by topic" (app_config/topic_locks).
+  const [topicLocksState, setTopicLocksState] = useState<TopicLocksState | null>(null);
+  const [topicLocksSaving, setTopicLocksSaving] = useState<boolean>(false);
+  const [topicLocksError, setTopicLocksError] = useState<string | null>(null);
+  const lockedTopicIds = topicLocksState?.lockedTopicIds ?? [];
+
+  // Study record audit & recovery modal (Roster & Inbox)
+  const [recoveryTargetUser, setRecoveryTargetUser] = useState<UserProfile | null>(null);
+  const [recoveryAudit, setRecoveryAudit] = useState<UserRecordAuditSummary | null>(null);
+  const [recoveryLoading, setRecoveryLoading] = useState<boolean>(false);
+  const [recoveryApplying, setRecoveryApplying] = useState<boolean>(false);
+  const [recoveryResult, setRecoveryResult] = useState<string | null>(null);
+  const [recoveryError, setRecoveryError] = useState<string | null>(null);
+
+  const openRecordRecovery = async (target: UserProfile) => {
+    setRecoveryTargetUser(target);
+    setRecoveryAudit(null);
+    setRecoveryResult(null);
+    setRecoveryError(null);
+    setRecoveryLoading(true);
+    try {
+      const summary = await inspectUserRecordsForAdmin(target);
+      setRecoveryAudit(summary);
+    } catch (err) {
+      setRecoveryError(err instanceof Error ? err.message : 'Unable to inspect cloud study records.');
+    } finally {
+      setRecoveryLoading(false);
+    }
+  };
+
+  const openRecordRecoveryFromMessage = (msg: UserAdminMessage) => {
+    const email = (msg.senderEmail || '').trim().toLowerCase();
+    const matched = usersList.find(
+      (u) =>
+        (email && u.email.toLowerCase() === email) ||
+        (msg.userId && u.uid === msg.userId)
+    );
+    const fallbackProfile: UserProfile = matched ?? {
+      uid: msg.userId || `lookup_${Date.now()}`,
+      email: msg.senderEmail || '',
+      displayName: msg.senderName || 'Examinee',
+      role: 'user',
+      createdAt: msg.createdAt,
+      lastLoginAt: msg.createdAt,
+    };
+    void openRecordRecovery(fallbackProfile);
+  };
+
+  const handleConsolidateUserRecords = async () => {
+    if (!recoveryTargetUser) return;
+    if (!user) {
+      setRecoveryError(
+        'Active Firebase Auth session required to write changes. Sign in with Google or Email / Password first.'
+      );
+      return;
+    }
+    setRecoveryApplying(true);
+    setRecoveryError(null);
+    setRecoveryResult(null);
+    try {
+      const res = await recoverAndConsolidateUserRecords(recoveryTargetUser);
+      setRecoveryResult(
+        `Consolidated onto UID ${res.canonicalUid}: ${res.relinkedAttempts} exam attempt(s) re-linked, ${res.mergedBackupCount} cloud backup(s) merged, ${res.migratedRpgProfiles} Arena profile(s) migrated, ${res.cleanedDuplicateProfiles} duplicate profile doc(s) cleaned.`
+      );
+      const refreshed = await inspectUserRecordsForAdmin(recoveryTargetUser);
+      setRecoveryAudit(refreshed);
+      void loadData();
+    } catch (err) {
+      setRecoveryError(err instanceof Error ? err.message : 'Failed to consolidate records.');
+    } finally {
+      setRecoveryApplying(false);
+    }
+  };
+
+  useEffect(() => watchIndividualTopicLocks(setTopicLocksState), []);
+
+  const saveIndividualTopicLocks = async (nextIds: string[]) => {
+    if (!user) {
+      setTopicLocksError(
+        'No active Firebase Auth session (using cached/local profile only). Click "Sign in with Google" or "Email / Password" above to lock or unlock individual topics.'
+      );
+      return;
+    }
+    setTopicLocksSaving(true);
+    setTopicLocksError(null);
+    try {
+      await setLockedTopicIds(nextIds);
+    } catch (err) {
+      const code = errorCode(err);
+      const who = user?.email || profile?.email || 'this account';
+      const offline = code === 'unavailable' || code === 'deadline-exceeded';
+      setTopicLocksError(
+        code === 'write-not-confirmed'
+          ? 'Firestore did not keep the topic locks write — the app_config rule may not be published.'
+          : offline
+          ? `Firestore could not be reached from ${who}, so nothing was saved.`
+          : `Firestore refused the write from ${who} (${code}). That address must be an admin, or the app_config rule has not been published.`
+      );
+    } finally {
+      setTopicLocksSaving(false);
+    }
+  };
+
+  const toggleIndividualTopicLock = async (topicId: string) => {
+    await saveIndividualTopicLocks(toggleTopicLockInList(lockedTopicIds, topicId));
+  };
+
+  const toggleSubjectTopicsLock = async (subject: TopicSubject, shouldLock: boolean) => {
+    await saveIndividualTopicLocks(setSubjectTopicsLockInList(lockedTopicIds, subject, shouldLock));
+  };
+
+  const unlockAllIndividualTopics = async () => {
+    await saveIndividualTopicLocks([]);
+  };
 
   const toggleLiveAccess = async (next: boolean) => {
     if (!user) {
@@ -1081,11 +1211,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
             <span
               title={`By topics: ${
                 topicUnlocked === null ? 'checking' : topicUnlocked ? 'open' : 'locked'
-              } · Multiplayer: ${
+              } · Individual topics locked: ${lockedTopicIds.length} · Multiplayer: ${
                 liveUnlocked === null ? 'checking' : liveUnlocked ? 'open' : 'locked'
               }`}
               className={`px-1.5 py-0.2 rounded-full text-[10px] font-black ${
-                topicUnlocked && liveUnlocked
+                topicUnlocked && liveUnlocked && lockedTopicIds.length === 0
                   ? adminSection === 'features'
                     ? 'bg-emerald-500 text-slate-950'
                     : 'bg-emerald-500/20 text-emerald-300'
@@ -1097,7 +1227,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
               {topicUnlocked === null || liveUnlocked === null
                 ? '…'
                 : topicUnlocked && liveUnlocked
-                ? 'Open'
+                ? lockedTopicIds.length > 0
+                  ? `${lockedTopicIds.length} topic${lockedTopicIds.length === 1 ? '' : 's'} locked`
+                  : 'Open'
                 : topicUnlocked === false && liveUnlocked === false
                 ? 'Locked'
                 : '1 locked'}
@@ -1417,7 +1549,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
 
                   {/* Actions Footer */}
                   <div className="flex items-center justify-between pt-1 border-t border-slate-800/60 flex-wrap gap-2">
-                    <div>
+                    <div className="flex items-center gap-2 flex-wrap">
                       {replyingToId !== msg.id && (
                         <button
                           type="button"
@@ -1429,6 +1561,17 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
                         >
                           <CornerDownRight className="w-3.5 h-3.5" />
                           <span>{msg.adminReply ? 'Edit Reply' : 'Reply'}</span>
+                        </button>
+                      )}
+                      {(msg.senderEmail || msg.userId) && (
+                        <button
+                          type="button"
+                          onClick={() => openRecordRecoveryFromMessage(msg)}
+                          className="px-3 py-1.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/30 text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shadow-sm"
+                          title="Inspect cloud backups, split UIDs, and re-link past exam attempts for this sender"
+                        >
+                          <Database className="w-3.5 h-3.5" />
+                          <span>Check Records</span>
                         </button>
                       )}
                     </div>
@@ -1851,18 +1994,30 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
                         )}
                       </td>
                       <td className="py-3.5 px-4">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSelectedUserForHistory(u.uid);
-                            setAdminSection('activity');
-                          }}
-                          className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-amber-500 hover:text-slate-950 text-slate-300 border border-slate-700 transition-all cursor-pointer flex items-center gap-1.5 font-bold text-[11px]"
-                          title="View detailed feature interaction history & time spent"
-                        >
-                          <History className="w-3.5 h-3.5 text-amber-400" />
-                          <span>{userTotalSeconds > 0 ? formatShortDuration(userTotalSeconds) : '0s'} ({userInteractions.length})</span>
-                        </button>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedUserForHistory(u.uid);
+                              setAdminSection('activity');
+                            }}
+                            className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-amber-500 hover:text-slate-950 text-slate-300 border border-slate-700 transition-all cursor-pointer flex items-center gap-1.5 font-bold text-[11px]"
+                            title="View detailed feature interaction history & time spent"
+                          >
+                            <History className="w-3.5 h-3.5 text-amber-400" />
+                            <span>{userTotalSeconds > 0 ? formatShortDuration(userTotalSeconds) : '0s'} ({userInteractions.length})</span>
+                          </button>
+                          <button
+                            type="button"
+                            data-testid={`roster-records-${u.uid}`}
+                            onClick={() => void openRecordRecovery(u)}
+                            className="px-2.5 py-1.5 rounded-xl bg-cyan-500/10 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/30 transition-all cursor-pointer flex items-center gap-1 font-bold text-[11px]"
+                            title="Inspect study backups, split UIDs, and re-link records"
+                          >
+                            <Database className="w-3.5 h-3.5" />
+                            <span>Records</span>
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -3209,6 +3364,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
           multiplayerReadSource={liveLock?.source ?? null}
           multiplayerReadError={liveLock?.error ?? null}
           onToggleMultiplayer={(next) => void toggleLiveAccess(next)}
+          lockedTopicIds={lockedTopicIds}
+          topicLocksSaving={topicLocksSaving}
+          topicLocksError={topicLocksError}
+          topicLocksReadSource={topicLocksState?.source ?? null}
+          topicLocksReadError={topicLocksState?.error ?? null}
+          onToggleIndividualTopic={(id) => void toggleIndividualTopicLock(id)}
+          onToggleSubjectTopics={(sub, shouldLock) => void toggleSubjectTopicsLock(sub, shouldLock)}
+          onUnlockAllTopics={() => void unlockAllIndividualTopics()}
           awakeningEpoch={awakeningEpoch}
           resettingAwaken={resettingAwaken}
           awakenMessage={awakenMessage}
@@ -3222,6 +3385,156 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
             )
           }
         />
+      )}
+
+      {/* Study Record Audit & Recovery Modal */}
+      {recoveryTargetUser && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4"
+          data-testid="admin-record-recovery-modal"
+          onClick={() => setRecoveryTargetUser(null)}
+        >
+          <div
+            className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-3xl border border-slate-700 bg-slate-900 p-5 sm:p-6 shadow-2xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2 text-cyan-300 text-xs font-bold uppercase tracking-wider">
+                  <Database className="w-4 h-4" />
+                  <span>Study Record Audit &amp; Recovery</span>
+                </div>
+                <h3 className="text-lg font-extrabold text-white mt-1">
+                  {recoveryTargetUser.displayName || 'Examinee'}
+                </h3>
+                <p className="text-xs font-mono text-slate-400 break-all">
+                  {recoveryTargetUser.email || 'No email on profile'}
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close record audit modal"
+                onClick={() => setRecoveryTargetUser(null)}
+                className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {!user && (
+              <div className="p-3 rounded-xl border border-amber-500/40 bg-amber-500/10 text-amber-200 text-xs leading-relaxed">
+                <strong>Cached / local admin preview:</strong> No active Firebase Auth session is signed in right now. Cloud study backups require an authenticated Firebase admin session to inspect or consolidate.
+              </div>
+            )}
+
+            {recoveryLoading ? (
+              <div className="py-8 text-center text-xs text-slate-300 flex flex-col items-center gap-2">
+                <RefreshCw className="w-5 h-5 animate-spin text-cyan-400" />
+                <span>Scanning Firestore profiles, attempts, Arena profiles, and cloud backups…</span>
+              </div>
+            ) : recoveryAudit ? (
+              <div className="space-y-3 text-xs">
+                <div className="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-1.5">
+                  <div className="text-[11px] font-bold text-slate-300">
+                    Canonical UID:{' '}
+                    <span className="font-mono text-cyan-300 break-all">{recoveryAudit.canonicalUid}</span>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+                    <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
+                      <div className="text-[10px] text-slate-400">Split Profile Docs</div>
+                      <div className="text-base font-extrabold text-white">{recoveryAudit.staleUids.length}</div>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
+                      <div className="text-[10px] text-slate-400">Cloud Exam Attempts</div>
+                      <div className="text-base font-extrabold text-white">{recoveryAudit.totalCloudAttempts}</div>
+                      {recoveryAudit.relinkableAttemptsCount > 0 && (
+                        <div className="text-[10px] text-amber-300 font-semibold">
+                          {recoveryAudit.relinkableAttemptsCount} need re-link
+                        </div>
+                      )}
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
+                      <div className="text-[10px] text-slate-400">Cloud Study Backups</div>
+                      <div className="text-base font-extrabold text-white">{recoveryAudit.cloudBackupDocs.length}</div>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
+                      <div className="text-[10px] text-slate-400">Arena Profiles</div>
+                      <div className="text-base font-extrabold text-white">{recoveryAudit.rpgProfileUids.length}</div>
+                    </div>
+                  </div>
+                </div>
+
+                {recoveryAudit.cloudBackupDocs.length > 0 ? (
+                  <div className="space-y-1.5">
+                    <div className="text-[11px] font-bold text-slate-300">Cloud Backup Documents Found</div>
+                    {recoveryAudit.cloudBackupDocs.map((b) => (
+                      <div
+                        key={b.uid}
+                        className="p-3 rounded-xl bg-slate-950/60 border border-slate-800 flex flex-wrap items-center justify-between gap-2"
+                      >
+                        <div>
+                          <div className="font-mono text-[11px] text-cyan-300 break-all">{b.uid}</div>
+                          <div className="text-[10px] text-slate-400">
+                            Updated {b.updatedAt ? new Date(b.updatedAt).toLocaleString() : 'Unknown'}
+                          </div>
+                        </div>
+                        <div className="text-[11px] text-slate-200 font-semibold">
+                          {b.formulaMarksCount} cards · {b.progressSetsCount} probsets · {b.attemptsCount} attempts · {b.drillResultsCount} drills
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-800 text-slate-300 leading-relaxed">
+                    No <span className="font-mono text-cyan-300">userStudyRecords</span> cloud backup exists yet for this account. Prior to v1.29.4, Formula Card marks and Progress Checker sets were stored only in browser localStorage; if the browser storage still holds legacy keys, signing in on that browser now automatically rescues and backs them up to Firestore.
+                  </div>
+                )}
+
+                {recoveryAudit.staleUids.length > 0 && (
+                  <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200 space-y-1">
+                    <div className="font-bold">Duplicate UIDs detected for this email:</div>
+                    <div className="font-mono text-[11px] break-all">
+                      {recoveryAudit.staleUids.join(', ')}
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : null}
+
+            {recoveryError && (
+              <div className="p-3 rounded-xl border border-rose-500/40 bg-rose-500/10 text-rose-200 text-xs">
+                {recoveryError}
+              </div>
+            )}
+            {recoveryResult && (
+              <div className="p-3 rounded-xl border border-emerald-500/40 bg-emerald-500/10 text-emerald-200 text-xs">
+                {recoveryResult}
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-800 flex-wrap">
+              <button
+                type="button"
+                onClick={() => setRecoveryTargetUser(null)}
+                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-300 cursor-pointer"
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                data-testid="consolidate-records-btn"
+                disabled={recoveryApplying || recoveryLoading || !user}
+                onClick={() => void handleConsolidateUserRecords()}
+                className="px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-extrabold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${recoveryApplying ? 'animate-spin' : ''}`} />
+                <span>
+                  {recoveryApplying ? 'Consolidating…' : 'Merge & Re-link All Cloud Records'}
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

@@ -96,6 +96,13 @@ import { loadDifficulty, weightOf } from './data/itemDifficulty';
 import { watchTopicLock } from './data/topicLock';
 import { watchFeatureLock } from './data/featureLocks';
 import { loadAdventurerProfile, recordTrainingPerformance } from './services/arenaProfile';
+import {
+  flushStudyBackup,
+  getKnownAliasUids,
+  reconcileUserRecordsOnAuth,
+  scheduleStudyBackup,
+  STUDY_DATA_DIRTY_EVENT,
+} from './services/studySync';
 
 function CustomBgLayer() {
   const [bg, setBg] = useState<string | null>(null);
@@ -305,12 +312,57 @@ function MainApp() {
     const saved = loadLiveSession();
     if (!saved) return;
     // Someone else's sitting on a shared browser is not ours to offer.
-    if (!belongsTo(saved, activeUser?.uid)) {
+    if (!belongsTo(saved, activeUser?.uid, getKnownAliasUids(activeUser?.uid))) {
       clearLiveSession();
       return;
     }
     setInterrupted(saved);
   }, [authLoading, activeUser, interruptedChecked]);
+
+  // Reconcile legacy localStorage keys, alias UIDs, and cloud backups on auth
+  // so app updates or re-logins never reset or hide user records and history.
+  const reconciledUidRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (authLoading || !activeUser?.uid) return;
+    if (reconciledUidRef.current === activeUser.uid) return;
+    reconciledUidRef.current = activeUser.uid;
+    let cancelled = false;
+    void reconcileUserRecordsOnAuth({
+      uid: activeUser.uid,
+      email: activeUser.email,
+      aliasUids: getKnownAliasUids(activeUser.uid),
+    }).then((res) => {
+      if (cancelled) return;
+      if (res.examAttempts.length > 0) {
+        setAttempts(res.examAttempts);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [authLoading, activeUser?.uid, activeUser?.email]);
+
+  // Schedule cloud backup when study records change and flush before update/unload
+  useEffect(() => {
+    const uid = activeUser?.uid;
+    const email = activeUser?.email;
+    const onDirty = () => {
+      if (uid) scheduleStudyBackup(uid, email);
+    };
+    const onFlush = () => {
+      void flushStudyBackup();
+    };
+    window.addEventListener(STUDY_DATA_DIRTY_EVENT, onDirty);
+    window.addEventListener('ce-flush-before-update', onFlush);
+    window.addEventListener('pagehide', onFlush);
+    window.addEventListener('beforeunload', onFlush);
+    return () => {
+      window.removeEventListener(STUDY_DATA_DIRTY_EVENT, onDirty);
+      window.removeEventListener('ce-flush-before-update', onFlush);
+      window.removeEventListener('pagehide', onFlush);
+      window.removeEventListener('beforeunload', onFlush);
+    };
+  }, [activeUser?.uid, activeUser?.email]);
 
   const handleResumeInterrupted = () => {
     if (!interrupted) return;

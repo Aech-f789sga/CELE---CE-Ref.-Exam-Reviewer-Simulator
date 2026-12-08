@@ -319,6 +319,40 @@ service cloud.firestore {
              data.updatedAt is number;
     }
 
+    function isValidUserStudyRecord(data, userId) {
+      return data.keys().hasAll(['userId', 'version', 'updatedAt']) &&
+             data.keys().hasOnly([
+               'userId', 'userEmail', 'version', 'updatedAt',
+               'cardsActivity', 'progressStore', 'drillResults',
+               'savedDrills', 'itemDifficulty', 'pausedSessions',
+               'examAttempts', 'engCardStatusMap', 'aliasUids',
+               'mediaOmittedLocalOnly'
+             ]) &&
+             data.userId is string && data.userId == userId && data.userId.size() <= 128 &&
+             data.version is number && data.version >= 1 && data.version <= 10 &&
+             data.updatedAt is string && data.updatedAt.size() <= 64 &&
+             (!('userEmail' in data) || (data.userEmail is string && data.userEmail.size() <= 128)) &&
+             (!('cardsActivity' in data) || data.cardsActivity is map) &&
+             (!('progressStore' in data) || data.progressStore is map) &&
+             (!('drillResults' in data) || (data.drillResults is list && data.drillResults.size() <= 600)) &&
+             (!('savedDrills' in data) || (data.savedDrills is list && data.savedDrills.size() <= 24)) &&
+             (!('itemDifficulty' in data) || data.itemDifficulty is map) &&
+             (!('pausedSessions' in data) || (data.pausedSessions is list && data.pausedSessions.size() <= 50)) &&
+             (!('examAttempts' in data) || (data.examAttempts is list && data.examAttempts.size() <= 300)) &&
+             (!('engCardStatusMap' in data) || data.engCardStatusMap is map) &&
+             (!('aliasUids' in data) || (data.aliasUids is list && data.aliasUids.size() <= 30)) &&
+             (!('mediaOmittedLocalOnly' in data) || data.mediaOmittedLocalOnly is bool);
+    }
+
+    // Personal study records backup (Formula Deck, Progress Checker, Drills, Paused Sessions).
+    // Strictly private to the signed-in owner or an administrator.
+    match /userStudyRecords/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create, update: if isValidId(userId) && (isOwner(userId) || isAdmin()) && isValidUserStudyRecord(incoming(), userId);
+      allow delete: if isAdmin();
+    }
+
     // Guild Arena Adventurer RPG Profiles
     match /rpgProfiles/{userId} {
       allow get: if isValidId(userId);

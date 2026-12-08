@@ -58,31 +58,8 @@ import {
   resetTermCardsSession,
 } from '../utils/cardsStorage';
 
-/* -------------------------------------------------------------------------- */
-/* local persistence                                                          */
-/* -------------------------------------------------------------------------- */
-
-const MARK_KEY = 'ce_fc_marks_v1';
-const QUIZ_KEY = 'ce_fc_quiz_stats_v1';
-
 type CardMark = 'known' | 'review';
-
-function readJson<T>(key: string, fallback: T): T {
-  try {
-    const raw = localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as T) : fallback;
-  } catch {
-    return fallback;
-  }
-}
-
-function writeJson(key: string, value: unknown): void {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    /* private mode */
-  }
-}
+const STUDY_RESTORED_EVENT = 'ce-study-records-restored';
 
 /* -------------------------------------------------------------------------- */
 /* theme helpers                                                              */
@@ -210,6 +187,29 @@ const DeckView: React.FC<{ deck: FormulaDeck; base: string; t: ThemeConfig }> = 
   const [browseQuery, setBrowseQuery] = useState('');
   const [copied, setCopied] = useState(false);
   const hasRestoredCard = useRef(false);
+  const hydratedUidRef = useRef<string | undefined>(activeUser?.uid);
+  const skipNextPosSaveRef = useRef(true);
+
+  useEffect(() => {
+    const hydrate = () => {
+      const fresh = loadCardsActivity(activeUser?.uid);
+      skipNextPosSaveRef.current = true;
+      hasRestoredCard.current = false;
+      setCat(fresh.deckActivity.cat || 'all');
+      setFilter(fresh.deckActivity.filter || 'all');
+      setIndex(fresh.deckActivity.index || 0);
+      setMarks((prev) => ({ ...fresh.marks, ...(hydratedUidRef.current === activeUser?.uid ? prev : {}), ...fresh.marks }));
+    };
+
+    if (hydratedUidRef.current !== activeUser?.uid) {
+      hydratedUidRef.current = activeUser?.uid;
+      hydrate();
+    }
+
+    const onRestored = () => hydrate();
+    window.addEventListener(STUDY_RESTORED_EVENT, onRestored);
+    return () => window.removeEventListener(STUDY_RESTORED_EVENT, onRestored);
+  }, [activeUser?.uid]);
 
   const catCards = useMemo(
     () => (cat === 'all' ? deck.cards : deck.cards.filter((c) => c.cat === cat)),
@@ -233,18 +233,19 @@ const DeckView: React.FC<{ deck: FormulaDeck; base: string; t: ThemeConfig }> = 
   useEffect(() => {
     if (!hasRestoredCard.current && pool.length > 0) {
       hasRestoredCard.current = true;
-      if (initialSaved.deckActivity.cardId) {
-        const found = pool.findIndex((c) => c.id === initialSaved.deckActivity.cardId);
+      const latest = loadCardsActivity(activeUser?.uid);
+      if (latest.deckActivity.cardId) {
+        const found = pool.findIndex((c) => c.id === latest.deckActivity.cardId);
         if (found >= 0) {
           setIndex(found);
           return;
         }
       }
-      if (typeof initialSaved.deckActivity.index === 'number' && initialSaved.deckActivity.index < pool.length) {
-        setIndex(initialSaved.deckActivity.index);
+      if (typeof latest.deckActivity.index === 'number' && latest.deckActivity.index < pool.length) {
+        setIndex(latest.deckActivity.index);
       }
     }
-  }, [pool, initialSaved.deckActivity.cardId, initialSaved.deckActivity.index]);
+  }, [pool, activeUser?.uid]);
 
   // Keep the cursor inside the pool whenever the filters change under it.
   useEffect(() => {
@@ -267,8 +268,13 @@ const DeckView: React.FC<{ deck: FormulaDeck; base: string; t: ThemeConfig }> = 
 
   // Persist current card position, category and filter
   useEffect(() => {
+    if (skipNextPosSaveRef.current) {
+      skipNextPosSaveRef.current = false;
+      return;
+    }
+    if (pool.length === 0 && index === 0 && cat === 'all' && filter === 'all') return;
     saveDeckPosition(cat, filter, index, card?.id, activeUser?.uid);
-  }, [cat, filter, index, card?.id, activeUser?.uid]);
+  }, [cat, filter, index, card?.id, pool.length, activeUser?.uid]);
 
   const progress = useMemo(() => {
     let known = 0;
@@ -929,6 +935,9 @@ const QuizView: React.FC<{ book: TermBook; t: ThemeConfig }> = ({ book, t }) => 
 
   /* ---------------- multiple choice ---------------- */
   const hasRestoredMcq = useRef(false);
+  const quizHydratedUidRef = useRef<string | undefined>(activeUser?.uid);
+  const skipNextMcqSaveRef = useRef(true);
+  const skipNextTermCardsSaveRef = useRef(true);
   const [order, setOrder] = useState<number[]>(() => {
     if (initialSaved.mcqActivity && Array.isArray(initialSaved.mcqActivity.order) && initialSaved.mcqActivity.order.length > 0) {
       return initialSaved.mcqActivity.order;
@@ -951,16 +960,18 @@ const QuizView: React.FC<{ book: TermBook; t: ThemeConfig }> = ({ book, t }) => 
     // If not yet restored and saved session matches category, use saved session
     if (!hasRestoredMcq.current) {
       hasRestoredMcq.current = true;
+      const latest = loadCardsActivity(activeUser?.uid);
       if (
-        initialSaved.mcqActivity &&
-        initialSaved.mcqActivity.cat === cat &&
-        Array.isArray(initialSaved.mcqActivity.order) &&
-        initialSaved.mcqActivity.order.length > 0
+        latest.mcqActivity &&
+        latest.mcqActivity.cat === cat &&
+        Array.isArray(latest.mcqActivity.order) &&
+        latest.mcqActivity.order.length > 0
       ) {
-        setOrder(initialSaved.mcqActivity.order);
-        setPos(Math.min(initialSaved.mcqActivity.pos ?? 0, initialSaved.mcqActivity.order.length - 1));
-        setScore(initialSaved.mcqActivity.score ?? { right: 0, wrong: 0 });
-        setMissed(initialSaved.mcqActivity.missed ?? []);
+        skipNextMcqSaveRef.current = true;
+        setOrder(latest.mcqActivity.order);
+        setPos(Math.min(latest.mcqActivity.pos ?? 0, latest.mcqActivity.order.length - 1));
+        setScore(latest.mcqActivity.score ?? { right: 0, wrong: 0 });
+        setMissed(latest.mcqActivity.missed ?? []);
         return;
       }
     }
@@ -974,10 +985,14 @@ const QuizView: React.FC<{ book: TermBook; t: ThemeConfig }> = ({ book, t }) => 
       setScore({ right: 0, wrong: 0 });
       setMissed([]);
     }
-  }, [poolIdx, seed]);
+  }, [poolIdx, seed, cat, activeUser?.uid]);
 
   // Persist MCQ state on progress updates
   useEffect(() => {
+    if (skipNextMcqSaveRef.current) {
+      skipNextMcqSaveRef.current = false;
+      return;
+    }
     if (order.length > 0) {
       saveMcqQuizState(
         {
@@ -1048,17 +1063,19 @@ const QuizView: React.FC<{ book: TermBook; t: ThemeConfig }> = ({ book, t }) => 
   useEffect(() => {
     if (!hasRestoredCards.current) {
       hasRestoredCards.current = true;
+      const latest = loadCardsActivity(activeUser?.uid);
       if (
-        initialSaved.termCardsActivity &&
-        initialSaved.termCardsActivity.cat === cat &&
-        Array.isArray(initialSaved.termCardsActivity.queue) &&
-        initialSaved.termCardsActivity.queue.length > 0
+        latest.termCardsActivity &&
+        latest.termCardsActivity.cat === cat &&
+        Array.isArray(latest.termCardsActivity.queue) &&
+        latest.termCardsActivity.queue.length > 0
       ) {
-        setQueue(initialSaved.termCardsActivity.queue);
-        setQpos(Math.min(initialSaved.termCardsActivity.qpos ?? 0, initialSaved.termCardsActivity.queue.length - 1));
-        setDir(initialSaved.termCardsActivity.dir || 'term');
-        setKnown(new Set(initialSaved.termCardsActivity.known || []));
-        setReview(new Set(initialSaved.termCardsActivity.review || []));
+        skipNextTermCardsSaveRef.current = true;
+        setQueue(latest.termCardsActivity.queue);
+        setQpos(Math.min(latest.termCardsActivity.qpos ?? 0, latest.termCardsActivity.queue.length - 1));
+        setDir(latest.termCardsActivity.dir || 'term');
+        setKnown(new Set(latest.termCardsActivity.known || []));
+        setReview(new Set(latest.termCardsActivity.review || []));
         return;
       }
     }
@@ -1070,10 +1087,49 @@ const QuizView: React.FC<{ book: TermBook; t: ThemeConfig }> = ({ book, t }) => 
       setKnown(new Set());
       setReview(new Set());
     }
-  }, [poolIdx, seed]);
+  }, [poolIdx, seed, cat, activeUser?.uid]);
+
+  useEffect(() => {
+    const hydrateQuiz = () => {
+      const fresh = loadCardsActivity(activeUser?.uid);
+      skipNextMcqSaveRef.current = true;
+      skipNextTermCardsSaveRef.current = true;
+      hasRestoredMcq.current = false;
+      hasRestoredCards.current = false;
+      setMode(fresh.quizMode || 'mcq');
+      const nextCat = fresh.mcqActivity?.cat || fresh.termCardsActivity?.cat || 'all';
+      setCat(nextCat);
+      if (fresh.mcqActivity && Array.isArray(fresh.mcqActivity.order) && fresh.mcqActivity.order.length > 0) {
+        setOrder(fresh.mcqActivity.order);
+        setPos(Math.min(fresh.mcqActivity.pos ?? 0, fresh.mcqActivity.order.length - 1));
+        setScore(fresh.mcqActivity.score ?? { right: 0, wrong: 0 });
+        setMissed(fresh.mcqActivity.missed ?? []);
+      }
+      if (fresh.termCardsActivity && Array.isArray(fresh.termCardsActivity.queue)) {
+        setQueue(fresh.termCardsActivity.queue);
+        setQpos(Math.min(fresh.termCardsActivity.qpos ?? 0, Math.max(0, fresh.termCardsActivity.queue.length - 1)));
+        setDir(fresh.termCardsActivity.dir || 'term');
+        setKnown(new Set(fresh.termCardsActivity.known || []));
+        setReview(new Set(fresh.termCardsActivity.review || []));
+      }
+    };
+
+    if (quizHydratedUidRef.current !== activeUser?.uid) {
+      quizHydratedUidRef.current = activeUser?.uid;
+      hydrateQuiz();
+    }
+
+    const onRestored = () => hydrateQuiz();
+    window.addEventListener(STUDY_RESTORED_EVENT, onRestored);
+    return () => window.removeEventListener(STUDY_RESTORED_EVENT, onRestored);
+  }, [activeUser?.uid]);
 
   // Persist flashcards changes
   useEffect(() => {
+    if (skipNextTermCardsSaveRef.current) {
+      skipNextTermCardsSaveRef.current = false;
+      return;
+    }
     if (queue.length > 0 || known.size > 0 || review.size > 0) {
       saveTermCardsState(
         {
@@ -1689,7 +1745,19 @@ export const FormulaCardsHub: React.FC<FormulaCardsHubProps> = ({ onOpenDonation
   const { user, profile, openAuthModal } = useAuth();
   const activeUser = profile || user;
 
-  const [tab, setTab] = useState<Tab>('quiz');
+  const [tab, setTab] = useState<Tab>(() => loadCardsActivity(activeUser?.uid).activeTab || 'quiz');
+  const userPickedTabRef = useRef(false);
+
+  useEffect(() => {
+    const syncTab = () => {
+      if (userPickedTabRef.current) return;
+      const saved = loadCardsActivity(activeUser?.uid).activeTab;
+      if (saved) setTab(saved);
+    };
+    syncTab();
+    window.addEventListener(STUDY_RESTORED_EVENT, syncTab);
+    return () => window.removeEventListener(STUDY_RESTORED_EVENT, syncTab);
+  }, [activeUser?.uid]);
 
   useEffect(() => {
     if (!onActivityChange) return;
@@ -1699,6 +1767,7 @@ export const FormulaCardsHub: React.FC<FormulaCardsHubProps> = ({ onOpenDonation
   }, [tab, onActivityChange]);
 
   const handleTabChange = (nextTab: Tab) => {
+    userPickedTabRef.current = true;
     setTab(nextTab);
     saveCardsActivity({ activeTab: nextTab }, activeUser?.uid);
   };

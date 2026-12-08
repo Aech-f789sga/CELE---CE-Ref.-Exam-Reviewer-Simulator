@@ -29,6 +29,7 @@ function storageKey(ownerId?: string): string {
 function notify(): void {
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent(EVENT_NAME));
+    window.dispatchEvent(new CustomEvent('ce-study-data-dirty'));
   }
 }
 

@@ -7,11 +7,13 @@
  * host who spends two minutes choosing topics still gets a fresh draw, and a
  * "surprise" room is not decided before everyone has arrived.
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Check, Copy, Loader2, LogOut, Play, Users, Wifi } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { startRoom } from '../services/liveRooms';
 import { buildLivePaper, expectedItemCount, termDecks } from '../data/livePaper';
+import { watchIndividualTopicLocks } from '../data/topicLocks';
 import { isPlayerStale, roomTitle, type LivePlayer, type LiveRoom } from '../data/liveRoom';
 import { topicName } from './LiveHub';
 
@@ -23,13 +25,18 @@ interface Props {
 }
 
 export function LiveLobby({ room, players, uid, onLeave }: Props) {
+  const { isAdmin } = useAuth();
   const { themeConfig } = useTheme();
   const [starting, setStarting] = useState(false);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [lockedTopicIds, setLockedTopicIds] = useState<string[]>([]);
+
+  useEffect(() => watchIndividualTopicLocks((state) => setLockedTopicIds(state.lockedTopicIds)), []);
+  const excludedTopicIds = isAdmin ? [] : lockedTopicIds;
 
   const isHost = room.hostId === uid;
-  const draw = expectedItemCount(room.config);
+  const draw = expectedItemCount(room.config, excludedTopicIds);
   const activePlayers = players.filter((p) => !isPlayerStale(p));
   const canStart = isHost && activePlayers.length >= (room.mode === 'versus' ? 2 : 1);
 
@@ -48,9 +55,9 @@ export function LiveLobby({ room, players, uid, onLeave }: Props) {
     setStarting(true);
     setError(null);
     try {
-      const paper = buildLivePaper(room.config);
+      const paper = buildLivePaper(room.config, Math.random, excludedTopicIds);
       if (paper.length === 0) {
-        setError('That configuration draws no items. Try another topic or paper.');
+        setError('That configuration draws no items (or selected topics are currently locked). Try another topic or paper.');
         return;
       }
       await startRoom(room.code, paper.map((q) => q.id), room.config.durationSeconds);

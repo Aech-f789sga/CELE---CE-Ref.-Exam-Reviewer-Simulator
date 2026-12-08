@@ -3,20 +3,20 @@
   "releases": [
     {
       "version": "1.29.4",
-      "date": "2026-12-07",
-      "title": "Reinforced Concrete Design: every figure now carries its dimensions",
+      "date": "2026-12-08",
+      "title": "Note photo editing, per-topic locks, and protected study history",
       "changes": [
         {
-          "kind": "fixed",
-          "text": "All 45 drawings in Reinforced Concrete Design were cropped too tight and lost the labels the questions ask you to use — the L and s of a floor framing plan, the B of a footing, the d-c-c-d spacing under a pile cap, the axis numbers of an interaction diagram. The old crops were cut around the darkest ink only, which is why a dimension letter or an arrowhead could fall outside the frame. Every one is re-cut from the page at full resolution, so the label is on screen and its stroke is sharp."
+          "kind": "new",
+          "text": "Progress Checker notes now let you click any pasted photo and choose Edit photo to crop, rotate, flip, adjust brightness/contrast or B&W scan mode, draw highlights or annotations, and resize it cleanly."
         },
         {
-          "kind": "fixed",
-          "text": "Two figures that need a second view now have it: Situation 57's pile cap was showing the footing elevation with the plan cut off underneath, and Situation 61's plan was missing the row of spacing dimensions along its bottom edge."
+          "kind": "new",
+          "text": "Admins can now lock or unlock individual topics (or whole subjects) inside Drills by Topic, synced live across solo topic drills and multiplayer rooms."
         },
         {
-          "kind": "fixed",
-          "text": "Where a description column runs alongside a drawing, the crop no longer carries the tail of a sentence down its left edge — Situation 5 and Situation 7 were the visible offenders."
+          "kind": "improved",
+          "text": "Formula Card marks, Progress Checker sets and notes, saved drills, and paused sittings are now automatically backed up to your cloud account, rescued from legacy local storage keys on load, and flushed before app updates reload."
         }
       ]
     },

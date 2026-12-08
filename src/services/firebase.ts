@@ -314,22 +314,36 @@ export function getUsernameChangeCooldown(lastChangedAt?: string): {
  * learner signing in must still get a working session. Failing to delete a
  * stray copy leaves it behind, but never produces a new one.
  */
+function persistAliasUidsLocally(canonicalUid: string, aliases: readonly string[]): void {
+  try {
+    const safe = sanitizeDocId(canonicalUid);
+    const key = `ce_board_alias_uids_v1_${safe}`;
+    const raw = localStorage.getItem(key);
+    const prev = raw ? (JSON.parse(raw) as unknown) : [];
+    const list = Array.isArray(prev) ? prev.filter((v): v is string => typeof v === 'string') : [];
+    const merged = Array.from(new Set([...list, ...aliases.filter(Boolean)]));
+    localStorage.setItem(key, JSON.stringify(merged));
+  } catch {
+    // ignore storage errors
+  }
+}
+
 async function consolidateProfiles(
   email: string,
   preferredUid: string,
   fallbackRole: 'admin' | 'user'
-): Promise<{ uid: string; role: 'admin' | 'user'; createdAt?: string }> {
+): Promise<{ uid: string; role: 'admin' | 'user'; createdAt?: string; aliasUids: string[] }> {
   const norm = email.trim().toLowerCase();
-  if (!norm) return { uid: preferredUid, role: fallbackRole };
+  if (!norm) return { uid: preferredUid, role: fallbackRole, aliasUids: [preferredUid] };
 
   let docs: UserProfile[] = [];
   try {
     const snap = await getDocs(query(collection(db, 'users'), where('email', '==', norm)));
     docs = snap.docs.map((d) => d.data() as UserProfile);
   } catch {
-    return { uid: preferredUid, role: fallbackRole };
+    return { uid: preferredUid, role: fallbackRole, aliasUids: [preferredUid] };
   }
-  if (docs.length === 0) return { uid: preferredUid, role: fallbackRole };
+  if (docs.length === 0) return { uid: preferredUid, role: fallbackRole, aliasUids: [preferredUid] };
 
   const preferred = docs.find((d) => d.uid === preferredUid);
   const canonical =
@@ -345,13 +359,36 @@ async function consolidateProfiles(
     .filter((v): v is string => Boolean(v))
     .sort()[0];
 
+  const aliasUids = Array.from(new Set([canonical.uid, preferredUid, ...docs.map((d) => d.uid)]));
+  persistAliasUidsLocally(canonical.uid, aliasUids);
+
+  const staleUids = docs.map((d) => d.uid).filter((u) => u && u !== canonical.uid);
+  if (staleUids.length > 0) {
+    // Best-effort migration of RPG profile & cloud study backup before removing stale user docs
+    try {
+      const canonicalRpgRef = doc(db, 'rpgProfiles', sanitizeDocId(canonical.uid));
+      const canonicalRpgSnap = await getDoc(canonicalRpgRef);
+      if (!canonicalRpgSnap.exists()) {
+        for (const staleUid of staleUids) {
+          const staleRpg = await getDoc(doc(db, 'rpgProfiles', sanitizeDocId(staleUid))).catch(() => null);
+          if (staleRpg?.exists()) {
+            await setDoc(canonicalRpgRef, { ...staleRpg.data(), uid: sanitizeDocId(canonical.uid) }, { merge: true }).catch(() => undefined);
+            break;
+          }
+        }
+      }
+    } catch {
+      // ignore if unprivileged
+    }
+  }
+
   for (const stale of docs) {
     if (stale.uid === canonical.uid) continue;
     await deleteDoc(doc(db, 'admins', stale.uid)).catch(() => undefined);
     await deleteDoc(doc(db, 'users', stale.uid)).catch(() => undefined);
   }
 
-  return { uid: canonical.uid, role, createdAt };
+  return { uid: canonical.uid, role, createdAt, aliasUids };
 }
 
 export async function syncUserProfile(fbUser: FirebaseUser): Promise<UserProfile> {
@@ -609,7 +646,7 @@ export async function recordExamAttempt(attempt: {
     ...attempt,
     id: safeId,
     userId: sanitizeDocId(attempt.userId),
-    userEmail: attempt.userEmail || '',
+    userEmail: (attempt.userEmail || '').trim().toLowerCase(),
     isInteractive: attempt.isInteractive ?? false,
   };
   await setDoc(doc(db, 'examAttempts', safeId), docData, { merge: true });
@@ -617,7 +654,9 @@ export async function recordExamAttempt(attempt: {
 
 export async function fetchExamAttempts(
   userId?: string,
-  includeAll = true
+  includeAll = true,
+  userEmail?: string,
+  aliasUids: readonly string[] = []
 ): Promise<CloudExamAttempt[]> {
   const snap = await getDocs(collection(db, 'examAttempts'));
   let rows = snap.docs.map((d) => {
@@ -628,9 +667,15 @@ export async function fetchExamAttempts(
       userEmail: data.userEmail || '',
     };
   });
-  if (!includeAll && userId) {
-    const safeUid = sanitizeDocId(userId);
-    rows = rows.filter((r) => r.userId === safeUid || r.userId === userId);
+  if (!includeAll && (userId || userEmail)) {
+    const safeUid = userId ? sanitizeDocId(userId) : '';
+    const normEmail = (userEmail || '').trim().toLowerCase();
+    const uidSet = new Set([userId, safeUid, ...aliasUids].filter(Boolean));
+    rows = rows.filter(
+      (r) =>
+        uidSet.has(r.userId) ||
+        (normEmail && r.userEmail.trim().toLowerCase() === normEmail)
+    );
   }
   return rows.sort(
     (a, b) => new Date(b.completedAt).getTime() - new Date(a.completedAt).getTime()

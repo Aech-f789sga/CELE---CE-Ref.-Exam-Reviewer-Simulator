@@ -142,12 +142,15 @@ export function UpdatePrompt({ onOpenChangelog }: Props) {
 
   const reloadNow = useCallback(() => {
     stopWaiting();
-    window.location.reload();
+    window.dispatchEvent(new CustomEvent('ce-flush-before-update'));
+    window.setTimeout(() => window.location.reload(), 180);
   }, [stopWaiting]);
 
   const apply = useCallback(() => {
     if (busy) return;
     setBusy(true);
+
+    window.dispatchEvent(new CustomEvent('ce-flush-before-update'));
 
     const reg = regRef.current;
     const previous = reg?.active ?? null;

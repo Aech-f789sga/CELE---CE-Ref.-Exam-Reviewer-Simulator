@@ -45,6 +45,9 @@ export function getStoredAttempts(): ExamAttempt[] {
 function writeAttempts(list: ExamAttempt[]): void {
   try {
     localStorage.setItem(ATTEMPTS_STORAGE_KEY, JSON.stringify(list));
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('ce-study-data-dirty'));
+    }
   } catch {
     // ignore storage errors
   }
@@ -199,6 +202,9 @@ export function savePausedSession(session: PausedExamSession): void {
   const existing = getAllPausedSessions().filter((s) => (s.id || s.key) !== key);
   try {
     localStorage.setItem(PAUSED_SESSIONS_STORAGE_KEY, JSON.stringify([normalized, ...existing]));
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('ce-study-data-dirty'));
+    }
   } catch {
     // ignore storage errors
   }
@@ -224,6 +230,9 @@ export function deletePausedSession(
   );
   try {
     localStorage.setItem(PAUSED_SESSIONS_STORAGE_KEY, JSON.stringify(kept));
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('ce-study-data-dirty'));
+    }
   } catch {
     // ignore
   }

@@ -57,6 +57,7 @@ import {
   topicIsUnkeyed,
 } from '../data/livePaper';
 import { TOPICS, topicCount } from '../data/topicBanks';
+import { watchIndividualTopicLocks } from '../data/topicLocks';
 import { ALL_MONTHS, ALL_YEARS } from '../data/questionBankManager';
 import { loadTermBook } from '../services/formulaCards';
 import type { ExamMonth, ReferenceSource, SubjectArea } from '../types/exam';
@@ -96,7 +97,7 @@ function defaultConfig(): RoomConfig {
 }
 
 export function LiveHub({ onJoined, onExit, adventurerProfile, onOpenSanctum }: Props) {
-  const { user, profile, loading: authLoading } = useAuth();
+  const { user, profile, isAdmin, loading: authLoading } = useAuth();
   const { themeConfig } = useTheme();
   const [tab, setTab] = useState<'create' | 'join'>('create');
 
@@ -105,6 +106,11 @@ export function LiveHub({ onJoined, onExit, adventurerProfile, onOpenSanctum }: 
   const [config, setConfig] = useState<RoomConfig>(defaultConfig);
   /** Definition decks for the term picker; empty until the book is loaded. */
   const [decks, setDecks] = useState(() => termDecks());
+  const [lockedTopicIds, setLockedTopicIds] = useState<string[]>([]);
+
+  useEffect(() => watchIndividualTopicLocks((state) => setLockedTopicIds(state.lockedTopicIds)), []);
+
+  const lockedTopicSet = useMemo(() => new Set(lockedTopicIds), [lockedTopicIds]);
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -142,9 +148,18 @@ export function LiveHub({ onJoined, onExit, adventurerProfile, onOpenSanctum }: 
     void loadPublic();
   }, [tab]);
 
+  useEffect(() => {
+    if (isAdmin || lockedTopicIds.length === 0) return;
+    setConfig((cur) => {
+      const nextIds = cur.topicIds.filter((id) => !lockedTopicSet.has(id));
+      return nextIds.length === cur.topicIds.length ? cur : { ...cur, topicIds: nextIds };
+    });
+  }, [isAdmin, lockedTopicIds, lockedTopicSet]);
+
   const patch = (next: Partial<RoomConfig>) => setConfig((cur) => ({ ...cur, ...next }));
 
   const toggleTopic = (id: string) => {
+    if (!isAdmin && lockedTopicSet.has(id)) return;
     setConfig((cur) => ({
       ...cur,
       topicIds: cur.topicIds.includes(id)
@@ -196,7 +211,7 @@ export function LiveHub({ onJoined, onExit, adventurerProfile, onOpenSanctum }: 
       (!adventurerProfile.hasSelectedBuild || !adventurerProfile.hasReceivedBlessing)
   );
 
-  const drawCount = expectedItemCount(config);
+  const drawCount = expectedItemCount(config, isAdmin ? [] : lockedTopicIds);
   const canCreate =
     !busy &&
     Boolean(uid) &&
@@ -545,30 +560,52 @@ export function LiveHub({ onJoined, onExit, adventurerProfile, onOpenSanctum }: 
                   <div className="grid gap-1.5 sm:grid-cols-2">
                     {topics.map((t) => {
                       const on = config.topicIds.includes(t.id);
+                      const isLocked = lockedTopicSet.has(t.id);
+                      const lockedForUser = !isAdmin && isLocked;
                       return (
                         <button
                           key={t.id}
                           type="button"
+                          disabled={lockedForUser}
                           onClick={() => toggleTopic(t.id)}
                           aria-pressed={on}
-                          className="flex items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-left text-[11.5px] transition-colors cursor-pointer"
+                          title={lockedForUser ? 'Locked by the admin' : isLocked ? 'Locked for reviewees (admin access)' : undefined}
+                          className={`flex items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-left text-[11.5px] transition-colors ${
+                            lockedForUser ? 'opacity-55 cursor-not-allowed' : 'cursor-pointer'
+                          }`}
                           style={
-                            on
+                            lockedForUser
                               ? {
-                                  borderColor: themeConfig.accent,
-                                  backgroundColor: themeConfig.accentBadge,
-                                  color: themeConfig.accent,
+                                  borderColor: 'rgba(244, 63, 94, 0.4)',
+                                  backgroundColor: 'rgba(244, 63, 94, 0.08)',
+                                  color: themeConfig.textMuted,
                                 }
-                              : {
-                                  borderColor: themeConfig.border,
-                                  backgroundColor: themeConfig.bgCardSubtle,
-                                  color: themeConfig.textPrimary,
-                                }
+                              : on
+                                ? {
+                                    borderColor: themeConfig.accent,
+                                    backgroundColor: themeConfig.accentBadge,
+                                    color: themeConfig.accent,
+                                  }
+                                : {
+                                    borderColor: themeConfig.border,
+                                    backgroundColor: themeConfig.bgCardSubtle,
+                                    color: themeConfig.textPrimary,
+                                  }
                           }
                         >
-                          <span className="font-medium">{t.name}</span>
-                          <span className="font-tech-mono text-[10px]" style={{ color: themeConfig.textMuted }}>
-                            {topicCount(t.id)}
+                          <span className="flex items-center gap-1.5 font-medium min-w-0">
+                            {isLocked && <Lock className="h-3 w-3 shrink-0 text-rose-400" />}
+                            <span className="truncate">{t.name}</span>
+                          </span>
+                          <span className="flex items-center gap-1.5 shrink-0">
+                            {isLocked && (
+                              <span className="rounded px-1 py-0.5 text-[8px] font-black uppercase border border-rose-500/45 text-rose-400">
+                                Locked
+                              </span>
+                            )}
+                            <span className="font-tech-mono text-[10px]" style={{ color: themeConfig.textMuted }}>
+                              {topicCount(t.id)}
+                            </span>
                           </span>
                         </button>
                       );

@@ -146,9 +146,14 @@ export function clearLiveSession(): void {
  * brief window before Firebase restored their session must not lose the paper,
  * and a guest sitting has no owner to compare against.
  */
-export function belongsTo(session: LiveSession, uid?: string): boolean {
+export function belongsTo(
+  session: LiveSession,
+  uid?: string,
+  aliasUids: readonly string[] = []
+): boolean {
   if (!session.ownerId || !uid) return true;
-  return session.ownerId === uid;
+  if (session.ownerId === uid) return true;
+  return aliasUids.includes(session.ownerId);
 }
 
 /** Whole seconds since the last write, never negative. */

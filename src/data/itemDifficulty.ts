@@ -101,6 +101,9 @@ export function loadDifficulty(ownerId?: string): DifficultyMap {
 export function saveDifficulty(map: DifficultyMap, ownerId?: string): void {
   try {
     localStorage.setItem(storageKey(ownerId), JSON.stringify(map));
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('ce-study-data-dirty', { detail: { uid: ownerId || null } }));
+    }
   } catch {
     /* the rating is already live in memory; losing it on reload is survivable */
   }

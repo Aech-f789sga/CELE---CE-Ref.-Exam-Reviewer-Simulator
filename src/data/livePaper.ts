@@ -74,20 +74,25 @@ function shuffle<T>(items: T[], rng: () => number): T[] {
  * subject, a paper that was removed from the bank — so the caller can refuse to
  * start rather than opening a room on nothing.
  */
-export function buildLivePaper(config: RoomConfig, rng: () => number = Math.random): Question[] {
+export function buildLivePaper(
+  config: RoomConfig,
+  rng: () => number = Math.random,
+  excludedTopicIds: readonly string[] = []
+): Question[] {
   if (config.kind === 'terms') {
     return buildTermRoomPaper(config, rng);
   }
 
   if (config.kind === 'drill') {
-    const pool = playableTopics();
+    const excluded = new Set(excludedTopicIds);
+    const pool = playableTopics().filter((t) => !excluded.has(t.id));
     if (pool.length === 0) return [];
 
     let chosen: string[];
     if (config.surprise) {
       chosen = shuffle(pool.map((t) => t.id), rng).slice(0, SURPRISE_TOPIC_COUNT);
     } else {
-      // Honour the host's order, and drop anything unkeyed that slipped in.
+      // Honour the host's order, and drop anything unkeyed or locked that slipped in.
       chosen = config.topicIds.filter((id) => pool.some((t) => t.id === id));
     }
     if (chosen.length === 0) return [];
@@ -144,14 +149,19 @@ export function resolveRoomQuestions(room: {
  * one yet, so the honest answer is the size of a typical paper rather than a
  * number that would change the moment they press Start.
  */
-export function expectedItemCount(config: RoomConfig): number {
+export function expectedItemCount(
+  config: RoomConfig,
+  excludedTopicIds: readonly string[] = []
+): number {
   if (config.kind === 'terms') {
     return expectedTermItemCount(config);
   }
   if (config.kind === 'drill') {
+    const excluded = new Set(excludedTopicIds);
+    const pool = playableTopics().filter((t) => !excluded.has(t.id));
     const topics = config.surprise
-      ? playableTopics().slice(0, SURPRISE_TOPIC_COUNT)
-      : playableTopics().filter((t) => config.topicIds.includes(t.id));
+      ? pool.slice(0, SURPRISE_TOPIC_COUNT)
+      : pool.filter((t) => config.topicIds.includes(t.id));
     return topics.reduce((sum, t) => sum + Math.min(config.perTopic, topicCount(t.id)), 0);
   }
   if (config.surprise) {

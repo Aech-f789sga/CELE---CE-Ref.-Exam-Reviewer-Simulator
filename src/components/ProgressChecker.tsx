@@ -1477,14 +1477,29 @@ export function ProgressChecker({
   const trashZoneRef = useRef<HTMLDivElement | null>(null);
 
   const loadedFor = useRef<string | null>(ownerId);
+  const skipNextSaveRef = useRef(false);
   useEffect(() => {
     if (loadedFor.current !== ownerId) {
       loadedFor.current = ownerId;
+      skipNextSaveRef.current = true;
       setStore(loadProgress(ownerId));
+      return;
+    }
+    if (skipNextSaveRef.current) {
+      skipNextSaveRef.current = false;
       return;
     }
     saveProgress(ownerId, store);
   }, [ownerId, store]);
+
+  useEffect(() => {
+    const onRestored = () => {
+      skipNextSaveRef.current = true;
+      setStore(loadProgress(ownerId));
+    };
+    window.addEventListener('ce-study-records-restored', onRestored);
+    return () => window.removeEventListener('ce-study-records-restored', onRestored);
+  }, [ownerId]);
 
   const palette: ProgressPalette = {
     text: themeConfig.textPrimary,
