@@ -17,8 +17,14 @@ import { useAuth } from '../context/AuthContext';
 import {
   sendMessageToAdmin,
   fetchUserMessagesBySender,
+  replyToUserAdminMessage,
   UserAdminMessage,
 } from '../services/firebase';
+import {
+  hasAnyAdminReply,
+  normalizeMessageThread,
+  sortMessagesByLatestActivity,
+} from '../utils/messageThreads';
 
 interface ContactAdminModalProps {
   isOpen: boolean;
@@ -55,6 +61,10 @@ export const ContactAdminModal: React.FC<ContactAdminModalProps> = ({
   // My sent messages list
   const [myMessages, setMyMessages] = useState<UserAdminMessage[]>([]);
   const [loadingMyMessages, setLoadingMyMessages] = useState<boolean>(false);
+  const [replyingThreadId, setReplyingThreadId] = useState<string | null>(null);
+  const [followUpText, setFollowUpText] = useState<string>('');
+  const [sendingFollowUp, setSendingFollowUp] = useState<boolean>(false);
+  const [followUpError, setFollowUpError] = useState<string | null>(null);
 
   useEffect(() => {
     if (isOpen && activeUser) {
@@ -112,6 +122,34 @@ export const ContactAdminModal: React.FC<ContactAdminModalProps> = ({
     setMessage('');
     setSubmitted(false);
     setErrorMsg(null);
+  };
+
+  const handleSendFollowUp = async (msg: UserAdminMessage) => {
+    const trimmed = followUpText.trim();
+    if (!trimmed) return;
+    if (!user) {
+      setFollowUpError('Please sign in with Google or Email / Password to reply in an existing thread.');
+      return;
+    }
+    setSendingFollowUp(true);
+    setFollowUpError(null);
+    try {
+      const updated = await replyToUserAdminMessage(msg, {
+        senderRole: 'user',
+        senderName: activeUser?.displayName || msg.senderName || 'Examinee',
+        text: trimmed,
+      });
+      setMyMessages((prev) =>
+        sortMessagesByLatestActivity(prev.map((m) => (m.id === msg.id ? updated : m)))
+      );
+      setReplyingThreadId(null);
+      setFollowUpText('');
+    } catch (err) {
+      console.error('Failed to send follow-up reply:', err);
+      setFollowUpError('Could not send your follow-up right now. Please try again.');
+    } finally {
+      setSendingFollowUp(false);
+    }
   };
 
   return (
@@ -192,7 +230,7 @@ export const ContactAdminModal: React.FC<ContactAdminModalProps> = ({
               }`}
             >
               <Inbox className="w-3.5 h-3.5" />
-              <span>Replies {myMessages.some((m) => m.adminReply) && '•'}</span>
+              <span>Replies {myMessages.some((m) => hasAnyAdminReply(m)) && '•'}</span>
             </button>
           )}
         </div>
@@ -216,7 +254,7 @@ export const ContactAdminModal: React.FC<ContactAdminModalProps> = ({
                     </p>
                   </div>
 
-                  <div className="pt-2 flex items-center justify-center gap-3">
+                  <div className="pt-2 flex items-center justify-center flex-wrap gap-2.5">
                     <button
                       type="button"
                       onClick={handleReset}
@@ -224,6 +262,18 @@ export const ContactAdminModal: React.FC<ContactAdminModalProps> = ({
                     >
                       Send Another Message
                     </button>
+                    {activeUser && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSubmitted(false);
+                          setActiveTab('my_messages');
+                        }}
+                        className="px-4 py-2 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 border border-cyan-500/40 text-xs font-bold transition-colors cursor-pointer"
+                      >
+                        View in Replies
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={onClose}
@@ -254,7 +304,7 @@ export const ContactAdminModal: React.FC<ContactAdminModalProps> = ({
                         placeholder="e.g. Engr. Juan Dela Cruz"
                         value={senderName}
                         onChange={(e) => setSenderName(e.target.value)}
-                        className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-amber-400 transition-colors"
+                        className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-amber-400 transition-colors"
                       />
                     </div>
 
@@ -267,7 +317,7 @@ export const ContactAdminModal: React.FC<ContactAdminModalProps> = ({
                         placeholder="e.g. juan@example.com"
                         value={senderEmail}
                         onChange={(e) => setSenderEmail(e.target.value)}
-                        className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-amber-400 transition-colors"
+                        className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-amber-400 transition-colors"
                       />
                     </div>
                   </div>
@@ -286,7 +336,7 @@ export const ContactAdminModal: React.FC<ContactAdminModalProps> = ({
                           setActiveTab('donation');
                         }
                       }}
-                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white focus:outline-none focus:border-amber-400 transition-colors"
+                      className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white focus:outline-none focus:border-amber-400 transition-colors"
                     >
                       <option value="Question Bank Request">Question Bank / Topic Addition Request</option>
                       <option value="Bug Report">Bug Report / Technical Correction</option>
@@ -307,7 +357,7 @@ export const ContactAdminModal: React.FC<ContactAdminModalProps> = ({
                       placeholder="e.g. Request for additional 2024 November PSAD solutions"
                       value={subject}
                       onChange={(e) => setSubject(e.target.value)}
-                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-amber-400 transition-colors"
+                      className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-amber-400 transition-colors"
                     />
                   </div>
 
@@ -322,7 +372,7 @@ export const ContactAdminModal: React.FC<ContactAdminModalProps> = ({
                       placeholder="Describe your request, problem statement, suggestions, or notes for the admin..."
                       value={message}
                       onChange={(e) => setMessage(e.target.value)}
-                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-amber-400 transition-colors resize-none leading-relaxed"
+                      className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-amber-400 transition-colors resize-none leading-relaxed"
                     />
                   </div>
 
@@ -485,66 +535,169 @@ export const ContactAdminModal: React.FC<ContactAdminModalProps> = ({
                 </div>
               ) : (
                 <div className="space-y-3 max-h-[420px] overflow-y-auto pr-1">
-                  {myMessages.map((msg) => (
-                    <div
-                      key={msg.id}
-                      className="p-3.5 rounded-xl border border-slate-800 bg-slate-950/60 space-y-2"
-                    >
-                      <div className="flex items-center justify-between gap-2 flex-wrap">
-                        <div className="flex items-center gap-1.5">
-                          <span
-                            className={`px-2 py-0.5 rounded text-[9px] font-bold ${
-                              msg.status === 'resolved'
-                                ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
-                                : msg.status === 'read'
-                                ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/30'
-                                : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
-                            }`}
-                          >
-                            {msg.status.toUpperCase()}
-                          </span>
-                          <span className="text-[10px] text-slate-400 font-mono">
-                            {msg.category}
+                  {sortMessagesByLatestActivity(myMessages).map((msg) => {
+                    const timeline = normalizeMessageThread(msg);
+                    const hasAdmin = hasAnyAdminReply(msg);
+                    const isReplyingHere = replyingThreadId === msg.id;
+                    return (
+                      <div
+                        key={msg.id}
+                        data-testid={`user-thread-card-${msg.id}`}
+                        className="p-3.5 rounded-xl border border-slate-800 bg-slate-950/60 space-y-2.5"
+                      >
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <div className="flex items-center gap-1.5">
+                            <span
+                              className={`px-2 py-0.5 rounded text-[9px] font-bold ${
+                                msg.status === 'resolved'
+                                  ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                                  : msg.status === 'replied'
+                                  ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/30'
+                                  : msg.status === 'read'
+                                  ? 'bg-slate-800 text-slate-200 border border-slate-600'
+                                  : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+                              }`}
+                            >
+                              {msg.status.toUpperCase()}
+                            </span>
+                            <span className="text-[10px] text-slate-400 font-mono">
+                              {msg.category}
+                            </span>
+                          </div>
+                          <span className="text-[10px] text-slate-500 font-mono">
+                            {new Date(msg.updatedAt || msg.repliedAt || msg.createdAt).toLocaleDateString()}
                           </span>
                         </div>
-                        <span className="text-[10px] text-slate-500 font-mono">
-                          {new Date(msg.createdAt).toLocaleDateString()}
-                        </span>
-                      </div>
 
-                      <div>
                         <h4 className="font-bold text-white text-xs">{msg.subject}</h4>
-                        <p className="text-xs text-slate-300 mt-0.5 whitespace-pre-line leading-relaxed">
-                          {msg.message}
-                        </p>
-                      </div>
 
-                      {/* Admin Reply Card */}
-                      {msg.adminReply ? (
-                        <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 space-y-1">
-                          <div className="flex items-center justify-between text-[10px] text-emerald-300 font-bold">
-                            <span className="flex items-center gap-1">
-                              <CornerDownRight className="w-3.5 h-3.5 text-emerald-400" />
-                              <span>Administrator Reply:</span>
-                            </span>
-                            {msg.repliedAt && (
-                              <span className="font-mono text-emerald-400/80">
-                                {new Date(msg.repliedAt).toLocaleDateString()}
+                        {/* Conversation timeline */}
+                        <div className="space-y-2">
+                          {timeline.map((entry, idx) =>
+                            entry.senderRole === 'admin' ? (
+                              <div
+                                key={entry.id}
+                                className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 space-y-1"
+                              >
+                                <div className="flex items-center justify-between text-[10px] text-emerald-300 font-bold gap-2">
+                                  <span className="flex items-center gap-1">
+                                    <CornerDownRight className="w-3.5 h-3.5 text-emerald-400" />
+                                    <span>{entry.senderName || 'Administrator'}</span>
+                                  </span>
+                                  {entry.createdAt && (
+                                    <span className="font-mono text-emerald-400/80">
+                                      {new Date(entry.createdAt).toLocaleString([], {
+                                        dateStyle: 'short',
+                                        timeStyle: 'short',
+                                      })}
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="text-xs text-emerald-100 whitespace-pre-line leading-relaxed pl-4">
+                                  {entry.text}
+                                </p>
+                              </div>
+                            ) : (
+                              <div
+                                key={entry.id}
+                                className={`p-2.5 rounded-xl border space-y-1 ${
+                                  idx === 0
+                                    ? 'border-slate-800/80 bg-slate-900/50'
+                                    : 'border-cyan-500/25 bg-cyan-500/10 ml-3'
+                                }`}
+                              >
+                                {idx > 0 && (
+                                  <div className="flex items-center justify-between text-[10px] text-cyan-300 font-bold gap-2">
+                                    <span className="flex items-center gap-1">
+                                      <CornerDownRight className="w-3 h-3 text-cyan-400" />
+                                      <span>You (Follow-up)</span>
+                                    </span>
+                                    {entry.createdAt && (
+                                      <span className="font-mono text-cyan-300/75">
+                                        {new Date(entry.createdAt).toLocaleString([], {
+                                          dateStyle: 'short',
+                                          timeStyle: 'short',
+                                        })}
+                                      </span>
+                                    )}
+                                  </div>
+                                )}
+                                <p className="text-xs text-slate-200 whitespace-pre-line leading-relaxed">
+                                  {entry.text}
+                                </p>
+                              </div>
+                            )
+                          )}
+                        </div>
+
+                        {!hasAdmin && (
+                          <div className="text-[10px] text-slate-500 flex items-center gap-1 italic">
+                            <Clock className="w-3 h-3 text-slate-600" />
+                            <span>Awaiting admin review &amp; reply</span>
+                          </div>
+                        )}
+
+                        {isReplyingHere ? (
+                          <div className="p-3 rounded-xl bg-slate-900 border border-cyan-500/40 space-y-2">
+                            {followUpError && (
+                              <div className="text-[11px] text-rose-300">{followUpError}</div>
+                            )}
+                            <textarea
+                              rows={2}
+                              value={followUpText}
+                              onChange={(e) => setFollowUpText(e.target.value)}
+                              placeholder="Write a follow-up message in this conversation..."
+                              className="w-full p-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400 resize-none leading-relaxed"
+                            />
+                            <div className="flex items-center justify-end gap-2">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setReplyingThreadId(null);
+                                  setFollowUpText('');
+                                  setFollowUpError(null);
+                                }}
+                                className="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 hover:text-white text-[11px] font-semibold cursor-pointer"
+                              >
+                                Cancel
+                              </button>
+                              <button
+                                type="button"
+                                data-testid={`user-send-followup-${msg.id}`}
+                                disabled={sendingFollowUp || !followUpText.trim() || !user}
+                                onClick={() => void handleSendFollowUp(msg)}
+                                className="px-3 py-1 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-[11px] flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                              >
+                                <Send className="w-3 h-3" />
+                                <span>{sendingFollowUp ? 'Sending...' : 'Send Reply'}</span>
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="pt-1 flex items-center justify-between gap-2 flex-wrap">
+                            {!user && (
+                              <span className="text-[10px] text-amber-300/80">
+                                Sign in with Google or Email/Password to reply in this thread
                               </span>
                             )}
+                            <button
+                              type="button"
+                              data-testid={`user-reply-btn-${msg.id}`}
+                              onClick={() => {
+                                setReplyingThreadId(msg.id);
+                                setFollowUpText('');
+                                setFollowUpError(null);
+                              }}
+                              className="ml-auto px-3 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/30 text-[11px] font-bold flex items-center gap-1 cursor-pointer transition-colors"
+                            >
+                              <CornerDownRight className="w-3 h-3" />
+                              <span>Reply</span>
+                            </button>
                           </div>
-                          <p className="text-xs text-emerald-100 whitespace-pre-line leading-relaxed pl-4">
-                            {msg.adminReply}
-                          </p>
-                        </div>
-                      ) : (
-                        <div className="text-[10px] text-slate-500 flex items-center gap-1 italic">
-                          <Clock className="w-3 h-3 text-slate-600" />
-                          <span>Awaiting admin review &amp; reply</span>
-                        </div>
-                      )}
-                    </div>
-                  ))}
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </div>

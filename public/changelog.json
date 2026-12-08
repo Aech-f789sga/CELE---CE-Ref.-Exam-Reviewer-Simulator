@@ -17,6 +17,10 @@
         {
           "kind": "improved",
           "text": "Formula Card marks, Progress Checker sets and notes, saved drills, and paused sittings are now automatically backed up to your cloud account, rescued from legacy local storage keys on load, and flushed before app updates reload."
+        },
+        {
+          "kind": "improved",
+          "text": "Admin and reviewees can now reply back and forth inside existing message threads instead of starting a new inquiry each time."
         }
       ]
     },

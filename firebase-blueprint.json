@@ -193,13 +193,23 @@
     },
     "UserMessage": {
       "title": "UserMessage",
-      "description": "Reviewee inquiry or request sent to the administrator inbox.",
+      "description": "Reviewee inquiry or ongoing two-way conversation thread with the administrator.",
       "type": "object",
       "properties": {
-        "userId": { "type": "string" },
-        "senderName": { "type": "string" },
-        "message": { "type": "string" },
-        "createdAt": { "type": "string" }
+        "id": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "senderName": { "type": "string", "maxLength": 128 },
+        "senderEmail": { "type": "string", "format": "email", "maxLength": 128 },
+        "category": { "type": "string", "maxLength": 64 },
+        "subject": { "type": "string", "maxLength": 200 },
+        "message": { "type": "string", "maxLength": 5000 },
+        "status": { "type": "string", "enum": ["unread", "read", "resolved", "replied"] },
+        "adminReply": { "type": "string", "maxLength": 5000 },
+        "repliedAt": { "type": "string", "maxLength": 64 },
+        "repliedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "maxLength": 64 },
+        "thread": { "type": "array", "description": "Chronological follow-up replies between reviewee and admin (max 100 entries)." },
+        "createdAt": { "type": "string", "maxLength": 64 }
       },
       "required": ["senderName", "message", "createdAt"]
     },

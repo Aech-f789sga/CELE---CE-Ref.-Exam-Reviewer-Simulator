@@ -56,6 +56,7 @@ import {
   fetchAnnouncements,
   fetchUserAdminMessages,
   updateAdminMessage,
+  replyToUserAdminMessage,
   deleteAdminMessage,
   formatAnnouncerName,
   fetchAllFeatureInteractions,
@@ -93,6 +94,11 @@ import {
   setSubjectTopicsLockInList,
   type TopicLocksState,
 } from '../data/topicLocks';
+import {
+  hasAnyAdminReply,
+  normalizeMessageThread,
+  sortMessagesByLatestActivity,
+} from '../utils/messageThreads';
 import {
   inspectUserRecordsForAdmin,
   recoverAndConsolidateUserRecords,
@@ -733,20 +739,20 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
   };
 
   const handleSendReply = async (messageId: string) => {
-    if (!replyText.trim()) return;
+    const trimmed = replyText.trim();
+    if (!trimmed) return;
+    const target = messagesList.find((m) => m.id === messageId);
+    if (!target) return;
     setIsSubmittingReply(true);
     try {
-      const now = new Date().toISOString();
-      await updateAdminMessage(messageId, {
-        adminReply: replyText.trim(),
-        repliedAt: now,
-        status: 'resolved',
+      const updated = await replyToUserAdminMessage(target, {
+        senderRole: 'admin',
+        senderName: profile?.displayName || user?.email || 'Administrator',
+        text: trimmed,
       });
       setMessagesList((prev) =>
-        prev.map((m) =>
-          m.id === messageId
-            ? { ...m, adminReply: replyText.trim(), repliedAt: now, status: 'resolved' }
-            : m
+        sortMessagesByLatestActivity(
+          prev.map((m) => (m.id === messageId ? updated : m))
         )
       );
       setReplyingToId(null);
@@ -984,22 +990,30 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
   // Only "open" is a backlog. A report already under review is being handled, so
   // counting it too would leave a badge that never clears.
   const openReportCount = questionReportsList.filter((r) => r.status === 'open').length;
-  const repliedMessagesCount = messagesList.filter((m) => Boolean(m.adminReply)).length;
+  const repliedMessagesCount = messagesList.filter((m) => hasAnyAdminReply(m)).length;
 
   const filteredMessages = messagesList.filter((m) => {
     const q = inboxSearch.toLowerCase();
+    const threadMatch =
+      !q ||
+      normalizeMessageThread(m).some(
+        (entry) =>
+          entry.text.toLowerCase().includes(q) ||
+          entry.senderName.toLowerCase().includes(q)
+      );
     const matchesSearch =
       !q ||
       (m.senderName || '').toLowerCase().includes(q) ||
       (m.senderEmail || '').toLowerCase().includes(q) ||
       (m.subject || '').toLowerCase().includes(q) ||
-      (m.message || '').toLowerCase().includes(q);
+      (m.message || '').toLowerCase().includes(q) ||
+      threadMatch;
 
     if (!matchesSearch) return false;
 
     if (inboxCategoryFilter === 'unread') return m.status === 'unread';
     if (inboxCategoryFilter === 'Admin Donation') return m.category === 'Admin Donation';
-    if (inboxCategoryFilter === 'replied') return Boolean(m.adminReply);
+    if (inboxCategoryFilter === 'replied') return hasAnyAdminReply(m);
     return true;
   });
 
@@ -1423,46 +1437,68 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
                     </span>
                   </div>
 
-                  <div className="space-y-1.5">
+                  <div className="space-y-2">
                     <h4 className="text-sm font-bold text-white flex items-center gap-2">
                       <span>{msg.subject}</span>
                     </h4>
-                    <p className="text-xs text-slate-200 leading-relaxed whitespace-pre-line bg-slate-950/60 p-3.5 rounded-xl border border-slate-800/80 font-sans">
-                      {msg.message}
-                    </p>
-                  </div>
-
-                  {/* Admin Reply Card (when a reply already exists) */}
-                  {msg.adminReply && replyingToId !== msg.id && (
-                    <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 space-y-1.5 animate-in fade-in">
-                      <div className="flex items-center justify-between text-xs text-emerald-300 font-bold">
-                        <span className="flex items-center gap-1.5">
-                          <CornerDownRight className="w-4 h-4 text-emerald-400" />
-                          <span>Your Reply to {msg.senderName}:</span>
-                        </span>
-                        {msg.repliedAt && (
-                          <span className="text-[10px] font-mono text-emerald-400/80">
-                            {new Date(msg.repliedAt).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-xs text-emerald-100 whitespace-pre-line leading-relaxed pl-5 font-sans">
-                        {msg.adminReply}
-                      </p>
-                      <div className="pt-1 flex justify-end">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setReplyingToId(msg.id);
-                            setReplyText(msg.adminReply || '');
-                          }}
-                          className="text-[11px] text-emerald-300 hover:text-emerald-100 font-semibold underline underline-offset-2 cursor-pointer"
-                        >
-                          Edit Reply
-                        </button>
-                      </div>
+                    <div className="space-y-2">
+                      {normalizeMessageThread(msg).map((entry, idx) =>
+                        entry.senderRole === 'admin' ? (
+                          <div
+                            key={entry.id}
+                            className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 space-y-1.5"
+                          >
+                            <div className="flex items-center justify-between text-xs text-emerald-300 font-bold gap-2 flex-wrap">
+                              <span className="flex items-center gap-1.5">
+                                <CornerDownRight className="w-4 h-4 text-emerald-400" />
+                                <span>{entry.senderName || 'Administrator'} (Reply)</span>
+                              </span>
+                              {entry.createdAt && (
+                                <span className="text-[10px] font-mono text-emerald-400/80">
+                                  {new Date(entry.createdAt).toLocaleString([], {
+                                    dateStyle: 'short',
+                                    timeStyle: 'short',
+                                  })}
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-xs text-emerald-100 whitespace-pre-line leading-relaxed pl-5 font-sans">
+                              {entry.text}
+                            </p>
+                          </div>
+                        ) : (
+                          <div
+                            key={entry.id}
+                            className={`p-3.5 rounded-xl border font-sans space-y-1 ${
+                              idx === 0
+                                ? 'bg-slate-950/60 border-slate-800/80'
+                                : 'bg-cyan-500/10 border-cyan-500/30 ml-3'
+                            }`}
+                          >
+                            {idx > 0 && (
+                              <div className="flex items-center justify-between text-[11px] text-cyan-300 font-bold gap-2 flex-wrap">
+                                <span className="flex items-center gap-1.5">
+                                  <CornerDownRight className="w-3.5 h-3.5 text-cyan-400" />
+                                  <span>{entry.senderName} (Follow-up)</span>
+                                </span>
+                                {entry.createdAt && (
+                                  <span className="text-[10px] font-mono text-cyan-300/75">
+                                    {new Date(entry.createdAt).toLocaleString([], {
+                                      dateStyle: 'short',
+                                      timeStyle: 'short',
+                                    })}
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                            <p className="text-xs text-slate-200 leading-relaxed whitespace-pre-line">
+                              {entry.text}
+                            </p>
+                          </div>
+                        )
+                      )}
                     </div>
-                  )}
+                  </div>
 
                   {/* Reply Form */}
                   {replyingToId === msg.id && (
@@ -1553,14 +1589,15 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
                       {replyingToId !== msg.id && (
                         <button
                           type="button"
+                          data-testid={`admin-reply-btn-${msg.id}`}
                           onClick={() => {
                             setReplyingToId(msg.id);
-                            setReplyText(msg.adminReply || '');
+                            setReplyText('');
                           }}
                           className="px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shadow-sm"
                         >
                           <CornerDownRight className="w-3.5 h-3.5" />
-                          <span>{msg.adminReply ? 'Edit Reply' : 'Reply'}</span>
+                          <span>Reply</span>
                         </button>
                       )}
                       {(msg.senderEmail || msg.userId) && (

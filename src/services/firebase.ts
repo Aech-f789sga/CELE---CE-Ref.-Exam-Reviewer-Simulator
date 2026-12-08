@@ -27,6 +27,12 @@ import {
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 import { ExamMode, ExamMonth, ReferenceSource, SubjectArea, SUBJECT_CONFIGS, TimerMode } from '../types/exam';
+import {
+  buildFollowUpPatch,
+  sortMessagesByLatestActivity,
+  type MessageThreadEntry,
+  type ThreadSenderRole,
+} from '../utils/messageThreads';
 
 export const DESIGNATED_ADMIN_EMAIL = 'derrickdarrack@gmail.com';
 export const PRESENCE_IDLE_TIMEOUT_MINUTES = 15;
@@ -104,6 +110,7 @@ export interface UserAdminMessage {
     | 'Feature Suggestion'
     | 'Account / Access'
     | 'General Inquiry'
+    | 'General Message'
     | 'Admin Donation';
   subject: string;
   message: string;
@@ -111,6 +118,8 @@ export interface UserAdminMessage {
   adminReply?: string;
   repliedAt?: string;
   repliedBy?: string;
+  updatedAt?: string;
+  thread?: MessageThreadEntry[];
   createdAt: string;
 }
 
@@ -1116,12 +1125,14 @@ export async function sendMessageToAdmin(msg: {
   userId?: string;
 }): Promise<UserAdminMessage> {
   const id = sanitizeDocId(`msg_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`);
-  const created: UserAdminMessage = {
+  const resolvedUid = auth.currentUser?.uid || msg.userId;
+  const created = stripUndefinedDeep<UserAdminMessage>({
     ...msg,
+    ...(resolvedUid ? { userId: sanitizeDocId(resolvedUid) } : {}),
     id,
     status: 'unread',
     createdAt: new Date().toISOString(),
-  };
+  });
   await setDoc(doc(db, 'userMessages', id), created);
   return created;
 }
@@ -1136,10 +1147,10 @@ export async function fetchUserMessagesBySender(
       query(collection(db, 'userMessages'), where('userId', '==', safeUid))
     );
     const list = snap.docs.map((d) => d.data() as UserAdminMessage);
-    if (email) {
-      return list.filter((m) => !m.senderEmail || m.senderEmail === email || m.userId === safeUid);
-    }
-    return list.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    const filtered = email
+      ? list.filter((m) => !m.senderEmail || m.senderEmail === email || m.userId === safeUid)
+      : list;
+    return sortMessagesByLatestActivity(filtered);
   } catch {
     return [];
   }
@@ -1148,9 +1159,7 @@ export async function fetchUserMessagesBySender(
 export async function fetchUserAdminMessages(): Promise<UserAdminMessage[]> {
   try {
     const snap = await getDocs(collection(db, 'userMessages'));
-    return snap.docs
-      .map((d) => d.data() as UserAdminMessage)
-      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    return sortMessagesByLatestActivity(snap.docs.map((d) => d.data() as UserAdminMessage));
   } catch {
     return [];
   }
@@ -1160,7 +1169,23 @@ export async function updateAdminMessage(
   id: string,
   patch: Partial<UserAdminMessage>
 ): Promise<void> {
-  await updateDoc(doc(db, 'userMessages', sanitizeDocId(id)), patch);
+  await updateDoc(doc(db, 'userMessages', sanitizeDocId(id)), stripUndefinedDeep(patch));
+}
+
+export async function replyToUserAdminMessage(
+  msg: UserAdminMessage,
+  input: {
+    senderRole: ThreadSenderRole;
+    senderName: string;
+    text: string;
+  }
+): Promise<UserAdminMessage> {
+  const patch = buildFollowUpPatch(msg, input);
+  await updateDoc(doc(db, 'userMessages', sanitizeDocId(msg.id)), stripUndefinedDeep(patch));
+  return {
+    ...msg,
+    ...patch,
+  };
 }
 
 export async function deleteAdminMessage(id: string): Promise<void> {
