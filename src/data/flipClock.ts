@@ -45,3 +45,59 @@ export function computeCountdownRemainingSeconds(
   const leftMs = Math.max(0, startMs - elapsed);
   return Math.ceil(leftMs / 1000);
 }
+
+export const FLIP_CLOCK_ALARM_SECONDS = 3;
+export const FLIP_CLOCK_ALARM_INTERVAL_MS = 1000;
+export const FLIP_CLOCK_ALARM_DURATION_MS =
+  FLIP_CLOCK_ALARM_SECONDS * FLIP_CLOCK_ALARM_INTERVAL_MS;
+
+export interface FlipClockAlarmState {
+  /** Zero-based index of the current 1-second double-beep burst (0, 1, 2 while ringing). */
+  burstIndex: number;
+  /** True once the full 3-second alarm window has elapsed and the clock should auto-restart. */
+  isComplete: boolean;
+}
+
+export function computeFlipClockAlarmState(
+  alarmElapsedMs: number,
+  durationMs: number = FLIP_CLOCK_ALARM_DURATION_MS,
+  intervalMs: number = FLIP_CLOCK_ALARM_INTERVAL_MS
+): FlipClockAlarmState {
+  const safeElapsed = Math.max(0, alarmElapsedMs);
+  const safeInterval = Math.max(1, intervalMs);
+  const safeDuration = Math.max(safeInterval, durationMs);
+  const isComplete = safeElapsed >= safeDuration;
+  const maxBurst = Math.floor((safeDuration - 1) / safeInterval);
+  const burstIndex = isComplete
+    ? maxBurst + 1
+    : Math.min(maxBurst, Math.floor(safeElapsed / safeInterval));
+  return {
+    burstIndex,
+    isComplete,
+  };
+}
+
+export interface DragOffset {
+  x: number;
+  y: number;
+}
+
+/**
+ * Clamps a requested drag offset so the clock stays comfortably inside the viewport
+ * relative to its un-translated anchor rect.
+ */
+export function clampFlipClockDragOffset(
+  desired: DragOffset,
+  anchorRect: { left: number; top: number; width: number; height: number },
+  viewport: { width: number; height: number },
+  marginPx: number = 8
+): DragOffset {
+  const minX = marginPx - anchorRect.left;
+  const maxX = Math.max(minX, viewport.width - marginPx - (anchorRect.left + anchorRect.width));
+  const minY = marginPx - anchorRect.top;
+  const maxY = Math.max(minY, viewport.height - marginPx - (anchorRect.top + anchorRect.height));
+  return {
+    x: Math.min(maxX, Math.max(minX, desired.x)),
+    y: Math.min(maxY, Math.max(minY, desired.y)),
+  };
+}

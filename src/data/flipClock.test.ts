@@ -1,8 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  FLIP_CLOCK_ALARM_DURATION_MS,
   PRC_AREA_ITEM_SECONDS,
+  clampFlipClockDragOffset,
   computeCountdownRemainingSeconds,
+  computeFlipClockAlarmState,
   getProbsetFlipClockSeconds,
   splitFlipClockDigits,
 } from './flipClock';
@@ -61,4 +64,37 @@ test('computeCountdownRemainingSeconds tracks wall-clock elapsed ms without drif
   assert.equal(computeCountdownRemainingSeconds(288, 48000), 240);
   assert.equal(computeCountdownRemainingSeconds(5, 5000), 0);
   assert.equal(computeCountdownRemainingSeconds(5, 9999), 0);
+});
+
+test('computeFlipClockAlarmState schedules 3 one-second bursts then signals auto-restart', () => {
+  assert.equal(FLIP_CLOCK_ALARM_DURATION_MS, 3000);
+  assert.deepEqual(computeFlipClockAlarmState(0), { burstIndex: 0, isComplete: false });
+  assert.deepEqual(computeFlipClockAlarmState(999), { burstIndex: 0, isComplete: false });
+  assert.deepEqual(computeFlipClockAlarmState(1000), { burstIndex: 1, isComplete: false });
+  assert.deepEqual(computeFlipClockAlarmState(1999), { burstIndex: 1, isComplete: false });
+  assert.deepEqual(computeFlipClockAlarmState(2000), { burstIndex: 2, isComplete: false });
+  assert.deepEqual(computeFlipClockAlarmState(2999), { burstIndex: 2, isComplete: false });
+  assert.deepEqual(computeFlipClockAlarmState(3000), { burstIndex: 3, isComplete: true });
+  assert.deepEqual(computeFlipClockAlarmState(4500), { burstIndex: 3, isComplete: true });
+});
+
+test('clampFlipClockDragOffset keeps clock inside viewport bounds', () => {
+  const anchor = { left: 930, top: 40, width: 270, height: 220 };
+  const viewport = { width: 1440, height: 900 };
+
+  // Within bounds -> untouched
+  assert.deepEqual(clampFlipClockDragOffset({ x: -120, y: 150 }, anchor, viewport), {
+    x: -120,
+    y: 150,
+  });
+
+  // Pushing past left / top / right / bottom edges clamps cleanly to 8px margin
+  assert.deepEqual(clampFlipClockDragOffset({ x: -2000, y: -500 }, anchor, viewport), {
+    x: -922,
+    y: -32,
+  });
+  assert.deepEqual(clampFlipClockDragOffset({ x: 1000, y: 2000 }, anchor, viewport), {
+    x: 232,
+    y: 632,
+  });
 });

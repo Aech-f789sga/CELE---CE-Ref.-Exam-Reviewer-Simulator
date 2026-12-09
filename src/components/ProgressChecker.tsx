@@ -569,6 +569,8 @@ function SetDetail({
     return true;
   });
 
+  const backdropPointerDownRef = useRef(false);
+
   const toggleClock = () => {
     setShowClock((prev) => {
       const next = !prev;
@@ -708,21 +710,25 @@ function SetDetail({
     <div
       className="fixed inset-0 z-50 flex items-start justify-center p-3 sm:p-6 overflow-y-auto"
       style={{ backgroundColor: 'rgba(2, 6, 23, 0.72)' }}
-      onClick={onClose}
+      onPointerDown={(e) => {
+        backdropPointerDownRef.current = e.target === e.currentTarget;
+      }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget && backdropPointerDownRef.current) {
+          onClose();
+        }
+        backdropPointerDownRef.current = false;
+      }}
     >
       <div
-        className="relative w-full max-w-2xl my-4 flex flex-col gap-3 min-[1140px]:block"
-        onClick={(e) => e.stopPropagation()}
+        className={`w-full my-4 flex flex-col items-center gap-4 min-[1040px]:flex-row min-[1040px]:items-start min-[1040px]:justify-center min-[1040px]:gap-5 ${
+          showClock ? 'max-w-[980px]' : 'max-w-2xl'
+        }`}
       >
-        {showClock && (
-          <div className="self-center min-[1140px]:absolute min-[1140px]:left-[calc(100%+16px)] min-[1140px]:top-0">
-            <FlipClockTimer area={area} palette={palette} />
-          </div>
-        )}
-
         <div
           data-testid="probset-detail-modal"
-          className="w-full rounded-2xl border overflow-hidden"
+          onClick={(e) => e.stopPropagation()}
+          className="order-2 min-[1040px]:order-1 w-full max-w-2xl rounded-2xl border overflow-hidden shrink-0"
           style={{ backgroundColor: palette.card, borderColor: palette.border }}
         >
           <div
@@ -1209,6 +1215,12 @@ function SetDetail({
           </div>
         </div>
         </div>
+
+        {showClock && (
+          <div className="order-1 min-[1040px]:order-2 shrink-0">
+            <FlipClockTimer area={area} palette={palette} />
+          </div>
+        )}
       </div>
     </div>
   );

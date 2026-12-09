@@ -12,7 +12,7 @@
         },
         {
           "kind": "new",
-          "text": "Opening a probset in Progress Checker now shows a minimalistic split-flap countdown timer beside the window, automatically set to PRC item pacing (4:00 for MSTC, 4:48 for HPGE and PSAD) with a Show/Hide clock toggle inside the probset header."
+          "text": "Opening a probset in Progress Checker now shows a larger, draggable split-flap countdown timer beside the window (shifting the probset window left to make room, and re-centering when hidden), automatically set to PRC item pacing (4:00 for MSTC, 4:48 for HPGE and PSAD) with two quick beeps every second for 3 seconds on time-up before auto-restarting."
         },
         {
           "kind": "fixed",
