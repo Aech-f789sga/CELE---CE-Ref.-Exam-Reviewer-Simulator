@@ -167,6 +167,7 @@ function MainApp() {
 
   const [selectedScratchpadId, setSelectedScratchpadId] = useState<string | undefined>(undefined);
   const [progressFocusTopicId, setProgressFocusTopicId] = useState<string | null>(null);
+  const [progressFocusSetId, setProgressFocusSetId] = useState<string | null>(null);
   const [isTopicModalOpen, setIsTopicModalOpen] = useState<boolean>(false);
   const [subFeatureDetail, setSubFeatureDetail] = useState<string | undefined>(undefined);
   const [isThemeModalOpen, setIsThemeModalOpen] = useState<boolean>(false);
@@ -1181,7 +1182,9 @@ function MainApp() {
               {currentTab === 'progress' && (
                 <ProgressChecker
                   focusTopicId={progressFocusTopicId}
+                  focusSetId={progressFocusSetId}
                   onFocusTopicHandled={() => setProgressFocusTopicId(null)}
+                  onFocusSetHandled={() => setProgressFocusSetId(null)}
                   onActivityChange={setSubFeatureDetail}
                 />
               )}
@@ -1204,6 +1207,12 @@ function MainApp() {
             onSelectTopic={(topic) => {
               setCurrentTab('progress');
               setProgressFocusTopicId(topic.id);
+              setProgressFocusSetId(null);
+            }}
+            onSelectProbset={(topicId, setId) => {
+              setCurrentTab('progress');
+              setProgressFocusTopicId(topicId);
+              setProgressFocusSetId(setId);
             }}
           />
         )}

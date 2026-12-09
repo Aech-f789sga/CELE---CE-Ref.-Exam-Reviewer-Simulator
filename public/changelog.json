@@ -2,6 +2,25 @@
   "note": "Release notes shown in the update prompt and the What's new panel. Newest first. Edit this file only — src/data/changelog.ts imports it and re-fetches it from the network so a stale tab can name the build it is about to receive.",
   "releases": [
     {
+      "version": "1.29.5",
+      "date": "2026-12-09",
+      "title": "Due Today bubble, Probset flip clock, and steady daily trend targets",
+      "changes": [
+        {
+          "kind": "changed",
+          "text": "Moved the Due Today — Probsets Left list out of the Due Today KPI card above and into its own floating Due Today bubble right below the Priority Deadlines bubble, so you can open either list anytime without scrolling back up."
+        },
+        {
+          "kind": "new",
+          "text": "Opening a probset in Progress Checker now shows a minimalistic split-flap countdown timer beside the window, automatically set to PRC item pacing (4:00 for MSTC, 4:48 for HPGE and PSAD) with a Show/Hide clock toggle inside the probset header."
+        },
+        {
+          "kind": "fixed",
+          "text": "Past days on the Solved vs Target / Day trend chart now keep their frozen end-of-day daily target instead of shifting retroactively when later topics fall behind."
+        }
+      ]
+    },
+    {
       "version": "1.29.4",
       "date": "2026-12-08",
       "title": "Note photo editing, per-topic locks, and protected study history",

@@ -25,7 +25,6 @@ import {
   CalendarDays,
   Check,
   ChevronDown,
-  ChevronRight,
   Eye,
   EyeOff,
   FileText,
@@ -95,7 +94,6 @@ import {
   computeDailyTrend,
   computeDayStreak,
   computeDifficultyFocusAnalytics,
-  getDueTodayProbsets,
   snapshotDailyTargets,
 } from '../data/progressDashboard';
 import {
@@ -1500,13 +1498,17 @@ function TopicSection({
 
 export interface ProgressCheckerProps {
   focusTopicId?: string | null;
+  focusSetId?: string | null;
   onFocusTopicHandled?: () => void;
+  onFocusSetHandled?: () => void;
   onActivityChange?: (detail: string | undefined) => void;
 }
 
 export function ProgressChecker({
   focusTopicId = null,
+  focusSetId = null,
   onFocusTopicHandled,
+  onFocusSetHandled,
   onActivityChange,
 }: ProgressCheckerProps = {}) {
   const { themeConfig } = useTheme();
@@ -1520,7 +1522,6 @@ export function ProgressChecker({
   const [notesTarget, setNotesTarget] = useState<NotesTarget | null>(null);
   const [highlightedTopicId, setHighlightedTopicId] = useState<string | null>(null);
   const [highlightedSetId, setHighlightedSetId] = useState<string | null>(null);
-  const [dueTodayOpen, setDueTodayOpen] = useState(false);
   const [setContextMenu, setSetContextMenu] = useState<{
     def: ProblemSetDef;
     x: number;
@@ -1593,10 +1594,15 @@ export function ProgressChecker({
   }, [store, curriculum, today]);
 
   useEffect(() => {
-    if (!focusTopicId) return;
-    const match = curriculum.topics.find((t) => t.id === focusTopicId);
+    if (!focusTopicId && !focusSetId) return;
+    const setDef = focusSetId ? curriculum.sets.find((s) => s.id === focusSetId) ?? null : null;
+    const resolvedTopicId = focusTopicId ?? setDef?.topicId ?? null;
+    const match = resolvedTopicId
+      ? curriculum.topics.find((t) => t.id === resolvedTopicId) ?? null
+      : null;
     if (!match) {
       onFocusTopicHandled?.();
+      onFocusSetHandled?.();
       return;
     }
     if (area !== 'all' && area !== match.area) {
@@ -1604,17 +1610,27 @@ export function ProgressChecker({
       return;
     }
     const timer = window.setTimeout(() => {
-      const targetEl = document.querySelector<HTMLElement>(
-        `[data-topic-id="${CSS.escape(focusTopicId)}"]`
+      const setEl = focusSetId
+        ? document.querySelector<HTMLElement>(
+            `[data-drag-kind="set"][data-drag-id="${CSS.escape(focusSetId)}"]`
+          )
+        : null;
+      const topicEl = document.querySelector<HTMLElement>(
+        `[data-topic-id="${CSS.escape(match.id)}"]`
       );
+      const targetEl = setEl ?? topicEl;
       if (targetEl) {
         targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }
-      setHighlightedTopicId(focusTopicId);
+      setHighlightedTopicId(match.id);
+      if (focusSetId) {
+        setHighlightedSetId(focusSetId);
+      }
       onFocusTopicHandled?.();
+      onFocusSetHandled?.();
     }, 60);
     return () => window.clearTimeout(timer);
-  }, [focusTopicId, area, curriculum.topics, onFocusTopicHandled]);
+  }, [focusTopicId, focusSetId, area, curriculum.topics, curriculum.sets, onFocusTopicHandled, onFocusSetHandled]);
 
   useEffect(() => {
     if (!highlightedTopicId && !highlightedSetId) return;
@@ -1624,15 +1640,6 @@ export function ProgressChecker({
     }, 2600);
     return () => window.clearTimeout(timer);
   }, [highlightedTopicId, highlightedSetId]);
-
-  useEffect(() => {
-    if (!dueTodayOpen) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setDueTodayOpen(false);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [dueTodayOpen]);
 
   useEffect(() => {
     if (!setContextMenu) {
@@ -1719,33 +1726,10 @@ export function ProgressChecker({
     [store, curriculum.topics, curriculum.sets, area]
   );
 
-  const dueTodaySummary = useMemo(
-    () => getDueTodayProbsets(store, curriculum.topics, curriculum.sets, area),
-    [store, curriculum.topics, curriculum.sets, area, today]
-  );
-
   const dayStreak = useMemo(
     () => computeDayStreak(store, curriculum.topics, curriculum.sets),
     [store, curriculum.topics, curriculum.sets, today]
   );
-
-  const handleJumpToProbset = (topicId: string, setId: string) => {
-    setDueTodayOpen(false);
-    window.setTimeout(() => {
-      const setEl = document.querySelector<HTMLElement>(
-        `[data-drag-kind="set"][data-drag-id="${CSS.escape(setId)}"]`
-      );
-      const topicEl = document.querySelector<HTMLElement>(
-        `[data-topic-id="${CSS.escape(topicId)}"]`
-      );
-      const targetEl = setEl ?? topicEl;
-      if (targetEl) {
-        targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }
-      setHighlightedTopicId(topicId);
-      setHighlightedSetId(setId);
-    }, 60);
-  };
 
   const examDays = daysUntil(store.examDate);
   const examClearingPace =
@@ -1782,10 +1766,6 @@ export function ProgressChecker({
       onActivityChange(`Probset: "${openDef.label}" (${ctxParts.join(' · ')})`);
       return;
     }
-    if (dueTodayOpen) {
-      onActivityChange('Reviewing Due Today Probsets');
-      return;
-    }
     if (notesTarget) {
       if (notesTarget.kind === 'area') {
         onActivityChange(`Notes: ${notesTarget.id} Area`);
@@ -1800,7 +1780,7 @@ export function ProgressChecker({
       return;
     }
     onActivityChange('Review Checklist Overview');
-  }, [onActivityChange, openDef, curriculum.topics, curriculum.sets, store, dueTodayOpen, notesTarget, area]);
+  }, [onActivityChange, openDef, curriculum.topics, curriculum.sets, store, notesTarget, area]);
 
   const isPointOverTrashZone = (clientX: number, clientY: number): boolean => {
     const el = trashZoneRef.current;
@@ -2038,34 +2018,22 @@ export function ProgressChecker({
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setDueTodayOpen(true)}
+        <div
           data-themed-card="true"
           data-testid="due-today-card"
-          aria-haspopup="dialog"
-          aria-expanded={dueTodayOpen}
-          aria-label={`Due today: ${scopeStats.leftToday} left to stay on plan. View remaining probsets for today.`}
-          className="rounded-2xl border p-4 text-left w-full transition-all hover:-translate-y-0.5 cursor-pointer group"
+          className="rounded-2xl border p-4"
           style={{ backgroundColor: palette.card, borderColor: palette.border }}
         >
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-[0.68rem] font-bold uppercase tracking-wider" style={{ color: palette.muted }}>
-              Due Today
-            </p>
-            <ChevronRight
-              className="w-3.5 h-3.5 opacity-55 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all shrink-0"
-              style={{ color: palette.accent }}
-              aria-hidden
-            />
-          </div>
+          <p className="text-[0.68rem] font-bold uppercase tracking-wider" style={{ color: palette.muted }}>
+            Due Today
+          </p>
           <p className="font-tech-mono tabular-nums text-2xl font-bold mt-1" style={{ color: palette.text }}>
             {scopeStats.leftToday}
           </p>
           <p className="text-xs mt-0.5" style={{ color: palette.muted }}>
             left to stay on plan
           </p>
-        </button>
+        </div>
 
         <div
           data-themed-card="true"
@@ -2253,174 +2221,6 @@ export function ProgressChecker({
           onClose={() => setNotesTarget(null)}
         />
       )}
-
-      {dueTodayOpen &&
-        typeof document !== 'undefined' &&
-        createPortal(
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="Due today probsets"
-            data-testid="due-today-modal"
-            onClick={() => setDueTodayOpen(false)}
-            className="fixed inset-0 z-[120] flex items-center justify-center p-4 overflow-y-auto bg-black/65 backdrop-blur-sm animate-in fade-in"
-          >
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-lg max-h-[85vh] overflow-hidden my-auto rounded-2xl border shadow-2xl flex flex-col"
-              style={{
-                backgroundColor: palette.card,
-                borderColor: palette.border,
-                color: palette.text,
-              }}
-            >
-              <div
-                className="flex items-start justify-between gap-3 px-4 py-3.5 border-b shrink-0"
-                style={{ borderColor: palette.border }}
-              >
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <CalendarDays className="w-4 h-4 shrink-0" style={{ color: palette.accent }} aria-hidden />
-                    <h3 className="text-base font-bold truncate" style={{ color: palette.text }}>
-                      Due Today — Probsets Left
-                    </h3>
-                    {area !== 'all' && (
-                      <span
-                        className="px-2 py-0.5 rounded text-[0.7rem] font-bold shrink-0"
-                        style={{ backgroundColor: AREA_ACCENTS[area].bg, color: AREA_ACCENTS[area].ink }}
-                      >
-                        {area}
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-xs mt-0.5" style={{ color: palette.muted }}>
-                    {dueTodaySummary.entries.length > 0
-                      ? `${dueTodaySummary.entries.length} probset${
-                          dueTodaySummary.entries.length === 1 ? '' : 's'
-                        } not yet answered for today · click to jump`
-                      : dueTodaySummary.excludedByPriorityCount > 0
-                      ? `All ${dueTodaySummary.excludedByPriorityCount} due-today probset${
-                          dueTodaySummary.excludedByPriorityCount === 1 ? ' is' : 's are'
-                        } shown in Priority Deadlines`
-                      : 'All planned probsets are finished for today'}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setDueTodayOpen(false)}
-                  aria-label="Close due today probsets"
-                  className="p-1.5 rounded-lg cursor-pointer shrink-0 transition-opacity hover:opacity-80"
-                  style={{ color: palette.muted }}
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              {dueTodaySummary.entries.length === 0 ? (
-                <div className="px-5 py-8 text-center space-y-1.5">
-                  <p className="text-sm font-bold" style={{ color: palette.text }}>
-                    {dueTodaySummary.excludedByPriorityCount > 0
-                      ? 'Covered by Priority Deadlines'
-                      : 'All caught up for today'}
-                  </p>
-                  <p className="text-xs leading-relaxed" style={{ color: palette.muted }}>
-                    {dueTodaySummary.excludedByPriorityCount > 0
-                      ? `The ${dueTodaySummary.excludedByPriorityCount} remaining probset${
-                          dueTodaySummary.excludedByPriorityCount === 1 ? ' is' : 's are'
-                        } already listed inside your Priority Deadlines bubble.`
-                      : 'No probsets have remaining daily items right now. Set a deadline on any topic to plan daily items.'}
-                  </p>
-                </div>
-              ) : (
-                <div
-                  className="overflow-y-auto divide-y flex-1"
-                  style={{ borderColor: palette.border }}
-                >
-                  {dueTodaySummary.entries.map((entry) => {
-                    const areaAccent = AREA_ACCENTS[entry.topic.area];
-                    return (
-                      <button
-                        key={entry.set.id}
-                        type="button"
-                        onClick={() => handleJumpToProbset(entry.topic.id, entry.set.id)}
-                        data-due-today-set-id={entry.set.id}
-                        className="w-full text-left px-4 py-3 flex items-center justify-between gap-3 transition-colors cursor-pointer hover:opacity-95"
-                        style={{
-                          borderColor: palette.border,
-                          backgroundColor: 'transparent',
-                        }}
-                      >
-                        <div className="min-w-0 flex-1 space-y-1">
-                          <div className="flex items-center gap-2 min-w-0">
-                            <span
-                              className="px-2 py-0.5 rounded text-[0.7rem] font-bold shrink-0"
-                              style={{ backgroundColor: areaAccent.bg, color: areaAccent.ink }}
-                            >
-                              {entry.topic.area}
-                            </span>
-                            <span
-                              className="text-sm font-bold truncate"
-                              style={{ color: palette.text }}
-                            >
-                              {entry.set.label}
-                            </span>
-                          </div>
-                          <p
-                            className="text-xs truncate"
-                            style={{ color: palette.muted }}
-                          >
-                            {entry.topic.name} ·{' '}
-                            <span className="font-tech-mono tabular-nums">
-                              {entry.setStats.answered}/{entry.setStats.total} items ({entry.setStats.remaining} left)
-                            </span>
-                          </p>
-                        </div>
-
-                        <div className="flex items-center gap-2 shrink-0">
-                          <div className="text-right space-y-0.5">
-                            <span
-                              className="inline-block px-2 py-0.5 rounded-md font-tech-mono tabular-nums text-xs font-bold whitespace-nowrap"
-                              style={{
-                                backgroundColor: `${palette.accent}1a`,
-                                color: palette.accent,
-                              }}
-                            >
-                              {entry.topicStats.leftToday} left today
-                            </span>
-                            {entry.countdown && (
-                              <p
-                                className="font-tech-mono tabular-nums text-[0.68rem] whitespace-nowrap"
-                                style={{ color: palette.muted }}
-                              >
-                                {entry.countdown.primaryLabel} · {entry.countdown.dateLabel}
-                              </p>
-                            )}
-                          </div>
-                          <ChevronRight className="w-4 h-4 shrink-0" style={{ color: palette.muted }} aria-hidden />
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-
-              {dueTodaySummary.excludedByPriorityCount > 0 && dueTodaySummary.entries.length > 0 && (
-                <div
-                  className="px-4 py-2.5 border-t text-[0.72rem] shrink-0"
-                  style={{
-                    borderColor: palette.border,
-                    backgroundColor: palette.subtle,
-                    color: palette.muted,
-                  }}
-                >
-                  Hiding {dueTodaySummary.excludedByPriorityCount} probset
-                  {dueTodaySummary.excludedByPriorityCount === 1 ? '' : 's'} already shown in your Priority Deadlines bubble.
-                </div>
-              )}
-            </div>
-          </div>,
-          document.body
-        )}
 
       {setContextMenu &&
         typeof document !== 'undefined' &&
