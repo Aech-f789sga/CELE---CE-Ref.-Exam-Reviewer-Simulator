@@ -566,7 +566,7 @@ function SetDetail({
       if (saved === '0') return false;
       if (saved === '1') return true;
     } catch {}
-    return true;
+    return false;
   });
 
   const backdropPointerDownRef = useRef(false);
