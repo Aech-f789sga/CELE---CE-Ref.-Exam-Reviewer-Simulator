@@ -31,6 +31,7 @@ import {
   FileText,
   GripVertical,
   Pencil,
+  Timer,
   Trash2,
   X,
 } from 'lucide-react';
@@ -105,6 +106,7 @@ import {
   RingAnalyticsRow,
   type ProgressPalette,
 } from './progress/ProgressCharts';
+import { FlipClockTimer } from './progress/FlipClockTimer';
 
 const DIFFICULTY_COLOR: Record<Difficulty, string> = {
   easy: '#16a34a',
@@ -512,6 +514,7 @@ function SetCard({
 
 function SetDetail({
   def,
+  area,
   store,
   ownerId,
   palette,
@@ -520,6 +523,7 @@ function SetDetail({
   onOpenNotes,
 }: {
   def: ProblemSetDef;
+  area: ReviewAreaId;
   store: ProgressStore;
   ownerId: string | null;
   palette: ProgressPalette;
@@ -556,6 +560,26 @@ function SetDetail({
     } catch {}
     return ranges.length === 0;
   });
+
+  const flipClockVisibleKey = `ce_progress_flip_clock_visible_${ownerId ?? 'anon'}`;
+  const [showClock, setShowClock] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem(flipClockVisibleKey);
+      if (saved === '0') return false;
+      if (saved === '1') return true;
+    } catch {}
+    return true;
+  });
+
+  const toggleClock = () => {
+    setShowClock((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(flipClockVisibleKey, next ? '1' : '0');
+      } catch {}
+      return next;
+    });
+  };
 
   const toggleRangesOpen = () => {
     setRangesOpen((prev) => {
@@ -689,35 +713,62 @@ function SetDetail({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-2xl rounded-2xl border my-4 overflow-hidden"
-        style={{ backgroundColor: palette.card, borderColor: palette.border }}
+        className="relative w-full max-w-2xl my-4 flex flex-col gap-3 min-[1140px]:block"
         onClick={(e) => e.stopPropagation()}
       >
-        <div
-          className="flex items-start justify-between gap-3 px-4 py-3 border-b"
-          style={{ borderColor: palette.border }}
-        >
-          <div className="min-w-0">
-            <p className="text-base font-bold truncate" style={{ color: palette.text }}>
-              {def.label}
-            </p>
-            <p className="font-mono text-[0.8rem]" style={{ color: palette.muted }}>
-              {stats.answered}/{stats.total} answered · {stats.percent}%
-              {stats.hasCustomTargets && stats.rawTotal > stats.total
-                ? ` · scoped from ${stats.rawTotal} items`
-                : ''}
-            </p>
+        {showClock && (
+          <div className="self-center min-[1140px]:absolute min-[1140px]:left-[calc(100%+16px)] min-[1140px]:top-0">
+            <FlipClockTimer area={area} palette={palette} />
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-lg cursor-pointer shrink-0"
-            style={{ color: palette.muted }}
-            aria-label="Close"
+        )}
+
+        <div
+          data-testid="probset-detail-modal"
+          className="w-full rounded-2xl border overflow-hidden"
+          style={{ backgroundColor: palette.card, borderColor: palette.border }}
+        >
+          <div
+            className="flex items-start justify-between gap-3 px-4 py-3 border-b"
+            style={{ borderColor: palette.border }}
           >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
+            <div className="min-w-0">
+              <p className="text-base font-bold truncate" style={{ color: palette.text }}>
+                {def.label}
+              </p>
+              <p className="font-mono text-[0.8rem]" style={{ color: palette.muted }}>
+                {stats.answered}/{stats.total} answered · {stats.percent}%
+                {stats.hasCustomTargets && stats.rawTotal > stats.total
+                  ? ` · scoped from ${stats.rawTotal} items`
+                  : ''}
+              </p>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={toggleClock}
+                aria-pressed={showClock}
+                data-testid="toggle-flip-clock-btn"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap shrink-0"
+                style={{
+                  borderColor: showClock ? palette.accent : palette.border,
+                  backgroundColor: showClock ? `${palette.accent}18` : palette.subtle,
+                  color: showClock ? palette.accent : palette.muted,
+                }}
+              >
+                <Timer className="w-3.5 h-3.5 shrink-0" />
+                <span>{showClock ? 'Hide clock' : 'Show clock'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={onClose}
+                className="p-1.5 rounded-lg cursor-pointer shrink-0"
+                style={{ color: palette.muted }}
+                aria-label="Close"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
 
         <div className="px-4 py-3 space-y-3">
           <div className="flex flex-wrap items-center gap-3">
@@ -1158,6 +1209,7 @@ function SetDetail({
               mark all done
             </button>
           </div>
+        </div>
         </div>
       </div>
     </div>
@@ -2180,6 +2232,7 @@ export function ProgressChecker({
         <SetDetail
           key={openDef.id}
           def={openDef}
+          area={curriculum.topics.find((t) => t.id === openDef.topicId)?.area ?? 'MSTC'}
           store={store}
           ownerId={ownerId}
           palette={palette}
