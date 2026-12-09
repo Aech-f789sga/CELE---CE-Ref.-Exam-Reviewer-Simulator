@@ -250,6 +250,12 @@ export interface ProgressStore {
   dailySolvedBySet?: Record<string, Record<string, number>>;
   /** Problem set ids currently hidden from the Solved vs Target / Day trend line. */
   excludedTrendSetIds?: string[];
+  /**
+   * Recorded daily target ("Supposed / day") snapshots keyed by local date (`YYYY-MM-DD`)
+   * and scope (`all` | `MSTC` | `HPGE` | `PSAD`). Preserves each day's target so later
+   * item edits, deadline adjustments, or day rollovers do not rewrite past days.
+   */
+  dailyTargets?: Record<string, Partial<Record<ReviewAreaId | 'all', number>>>;
 }
 
 const STORAGE_PREFIX = 'ce_progress_checker_v1';
@@ -406,6 +412,27 @@ export function loadProgress(ownerId?: string | null): ProgressStore {
         )
       : [];
 
+    const cleanDailyTargets: Record<string, Partial<Record<ReviewAreaId | 'all', number>>> = {};
+    if (parsed.dailyTargets && typeof parsed.dailyTargets === 'object') {
+      for (const [dateKey, perScope] of Object.entries(parsed.dailyTargets)) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey) || !perScope || typeof perScope !== 'object') {
+          continue;
+        }
+        const entry: Partial<Record<ReviewAreaId | 'all', number>> = {};
+        for (const scopeKey of ['all', 'MSTC', 'HPGE', 'PSAD'] as const) {
+          const rawVal = (perScope as Record<string, unknown>)[scopeKey];
+          if (rawVal === undefined || rawVal === null) continue;
+          const val = Number(rawVal);
+          if (Number.isFinite(val) && val >= 0) {
+            entry[scopeKey] = Math.round(val);
+          }
+        }
+        if (Object.keys(entry).length > 0) {
+          cleanDailyTargets[dateKey] = entry;
+        }
+      }
+    }
+
     return {
       version: 1,
       sets,
@@ -434,6 +461,7 @@ export function loadProgress(ownerId?: string | null): ProgressStore {
       ...(cleanExcludedTrendSetIds.length > 0
         ? { excludedTrendSetIds: cleanExcludedTrendSetIds }
         : {}),
+      ...(Object.keys(cleanDailyTargets).length > 0 ? { dailyTargets: cleanDailyTargets } : {}),
       ...(curriculum ? { curriculum } : {}),
     };
   } catch {

@@ -15,6 +15,7 @@ import {
   isTopicDoneForToday,
   pickStreakCelebrationGif,
   rankDifficultyInsights,
+  snapshotDailyTargets,
 } from './progressDashboard';
 import {
   addSet,
@@ -604,6 +605,114 @@ test('computeDailyTrend excludes legacy pre-solved probsets that predate dailySo
   assert.equal(restored.points[restored.points.length - 2].byArea.MSTC, 25);
   assert.equal(restored.totalSolvedInWindow, 27);
 });
+
+test('computeDailyTrend keeps yesterday supposed-per-day target consistent when user solved pre-existing items before setting deadline', () => {
+  const preDay = new Date(2026, 11, 4, 10, 0, 0); // 2026-12-04
+  const day1 = new Date(2026, 11, 5, 10, 0, 0); // 2026-12-05 ("yesterday")
+  const day2 = new Date(2026, 11, 6, 10, 0, 0); // 2026-12-06 ("today")
+
+  let store = emptyStore();
+  const curriculum = resolveCurriculum(store, false);
+  const mstcSet = setsForTopic('ut-mstc', curriculum.sets)[0];
+
+  // User already solved 40 of 100 items on preDay before setting a 10-day deadline on day1.
+  store = setItemCount(store, mstcSet, 100, preDay);
+  for (let i = 1; i <= 40; i += 1) {
+    store = toggleAnswered(store, mstcSet, i, preDay);
+  }
+  store = setTopicDeadline(store, 'ut-mstc', '2026-12-15', day1); // 60 remaining / 10 days = 6/day
+
+  // On day1, live supposed target is 6, and user solves all 6 required problems.
+  assert.equal(computeDailyTrend(store, curriculum.topics, curriculum.sets, 'all', 7, day1).todayTarget, 6);
+  for (let i = 41; i <= 46; i += 1) {
+    store = toggleAnswered(store, mstcSet, i, day1);
+  }
+  const day1Live = computeDailyTrend(store, curriculum.topics, curriculum.sets, 'all', 7, day1);
+  assert.equal(day1Live.todayTarget, 6);
+  assert.equal(day1Live.todaySolved, 6);
+  assert.equal(day1Live.todayDelta, 0);
+
+  // Even WITHOUT dailyTargets snapshots saved, moving to day2 (and solving 2 more today)
+  // must keep day1's target at 6 (not retroactively inflate to 10 = ceil(100/10)).
+  store = toggleAnswered(store, mstcSet, 47, day2);
+  store = toggleAnswered(store, mstcSet, 48, day2);
+
+  const day2Trend = computeDailyTrend(store, curriculum.topics, curriculum.sets, 'all', 7, day2);
+  const yesterdayPoint = day2Trend.points[day2Trend.points.length - 2];
+  const todayPoint = day2Trend.points[day2Trend.points.length - 1];
+  assert.equal(yesterdayPoint.dateKey, '2026-12-05');
+  assert.equal(yesterdayPoint.solved, 6);
+  assert.equal(yesterdayPoint.target, 6);
+  assert.equal(todayPoint.dateKey, '2026-12-06');
+  // 52 remaining + 2 solved today = 54 at start of day2 / 9 days left = 6/day
+  assert.equal(todayPoint.target, 6);
+});
+
+test('snapshotDailyTargets locks yesterday target across item additions and deadline changes on subsequent days', () => {
+  const day1 = new Date(2026, 11, 5, 14, 0, 0); // 2026-12-05
+  const day2 = new Date(2026, 11, 6, 9, 0, 0); // 2026-12-06
+
+  let store = emptyStore();
+  const curriculum = resolveCurriculum(store, false);
+  const mstcSet = setsForTopic('ut-mstc', curriculum.sets)[0];
+
+  store = setItemCount(store, mstcSet, 50, day1);
+  store = setTopicDeadline(store, 'ut-mstc', '2026-12-15', day1); // 50 / 10 days = 5/day
+  store = snapshotDailyTargets(store, curriculum.topics, curriculum.sets, day1);
+  assert.deepEqual(store.dailyTargets?.['2026-12-05'], { all: 5, MSTC: 5, HPGE: 0, PSAD: 0 });
+
+  // User solves all 5 items required on day1; snapshotting again is idempotent (same reference).
+  for (let i = 1; i <= 5; i += 1) {
+    store = toggleAnswered(store, mstcSet, i, day1);
+  }
+  const afterDay1Solves = snapshotDailyTargets(store, curriculum.topics, curriculum.sets, day1);
+  assert.equal(afterDay1Solves, store);
+
+  // Next day (day2), user expands the probset from 50 -> 140 items and shortens deadline to Dec 11 (5 days left).
+  store = setItemCount(store, mstcSet, 140, day2); // 135 remaining / 5 days = 27/day today
+  store = setTopicDeadline(store, 'ut-mstc', '2026-12-11', day2);
+  store = snapshotDailyTargets(store, curriculum.topics, curriculum.sets, day2);
+
+  // Yesterday's snapshot must stay locked at 5 (so 5 solved yesterday still meets yesterday's 5 target).
+  const trend = computeDailyTrend(store, curriculum.topics, curriculum.sets, 'all', 7, day2);
+  const yesterdayPoint = trend.points[trend.points.length - 2];
+  const todayPoint = trend.points[trend.points.length - 1];
+  assert.equal(yesterdayPoint.solved, 5);
+  assert.equal(yesterdayPoint.target, 5);
+  assert.equal(todayPoint.target, 27);
+  assert.deepEqual(store.dailyTargets?.['2026-12-05'], { all: 5, MSTC: 5, HPGE: 0, PSAD: 0 });
+  assert.deepEqual(store.dailyTargets?.['2026-12-06'], { all: 27, MSTC: 27, HPGE: 0, PSAD: 0 });
+});
+
+test('computeDailyTrend keeps examDate fallback target stable during solves and across days', () => {
+  const day1 = new Date(2026, 11, 5, 10, 0, 0);
+  const day2 = new Date(2026, 11, 6, 10, 0, 0);
+
+  let store = emptyStore();
+  const curriculum = resolveCurriculum(store, false);
+  const hpgeSet = setsForTopic('ut-hpge', curriculum.sets)[0];
+
+  store = setItemCount(store, hpgeSet, 50, day1);
+  store = setExamDate(store, '2026-12-15'); // 10 days from day1 -> 5/day
+  store = snapshotDailyTargets(store, curriculum.topics, curriculum.sets, day1);
+
+  for (let i = 1; i <= 5; i += 1) {
+    store = toggleAnswered(store, hpgeSet, i, day1);
+  }
+
+  // Solving all 5 items on day1 must NOT shrink day1's live target below 5 mid-day.
+  const midDay1 = computeDailyTrend(store, curriculum.topics, curriculum.sets, 'HPGE', 5, day1);
+  assert.equal(midDay1.todaySolved, 5);
+  assert.equal(midDay1.todayTarget, 5);
+  assert.equal(midDay1.todayDelta, 0);
+
+  // On day2 (45 remaining / 9 days left = 5/day), day1 stays 5 target / 5 solved.
+  const onDay2 = computeDailyTrend(store, curriculum.topics, curriculum.sets, 'HPGE', 5, day2);
+  assert.equal(onDay2.points[onDay2.points.length - 2].solved, 5);
+  assert.equal(onDay2.points[onDay2.points.length - 2].target, 5);
+  assert.equal(onDay2.todayTarget, 5);
+});
+
 
 
 

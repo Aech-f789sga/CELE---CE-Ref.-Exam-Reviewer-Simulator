@@ -77,6 +77,7 @@ describe('recordRecovery', () => {
         MSTC: '<p>Diagram</p><img src="data:image/png;base64,AAA" />',
       },
       dailySolved: { '2026-12-06': { MSTC: 3 } },
+      dailyTargets: { '2026-12-06': { all: 8, MSTC: 5, HPGE: 3 } },
       itemCountsZeroed: true,
     };
     const cloud: ProgressStore = {
@@ -93,6 +94,10 @@ describe('recordRecovery', () => {
         HPGE: '<p>Bernoulli formulas</p>',
       },
       dailySolved: { '2026-12-06': { MSTC: 5 }, '2026-12-05': { HPGE: 2 } },
+      dailyTargets: {
+        '2026-12-06': { all: 12, MSTC: 6, PSAD: 6 },
+        '2026-12-05': { all: 10, MSTC: 10 },
+      },
       itemCountsZeroed: true,
     };
 
@@ -108,6 +113,13 @@ describe('recordRecovery', () => {
     assert.equal(merged.areaNotes?.HPGE, '<p>Bernoulli formulas</p>');
     assert.equal(merged.dailySolved?.['2026-12-06']?.MSTC, 5);
     assert.equal(merged.dailySolved?.['2026-12-05']?.HPGE, 2);
+    assert.deepEqual(merged.dailyTargets?.['2026-12-06'], {
+      all: 8,
+      MSTC: 5,
+      HPGE: 3,
+      PSAD: 6,
+    });
+    assert.deepEqual(merged.dailyTargets?.['2026-12-05'], { all: 10, MSTC: 10 });
   });
 
   it('deduplicates drills and attempts safely', () => {

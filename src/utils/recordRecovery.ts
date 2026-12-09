@@ -400,6 +400,28 @@ export function mergeProgressStores(
     new Set([...(incoming.excludedTrendSetIds || []), ...(primary.excludedTrendSetIds || [])])
   );
 
+  const dailyTargets: Record<string, Partial<Record<ReviewAreaId | 'all', number>>> = {};
+  for (const dateKey of new Set([
+    ...Object.keys(incoming.dailyTargets || {}),
+    ...Object.keys(primary.dailyTargets || {}),
+  ])) {
+    const aRow = primary.dailyTargets?.[dateKey] ?? {};
+    const bRow = incoming.dailyTargets?.[dateKey] ?? {};
+    const entry: Partial<Record<ReviewAreaId | 'all', number>> = {};
+    for (const scopeKey of ['all', 'MSTC', 'HPGE', 'PSAD'] as const) {
+      const aVal = aRow[scopeKey];
+      const bVal = bRow[scopeKey];
+      const chosen =
+        typeof aVal === 'number' && Number.isFinite(aVal) && aVal >= 0
+          ? Math.round(aVal)
+          : typeof bVal === 'number' && Number.isFinite(bVal) && bVal >= 0
+          ? Math.round(bVal)
+          : undefined;
+      if (chosen !== undefined) entry[scopeKey] = chosen;
+    }
+    if (Object.keys(entry).length > 0) dailyTargets[dateKey] = entry;
+  }
+
   const curriculum = mergeCurriculum(primary.curriculum, incoming.curriculum);
   const examDate = primary.examDate || incoming.examDate;
 
@@ -416,6 +438,7 @@ export function mergeProgressStores(
     ...(Object.keys(dailySolvedByTopic).length > 0 ? { dailySolvedByTopic } : {}),
     ...(Object.keys(dailySolvedBySet).length > 0 ? { dailySolvedBySet } : {}),
     ...(excludedTrendSetIds.length > 0 ? { excludedTrendSetIds } : {}),
+    ...(Object.keys(dailyTargets).length > 0 ? { dailyTargets } : {}),
     ...(curriculum ? { curriculum } : {}),
   };
 }

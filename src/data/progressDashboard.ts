@@ -255,7 +255,8 @@ export function computeDailyTrend(
     }
   }
 
-  // Precompute current topic stats + total remaining in scope
+  // Precompute current topic stats + total items/remaining in scope
+  let scopeTotalItems = 0;
   let scopeRemaining = 0;
   const topicMeta = scopedTopics.map((topic) => {
     const topicSets = sets.filter((s) => s.topicId === topic.id);
@@ -267,24 +268,46 @@ export function computeDailyTrend(
       totalItems += eff.effectiveTotal;
       answered += eff.effectiveAnswered;
     }
-    scopeRemaining += Math.max(0, totalItems - answered);
+    const remaining = Math.max(0, totalItems - answered);
+    scopeTotalItems += totalItems;
+    scopeRemaining += remaining;
     const currentStats = computeTopicStats(topic.id, store, now, sets);
     const deadline = store.topicDeadlines[topic.id];
     const startedAt = store.topicStartedAt?.[topic.id] ?? deadline;
-    let plannedDaily = 0;
-    if (deadline && totalItems > 0) {
-      const startDate = parseIsoDate(startedAt);
-      const span = startDate ? Math.max(1, daysUntil(deadline, startDate) ?? 1) : 1;
-      plannedDaily = Math.ceil(totalItems / span);
-    }
     return {
       topic,
+      totalItems,
+      remaining,
       deadline,
       startedAt,
-      plannedDaily,
       currentPerDay: currentStats.todayTarget ?? currentStats.perDay ?? 0,
     };
   });
+
+  const topicDayEntries = Object.entries(store.dailySolvedByTopic ?? {});
+  const areaDayEntries = Object.entries(store.dailySolved ?? {});
+
+  const solvedTopicFromDayOnward = (topicId: string, fromDateKey: string): number => {
+    let sum = 0;
+    for (const [k, perTopic] of topicDayEntries) {
+      if (k >= fromDateKey && k <= today) {
+        sum += Math.max(0, Number(perTopic?.[topicId] ?? 0) || 0);
+      }
+    }
+    return sum;
+  };
+
+  const rawScopeSolvedFromDayOnward = (fromDateKey: string): number => {
+    let sum = 0;
+    for (const [k, perArea] of areaDayEntries) {
+      if (k >= fromDateKey && k <= today) {
+        for (const a of scopeAreas) {
+          sum += Math.max(0, Number(perArea?.[a] ?? 0) || 0);
+        }
+      }
+    }
+    return sum;
+  };
 
   const points: DailyTrendPoint[] = [];
   let maxY = 0;
@@ -332,23 +355,45 @@ export function computeDailyTrend(
     };
     const solved = scopeAreas.reduce((sum, a) => sum + byArea[a], 0);
 
+    const recordedTarget = dateKey < today ? store.dailyTargets?.[dateKey]?.[area] : undefined;
     let target = 0;
-    let hasTopicPlan = false;
-    for (const meta of topicMeta) {
-      if (!meta.deadline) continue;
-      if (dateKey === today) {
-        target += meta.currentPerDay;
-        hasTopicPlan = true;
-      } else if (meta.startedAt && dateKey >= meta.startedAt && dateKey <= meta.deadline) {
-        target += meta.plannedDaily;
-        hasTopicPlan = true;
-      }
-    }
 
-    if (!hasTopicPlan && store.examDate && dateKey <= store.examDate && scopeRemaining > 0) {
-      const examDays = daysUntil(store.examDate, dateObj);
-      if (examDays !== null && examDays > 0) {
-        target = Math.ceil(scopeRemaining / examDays);
+    if (typeof recordedTarget === 'number' && Number.isFinite(recordedTarget) && recordedTarget >= 0) {
+      target = Math.round(recordedTarget);
+    } else {
+      let hasTopicPlan = false;
+      for (const meta of topicMeta) {
+        if (!meta.deadline) continue;
+        if (dateKey === today) {
+          target += meta.currentPerDay;
+          hasTopicPlan = true;
+        } else if (meta.startedAt && dateKey >= meta.startedAt && dateKey <= meta.deadline) {
+          hasTopicPlan = true;
+          const daysLeftOnDay = daysUntil(meta.deadline, dateObj);
+          if (daysLeftOnDay !== null) {
+            const startRem = Math.min(
+              meta.totalItems,
+              meta.remaining + solvedTopicFromDayOnward(meta.topic.id, dateKey)
+            );
+            target +=
+              startRem === 0
+                ? 0
+                : daysLeftOnDay > 0
+                ? Math.ceil(startRem / daysLeftOnDay)
+                : startRem;
+          }
+        }
+      }
+
+      if (!hasTopicPlan && store.examDate && dateKey <= store.examDate) {
+        const examDays = daysUntil(store.examDate, dateObj);
+        const startRem = Math.min(
+          scopeTotalItems,
+          scopeRemaining + rawScopeSolvedFromDayOnward(dateKey)
+        );
+        if (examDays !== null && examDays > 0 && startRem > 0) {
+          target = Math.ceil(startRem / examDays);
+        }
       }
     }
 
@@ -387,6 +432,54 @@ export function computeDailyTrend(
     totalSolvedInWindow,
     maxY: Math.max(4, maxY),
     excludedSetCount,
+  };
+}
+
+/**
+ * Records today's live "Supposed / day" target across every scope (`all`, `MSTC`, `HPGE`, `PSAD`)
+ * onto `store.dailyTargets[today]` while leaving past days' recorded snapshots untouched.
+ * Returns the exact same `store` reference when no update is needed so React effects stay idle.
+ */
+export function snapshotDailyTargets(
+  store: ProgressStore,
+  topics: ReviewTopic[],
+  sets: ProblemSetDef[],
+  now: Date = new Date()
+): ProgressStore {
+  const today = todayKey(now);
+  const all = computeDailyTrend(store, topics, sets, 'all', 1, now).todayTarget;
+  const MSTC = computeDailyTrend(store, topics, sets, 'MSTC', 1, now).todayTarget;
+  const HPGE = computeDailyTrend(store, topics, sets, 'HPGE', 1, now).todayTarget;
+  const PSAD = computeDailyTrend(store, topics, sets, 'PSAD', 1, now).todayTarget;
+
+  const existing = store.dailyTargets?.[today];
+  if (all === 0 && MSTC === 0 && HPGE === 0 && PSAD === 0) {
+    if (!existing) return store;
+    const nextTargets = { ...(store.dailyTargets ?? {}) };
+    delete nextTargets[today];
+    if (Object.keys(nextTargets).length === 0) {
+      const { dailyTargets: _dropped, ...rest } = store;
+      return rest;
+    }
+    return { ...store, dailyTargets: nextTargets };
+  }
+
+  if (
+    existing &&
+    existing.all === all &&
+    existing.MSTC === MSTC &&
+    existing.HPGE === HPGE &&
+    existing.PSAD === PSAD
+  ) {
+    return store;
+  }
+
+  return {
+    ...store,
+    dailyTargets: {
+      ...(store.dailyTargets ?? {}),
+      [today]: { all, MSTC, HPGE, PSAD },
+    },
   };
 }
 

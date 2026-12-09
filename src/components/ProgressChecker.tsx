@@ -95,6 +95,7 @@ import {
   computeDayStreak,
   computeDifficultyFocusAnalytics,
   getDueTodayProbsets,
+  snapshotDailyTargets,
 } from '../data/progressDashboard';
 import {
   BoardExamBanner,
@@ -1514,7 +1515,30 @@ export function ProgressChecker({
   };
 
   const curriculum = useMemo(() => resolveCurriculum(store, isAdmin), [store, isAdmin]);
-  const today = todayKey();
+  const [today, setToday] = useState<string>(() => todayKey());
+
+  useEffect(() => {
+    const syncDay = () => {
+      const nextDay = todayKey();
+      setToday((prev) => (prev === nextDay ? prev : nextDay));
+    };
+    const timer = window.setInterval(syncDay, 60_000);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') syncDay();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, []);
+
+  useEffect(() => {
+    const next = snapshotDailyTargets(store, curriculum.topics, curriculum.sets);
+    if (next !== store) {
+      setStore(next);
+    }
+  }, [store, curriculum, today]);
 
   useEffect(() => {
     if (!focusTopicId) return;
@@ -1591,7 +1615,7 @@ export function ProgressChecker({
       map[topic.id] = computeTopicStats(topic.id, store, undefined, curriculum.sets);
     }
     return map;
-  }, [curriculum, store]);
+  }, [curriculum, store, today]);
 
   const overall = useMemo(
     () =>
@@ -1601,7 +1625,7 @@ export function ProgressChecker({
         undefined,
         curriculum.sets
       ),
-    [store, curriculum]
+    [store, curriculum, today]
   );
 
   const scopedTopics = useMemo(
@@ -1619,7 +1643,7 @@ export function ProgressChecker({
             undefined,
             curriculum.sets
           ),
-    [area, overall, store, scopedTopics, curriculum.sets]
+    [area, overall, store, scopedTopics, curriculum.sets, today]
   );
 
   const areaSummaries = useMemo(
@@ -1630,12 +1654,12 @@ export function ProgressChecker({
         const stats = computeOverall(store, ids, undefined, curriculum.sets);
         return { area: a, topics, stats };
       }),
-    [curriculum, store]
+    [curriculum, store, today]
   );
 
   const dailyTrend = useMemo(
     () => computeDailyTrend(store, curriculum.topics, curriculum.sets, area, 14),
-    [store, curriculum.topics, curriculum.sets, area]
+    [store, curriculum.topics, curriculum.sets, area, today]
   );
 
   const difficultyAnalytics = useMemo(
@@ -1645,12 +1669,12 @@ export function ProgressChecker({
 
   const dueTodaySummary = useMemo(
     () => getDueTodayProbsets(store, curriculum.topics, curriculum.sets, area),
-    [store, curriculum.topics, curriculum.sets, area]
+    [store, curriculum.topics, curriculum.sets, area, today]
   );
 
   const dayStreak = useMemo(
     () => computeDayStreak(store, curriculum.topics, curriculum.sets),
-    [store, curriculum.topics, curriculum.sets]
+    [store, curriculum.topics, curriculum.sets, today]
   );
 
   const handleJumpToProbset = (topicId: string, setId: string) => {
