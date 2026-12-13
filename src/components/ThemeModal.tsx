@@ -30,6 +30,7 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { FluentFxPanel } from './FluentFxPanel';
+import { MinecraftDrivePanel } from './MinecraftDrivePanel';
 import { isFluentTheme } from '../data/v2Fx';
 
 interface ThemeModalProps {
@@ -68,6 +69,8 @@ export const ThemeModal: React.FC<ThemeModalProps> = ({ isOpen, onClose }) => {
    * a two-column grid does not fit in the default max-w-3xl.
    */
   const fxActive = isFluentTheme(themeId) && activeTab === 'themes';
+  const mcPanelActive = themeId === 'minecraft' && activeTab === 'themes';
+  const sidePanelActive = fxActive || mcPanelActive;
   const [customBg, setCustomBg] = useState<string | null>(() => {
     try { return localStorage.getItem('ce_custom_bg'); } catch { return null; }
   });
@@ -106,7 +109,7 @@ export const ThemeModal: React.FC<ThemeModalProps> = ({ isOpen, onClose }) => {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
       <div
-        className={`w-full ${fxActive ? 'max-w-5xl' : 'max-w-3xl'} rounded-3xl border shadow-2xl overflow-hidden flex flex-col max-h-[90vh] transition-colors`}
+        className={`w-full ${sidePanelActive ? 'max-w-5xl' : 'max-w-3xl'} rounded-3xl border shadow-2xl overflow-hidden flex flex-col max-h-[90vh] transition-colors`}
         style={{
           backgroundColor: themeConfig.bgCard,
           borderColor: themeConfig.border,
@@ -243,7 +246,7 @@ export const ThemeModal: React.FC<ThemeModalProps> = ({ isOpen, onClose }) => {
                 </span>
               </div>
 
-              <div className={fxActive ? 'grid gap-4 lg:grid-cols-[minmax(0,1fr)_336px]' : ''}>
+              <div className={sidePanelActive ? 'grid gap-4 lg:grid-cols-[minmax(0,1fr)_336px]' : ''}>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 {THEME_LIST.map((item) => {
                   const isSelected = themeId === item.id;
@@ -373,6 +376,19 @@ export const ThemeModal: React.FC<ThemeModalProps> = ({ isOpen, onClose }) => {
                               <span>CYBERDECK · VIDEO + AUDIO</span>
                             </span>
                           )}
+                          {item.id === 'minecraft' && (
+                            <span
+                              className="text-[10px] font-bold px-2 py-0.5 rounded-full border tracking-wide flex items-center space-x-1"
+                              style={{
+                                backgroundColor: 'rgba(82, 196, 69, 0.16)',
+                                borderColor: 'rgba(82, 196, 69, 0.55)',
+                                color: '#52c445',
+                              }}
+                            >
+                              <Sparkles className="w-2.5 h-2.5 mr-0.5" style={{ color: '#52c445' }} />
+                              <span>DRIVE GX</span>
+                            </span>
+                          )}
                           {(item.id === 'v2' || item.id === 'v2_dark') && (
                             <span
                               className="text-[10px] font-bold px-2 py-0.5 rounded-full border tracking-wide flex items-center space-x-1"
@@ -443,6 +459,13 @@ export const ThemeModal: React.FC<ThemeModalProps> = ({ isOpen, onClose }) => {
                   <div>
                     <div className="lg:sticky lg:top-0">
                       <FluentFxPanel themeConfig={themeConfig} />
+                    </div>
+                  </div>
+                )}
+                {mcPanelActive && (
+                  <div>
+                    <div className="lg:sticky lg:top-0">
+                      <MinecraftDrivePanel />
                     </div>
                   </div>
                 )}

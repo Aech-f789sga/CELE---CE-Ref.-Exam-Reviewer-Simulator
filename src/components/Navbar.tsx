@@ -110,8 +110,8 @@ export const Navbar: React.FC<NavbarProps> = ({
       <div
         className={`max-w-[1720px] w-full mx-auto transition-all ${
           isAurora
-            ? 'rounded-full px-4 sm:px-6 border shadow-[0_20px_40px_rgba(0,0,0,0.2)]'
-            : 'px-4 sm:px-6 lg:px-8'
+            ? 'rounded-full px-3 sm:px-6 border shadow-[0_20px_40px_rgba(0,0,0,0.2)]'
+            : 'px-3 sm:px-6 lg:px-8'
         }`}
         style={
           isAurora
@@ -132,14 +132,15 @@ export const Navbar: React.FC<NavbarProps> = ({
               onClick={() => {
                 if (!isExamRunning) setCurrentTab('setup');
               }}
-              className="flex items-center space-x-3 text-left group cursor-pointer focus:outline-none"
+              aria-label="CE Board Exam Home"
+              className="flex items-center space-x-2 sm:space-x-3 text-left group cursor-pointer focus:outline-none"
             >
               <img
                 src="/pice-logo.png"
                 alt="CE Board Exam Logo"
-                className="w-10 h-10 object-contain transition-transform duration-200 group-hover:scale-105 drop-shadow-sm shrink-0"
+                className="w-9 h-9 sm:w-10 sm:h-10 object-contain transition-transform duration-200 group-hover:scale-105 drop-shadow-sm shrink-0"
               />
-              <div className="flex items-center space-x-2">
+              <div className="hidden min-[480px]:flex items-center space-x-2">
                 <span
                   className="font-arnie text-[15px] font-bold tracking-tight transition-colors whitespace-nowrap"
                   style={{ color: themeConfig.textPrimary }}
@@ -352,7 +353,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           </div>
 
           {/* Right Side Navigation, Auth & Theme Button */}
-          <div className="flex items-center space-x-2 shrink-0">
+          <div className="flex items-center space-x-1 sm:space-x-2 shrink-0">
             {isExamRunning && (
               <div
                 className="hidden sm:flex items-center space-x-2 px-3 py-1 rounded-full border text-xs font-semibold animate-pulse"

@@ -17,6 +17,7 @@ import { useTheme } from '../context/ThemeContext';
 export const CustomCursor: React.FC = () => {
   const { themeConfig } = useTheme();
   const isFluent = themeConfig.id === 'v2' || themeConfig.id === 'v2_dark';
+  const isMinecraft = themeConfig.id === 'minecraft';
   const [visible, setVisible] = useState<boolean>(false);
   const [isHovering, setIsHovering] = useState<boolean>(false);
   const [isMouseDown, setIsMouseDown] = useState<boolean>(false);
@@ -133,30 +134,55 @@ export const CustomCursor: React.FC = () => {
         Inside the circle is 100% TRANSPARENT, filtering all pixels underneath with
         a true negative optical inversion (backdrop-filter: invert(100%)).
       */}
-      <div
-        ref={circleRef}
-        className={`absolute -top-4 -left-4 w-8 h-8 rounded-full pointer-events-none flex items-center justify-center transition-transform duration-100 ease-out origin-center ${
-          isMouseDown ? 'scale-75' : isHovering ? 'scale-125' : 'scale-100'
-        }`}
-        style={{
-          backgroundColor: 'transparent',
-          backdropFilter: 'invert(100%)',
-          WebkitBackdropFilter: 'invert(100%)',
-          border: '1.5px solid rgba(255, 255, 255, 0.85)',
-          boxShadow: '0 0 0 1px rgba(0, 0, 0, 0.5), 0 0 8px rgba(255, 255, 255, 0.25)',
-        }}
-      >
-        {/* Precise central cross reticle dot */}
-        <span
-          className="w-1 h-1 rounded-full pointer-events-none"
+      {isMinecraft ? (
+        <div
+          ref={circleRef}
+          className={`absolute -top-3.5 -left-3.5 w-7 h-7 pointer-events-none flex items-center justify-center transition-transform duration-100 ease-out origin-center ${
+            isMouseDown ? 'scale-75' : isHovering ? 'scale-125' : 'scale-100'
+          }`}
+        >
+          {/* Classic Minecraft pixel crosshair */}
+          <span
+            className="absolute w-5 h-[2px]"
+            style={{
+              backgroundColor: isHovering ? '#52c445' : '#f2f7f2',
+              boxShadow: '0 0 0 1px rgba(0, 0, 0, 0.85)',
+            }}
+          />
+          <span
+            className="absolute h-5 w-[2px]"
+            style={{
+              backgroundColor: isHovering ? '#52c445' : '#f2f7f2',
+              boxShadow: '0 0 0 1px rgba(0, 0, 0, 0.85)',
+            }}
+          />
+        </div>
+      ) : (
+        <div
+          ref={circleRef}
+          className={`absolute -top-4 -left-4 w-8 h-8 rounded-full pointer-events-none flex items-center justify-center transition-transform duration-100 ease-out origin-center ${
+            isMouseDown ? 'scale-75' : isHovering ? 'scale-125' : 'scale-100'
+          }`}
           style={{
             backgroundColor: 'transparent',
             backdropFilter: 'invert(100%)',
             WebkitBackdropFilter: 'invert(100%)',
-            border: '1px solid rgba(255, 255, 255, 0.95)',
+            border: '1.5px solid rgba(255, 255, 255, 0.85)',
+            boxShadow: '0 0 0 1px rgba(0, 0, 0, 0.5), 0 0 8px rgba(255, 255, 255, 0.25)',
           }}
-        />
-      </div>
+        >
+          {/* Precise central cross reticle dot */}
+          <span
+            className="w-1 h-1 rounded-full pointer-events-none"
+            style={{
+              backgroundColor: 'transparent',
+              backdropFilter: 'invert(100%)',
+              WebkitBackdropFilter: 'invert(100%)',
+              border: '1px solid rgba(255, 255, 255, 0.95)',
+            }}
+          />
+        </div>
+      )}
     </div>
   );
 };

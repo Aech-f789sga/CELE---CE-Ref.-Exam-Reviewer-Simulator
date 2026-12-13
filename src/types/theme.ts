@@ -10,6 +10,7 @@ export type AppThemeId =
   | 'aurora_glass'
   | 'underwave'
   | 'cyberdeck_2077'
+  | 'minecraft'
   | 'v2'
   | 'v2_dark';
 
@@ -23,6 +24,7 @@ export type FontFamilyId =
   | 'nunito'
   | 'quicksand'
   | 'chakra_petch'
+  | 'pixelify_sans'
   | 'jetbrains_mono';
 
 export type FontSizeId = 'small' | 'medium' | 'large' | 'xlarge';
@@ -257,6 +259,25 @@ export const THEME_CONFIGS: Record<AppThemeId, ThemeConfig> = {
     accentBadge: 'rgba(234, 234, 34, 0.18)',
     gridStyle: 'rgba(234, 234, 34, 0.08)',
   },
+  minecraft: {
+    id: 'minecraft',
+    name: 'Minecraft GX',
+    description: 'Block-crafted Overworld & Deepslate Opera GX mod with Drive "q" sync and reactive audio.',
+    accentName: 'Creeper Emerald',
+    category: 'dark',
+    bgPage: '#0c110d',
+    bgCard: '#141c15',
+    bgCardSubtle: '#1c271d',
+    border: '#324a34',
+    textPrimary: '#f2f7f2',
+    textSecondary: '#c7d9c7',
+    textMuted: '#8ba68e',
+    accent: '#52c445',
+    accentHover: '#3ea332',
+    accentText: '#071406',
+    accentBadge: 'rgba(82, 196, 69, 0.18)',
+    gridStyle: 'rgba(82, 196, 69, 0.08)',
+  },
   v2: {
     id: 'v2',
     name: 'Fluent 2 Daylight',
@@ -380,6 +401,14 @@ export const FONT_OPTIONS: FontOption[] = [
     description: 'Square-chamfered cybernetic typeface matching CAD & Cyberdeck skins.',
     sample: 'STRESS σ = P/A + My/I ≤ 0.60 Fy',
     familyCss: '"Chakra Petch", sans-serif',
+  },
+  {
+    id: 'pixelify_sans',
+    name: 'Pixelify Sans (Minecraft)',
+    category: 'Voxel Display',
+    description: 'Crisp square-pixel typography crafted to match the Minecraft Opera GX mod.',
+    sample: 'LVL 64 · Solve 25 MSTC items before sunset.',
+    familyCss: '"Pixelify Sans", "Plus Jakarta Sans", sans-serif',
   },
   {
     id: 'jetbrains_mono',

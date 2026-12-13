@@ -166,7 +166,9 @@ export function DeadlinePriorityBubble({
   const nearest = shownTopics[0] ?? null;
   const topUrgency = hasUrgent && nearest ? URGENCY_COLOR[nearest.countdown.urgency] : null;
   const avoidThemeOverlay =
-    themeConfig.id === 'particle_flow' || themeConfig.id === 'cyberdeck_2077';
+    themeConfig.id === 'particle_flow' ||
+    themeConfig.id === 'cyberdeck_2077' ||
+    themeConfig.id === 'minecraft';
 
   const doneText = isDark ? '#34d399' : '#047857';
   const doneBg = 'rgba(16, 185, 129, 0.16)';

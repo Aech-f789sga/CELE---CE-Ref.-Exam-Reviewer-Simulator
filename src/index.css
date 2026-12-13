@@ -499,3 +499,100 @@ html.light .bg-slate-950:is(.text-amber-400, .text-white) {
     transparent 65%
   );
 }
+
+/* Minecraft GX backdrop & block-crafted theme chrome */
+.mc-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  background: #0c110d;
+}
+
+.mc-sky-base {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, #090e0a 0%, #0e1911 52%, #152518 100%);
+}
+
+.mc-horizon-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0.9;
+}
+
+.mc-mod-media {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.36;
+}
+
+.mc-pixel-grid {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(to right, rgba(82, 196, 69, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(82, 196, 69, 0.04) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+.mc-particles {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0.75;
+}
+
+.mc-vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 30%, transparent 45%, rgba(5, 9, 6, 0.72) 100%);
+}
+
+[data-theme="minecraft"] :is(h1, h2, h3, .font-arnie) {
+  font-family: var(--mc-mod-font, "Pixelify Sans", var(--app-font-family));
+  letter-spacing: 0.015em;
+}
+
+[data-theme="minecraft"] :is(.rounded-2xl, .rounded-3xl):not(.fixed) {
+  border-radius: 8px;
+  box-shadow:
+    inset 2px 2px 0 rgba(255, 255, 255, 0.06),
+    inset -2px -2px 0 rgba(0, 0, 0, 0.42),
+    0 10px 26px -14px rgba(0, 0, 0, 0.78);
+}
+
+[data-theme="minecraft"] :is(button, a.rounded-lg, a.rounded-xl):not([role="switch"]):not(.rounded-full) {
+  border-radius: 6px;
+}
+
+[data-theme="minecraft"] :is(button, input, select, textarea):focus-visible {
+  outline: 2px solid var(--app-accent);
+  outline-offset: 2px;
+}
+
+[data-theme="minecraft"] ::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+[data-theme="minecraft"] ::-webkit-scrollbar-track {
+  background: #0e140f;
+}
+
+[data-theme="minecraft"] ::-webkit-scrollbar-thumb {
+  background: #2f4531;
+  border: 2px solid #0e140f;
+}
+
+[data-theme="minecraft"] ::-webkit-scrollbar-thumb:hover {
+  background: #52c445;
+}
+

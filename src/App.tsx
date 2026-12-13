@@ -67,6 +67,10 @@ import { CyberdeckBackdrop } from './components/CyberdeckBackdrop';
 import { CyberdeckAudioPanel } from './components/CyberdeckAudioPanel';
 import { CyberdeckAudioProvider } from './context/CyberdeckAudioContext';
 import { cyberdeckAudio } from './audio/cyberdeckAudio';
+import { MinecraftBackdrop } from './components/MinecraftBackdrop';
+import { MinecraftAudioPanel } from './components/MinecraftAudioPanel';
+import { MinecraftAudioProvider } from './context/MinecraftAudioContext';
+import { minecraftAudio } from './audio/minecraftAudio';
 import { useParticleTheme, PARTICLE_COLOR_PRESETS } from './context/ParticleThemeContext';
 import { ScratchpadHub } from './components/ScratchpadHub';
 import { FormulaCardsHub } from './components/FormulaCardsHub';
@@ -931,6 +935,7 @@ function MainApp() {
   const isSubmerged = themeConfig.id === 'submerged_era';
   const isUnderwave = themeConfig.id === 'underwave';
   const isCyberpunk = themeConfig.id === 'cyberdeck_2077';
+  const isMinecraft = themeConfig.id === 'minecraft';
   const is3DTheme =
     isAurora ||
     isTerrarium ||
@@ -938,19 +943,22 @@ function MainApp() {
     isParticle ||
     isSubmerged ||
     isUnderwave ||
-    isCyberpunk;
+    isCyberpunk ||
+    isMinecraft;
 
-  // Cyberdeck mod: tab-insert blip when the user changes views
+  // Cyberdeck & Minecraft mods: tab-insert blip when the user changes views
   const prevTabRef = React.useRef(currentTab);
   useEffect(() => {
-    if (isCyberpunk && prevTabRef.current !== currentTab) {
-      cyberdeckAudio.tab();
+    if (prevTabRef.current !== currentTab) {
+      if (isCyberpunk) cyberdeckAudio.tab();
+      if (isMinecraft) minecraftAudio.tab();
     }
     prevTabRef.current = currentTab;
-  }, [currentTab, isCyberpunk]);
+  }, [currentTab, isCyberpunk, isMinecraft]);
 
   return (
     <CyberdeckAudioProvider active={isCyberpunk}>
+      <MinecraftAudioProvider active={isMinecraft}>
       {isSubmerged && (
         <div className="scene-layer opacity-65 pointer-events-none">
           <SubmergedEra3D mode="background" interactive={false} />
@@ -958,6 +966,7 @@ function MainApp() {
       )}
       {isUnderwave && <UnderwaveBackdrop />}
       {isCyberpunk && <CyberdeckBackdrop />}
+      {isMinecraft && <MinecraftBackdrop />}
       {isAurora && (
         <div className="scene-layer">
           <Scene3D variant="background" accent={themeConfig.accent} />
@@ -1411,6 +1420,10 @@ function MainApp() {
 
       {/* Cyberdeck mod audio controls (music / SFX) */}
       {isCyberpunk && <CyberdeckAudioPanel />}
+
+      {/* Minecraft GX mod audio & Drive q controls */}
+      {isMinecraft && <MinecraftAudioPanel onOpenDriveSync={() => setIsThemeModalOpen(true)} />}
+      </MinecraftAudioProvider>
     </CyberdeckAudioProvider>
   );
 }
