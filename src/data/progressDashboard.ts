@@ -1079,6 +1079,15 @@ export function pickStreakCelebrationGif(
   return STREAK_CELEBRATION_GIFS[index];
 }
 
+export interface RecoverableStreakGap {
+  /** Missed non-Sunday unexempted calendar dates (`YYYY-MM-DD`, ascending) bridging the gap. */
+  missedDateKeys: string[];
+  /** Consecutive solved days immediately prior to the missed gap. */
+  priorStreakDays: number;
+  /** Streak days immediately restored if those missed day(s) are marked as rest days. */
+  restoredStreakDays: number;
+}
+
 export interface DayStreakSummary {
   /** Consecutive streak days (includes today when `finishedToday` is true). */
   streakDays: number;
@@ -1094,6 +1103,8 @@ export interface DayStreakSummary {
   leftToday: number;
   /** Randomly chosen (per successful streak day) transparent GIF, or null if not finished today. */
   celebrationGif: StreakCelebrationGif | null;
+  /** Short recoverable break (1-3 non-Sunday missed days) directly preceding an earlier active streak. */
+  recoverableGap: RecoverableStreakGap | null;
 }
 
 function solvedOnCalendarDay(store: ProgressStore, dateKey: string): number {
@@ -1115,11 +1126,13 @@ function solvedOnCalendarDay(store: ProgressStore, dateKey: string): number {
   return Math.max(areaSum, topicSum, setSum, rawDay);
 }
 
+const MAX_RECOVERABLE_GAP_DAYS = 3;
+
 /**
  * Evaluates whether today's review plan is finished (`finishedToday`), counts
  * the consecutive daily streak ending today (or continuing safely across
- * Sundays, which are treated as scheduled rest days), and selects the day's
- * transparent celebration GIF.
+ * Sundays and user-exempted rest dates), detects any short recoverable gap
+ * right behind the break, and selects the day's celebration GIF.
  */
 export function computeDayStreak(
   store: ProgressStore,
@@ -1160,21 +1173,75 @@ export function computeDayStreak(
     }
   }
 
+  const exemptedSet = new Set(store.exemptedStreakDates ?? []);
+
   let pastConsecutive = 0;
+  let firstBreakOffset: number | null = null;
   for (let offset = 1; offset <= 730; offset += 1) {
     const pastDate = addDays(now, -offset);
     const dayKey = todayKey(pastDate);
     if (solvedOnCalendarDay(store, dayKey) > 0) {
       pastConsecutive += 1;
-    } else if (pastDate.getDay() === 0) {
-      // Sunday is a scheduled rest day — missing it never breaks the streak.
+    } else if (pastDate.getDay() === 0 || exemptedSet.has(dayKey)) {
+      // Sunday (scheduled rest day) or explicitly exempted rest day never breaks the streak.
       continue;
     } else {
+      firstBreakOffset = offset;
       break;
     }
   }
 
   const streakDays = pastConsecutive + (finishedToday ? 1 : 0);
+
+  let recoverableGap: RecoverableStreakGap | null = null;
+  if (firstBreakOffset !== null) {
+    const missedDateKeys: string[] = [];
+    let resumeOffset: number | null = null;
+
+    for (let offset = firstBreakOffset; offset <= 730; offset += 1) {
+      const pastDate = addDays(now, -offset);
+      const dayKey = todayKey(pastDate);
+      if (solvedOnCalendarDay(store, dayKey) > 0) {
+        resumeOffset = offset;
+        break;
+      }
+      if (pastDate.getDay() === 0 || exemptedSet.has(dayKey)) {
+        continue;
+      }
+      missedDateKeys.push(dayKey);
+      if (missedDateKeys.length > MAX_RECOVERABLE_GAP_DAYS) {
+        break;
+      }
+    }
+
+    if (
+      resumeOffset !== null &&
+      missedDateKeys.length > 0 &&
+      missedDateKeys.length <= MAX_RECOVERABLE_GAP_DAYS
+    ) {
+      let priorStreakDays = 0;
+      for (let offset = resumeOffset; offset <= 730; offset += 1) {
+        const pastDate = addDays(now, -offset);
+        const dayKey = todayKey(pastDate);
+        if (solvedOnCalendarDay(store, dayKey) > 0) {
+          priorStreakDays += 1;
+        } else if (pastDate.getDay() === 0 || exemptedSet.has(dayKey)) {
+          continue;
+        } else {
+          break;
+        }
+      }
+
+      if (priorStreakDays >= 1) {
+        recoverableGap = {
+          missedDateKeys: [...missedDateKeys].sort(),
+          priorStreakDays,
+          restoredStreakDays: streakDays + priorStreakDays,
+        };
+      }
+    }
+  }
+
   const celebrationGif = finishedToday ? pickStreakCelebrationGif(today, streakDays) : null;
 
   return {
@@ -1185,5 +1252,6 @@ export function computeDayStreak(
     todayTarget,
     leftToday,
     celebrationGif,
+    recoverableGap,
   };
 }

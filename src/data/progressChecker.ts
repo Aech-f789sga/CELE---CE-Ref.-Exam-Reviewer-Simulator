@@ -262,6 +262,12 @@ export interface ProgressStore {
    * `topicRanges` target caps `effectiveAnswered` deltas at zero.
    */
   dailyRawSolved?: Record<string, number>;
+  /**
+   * Specific local calendar dates (`YYYY-MM-DD`) marked by the user as rest/exempted
+   * days so short missed gaps (e.g., Saturday pause or rest-day adjustment) do not
+   * break an active Day Streak.
+   */
+  exemptedStreakDates?: string[];
 }
 
 const STORAGE_PREFIX = 'ce_progress_checker_v1';
@@ -450,6 +456,17 @@ export function loadProgress(ownerId?: string | null): ProgressStore {
       }
     }
 
+    const cleanExemptedStreakDates: string[] = Array.isArray(parsed.exemptedStreakDates)
+      ? Array.from(
+          new Set(
+            parsed.exemptedStreakDates.filter(
+              (dateKey): dateKey is string =>
+                typeof dateKey === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dateKey)
+            )
+          )
+        ).sort()
+      : [];
+
     return {
       version: 1,
       sets,
@@ -481,6 +498,9 @@ export function loadProgress(ownerId?: string | null): ProgressStore {
       ...(Object.keys(cleanDailyTargets).length > 0 ? { dailyTargets: cleanDailyTargets } : {}),
       ...(Object.keys(cleanDailyRawSolved).length > 0
         ? { dailyRawSolved: cleanDailyRawSolved }
+        : {}),
+      ...(cleanExemptedStreakDates.length > 0
+        ? { exemptedStreakDates: cleanExemptedStreakDates }
         : {}),
       ...(curriculum ? { curriculum } : {}),
     };
@@ -1850,6 +1870,43 @@ export function setProbsetTrendExcluded(
 
 export function toggleProbsetTrendExcluded(store: ProgressStore, setId: string): ProgressStore {
   return setProbsetTrendExcluded(store, setId, !isProbsetExcludedFromTrend(store, setId));
+}
+
+/**
+ * Marks one or more `YYYY-MM-DD` calendar dates as exempted rest days for Day
+ * Streak continuity without modifying any solved item counts or daily logs.
+ */
+export function exemptStreakDates(
+  store: ProgressStore,
+  dateKeys: readonly string[]
+): ProgressStore {
+  const validIncoming = dateKeys.filter(
+    (key): key is string => typeof key === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(key)
+  );
+  if (validIncoming.length === 0) return store;
+  const existing = store.exemptedStreakDates ?? [];
+  const merged = Array.from(new Set([...existing, ...validIncoming])).sort();
+  if (
+    merged.length === existing.length &&
+    merged.every((value, idx) => value === existing[idx])
+  ) {
+    return store;
+  }
+  return { ...store, exemptedStreakDates: merged };
+}
+
+/**
+ * Removes a user-exempted rest date from `exemptedStreakDates`.
+ */
+export function unexemptStreakDate(store: ProgressStore, dateKey: string): ProgressStore {
+  const existing = store.exemptedStreakDates;
+  if (!existing || !existing.includes(dateKey)) return store;
+  const next = existing.filter((key) => key !== dateKey);
+  if (next.length === 0) {
+    const { exemptedStreakDates: _dropped, ...rest } = store;
+    return rest;
+  }
+  return { ...store, exemptedStreakDates: next };
 }
 
 /**

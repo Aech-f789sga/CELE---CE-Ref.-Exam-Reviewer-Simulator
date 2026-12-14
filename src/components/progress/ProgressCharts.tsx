@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { CalendarDays } from 'lucide-react';
+import { CalendarDays, RotateCcw } from 'lucide-react';
 import { DIFFICULTIES, type Difficulty, type ReviewAreaId } from '../../data/progressChecker';
 import {
   AREA_ACCENTS,
@@ -66,6 +66,31 @@ function formatExamDisplay(iso?: string): string {
   });
 }
 
+function formatShortGapDate(iso: string): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  if (!y || !m || !d) return iso;
+  const dt = new Date(y, m - 1, d);
+  const weekday = dt.toLocaleDateString(undefined, { weekday: 'short' });
+  return `${weekday} ${m}/${d}`;
+}
+
+function formatLongGapDate(iso: string): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  if (!y || !m || !d) return iso;
+  return new Date(y, m - 1, d).toLocaleDateString(undefined, {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+  });
+}
+
+function formatGapDateList(dateKeys: readonly string[]): string {
+  const labels = dateKeys.map(formatLongGapDate);
+  if (labels.length <= 1) return labels[0] ?? '';
+  if (labels.length === 2) return `${labels[0]} and ${labels[1]}`;
+  return `${labels.slice(0, -1).join(', ')}, and ${labels[labels.length - 1]}`;
+}
+
 /**
  * Restored full-width Board Exam banner card with days-to-go readout,
  * clearing pace, and target exam date input.
@@ -78,6 +103,7 @@ export function BoardExamBanner({
   streak,
   palette,
   onChange,
+  onRestoreStreakDates,
 }: {
   examDate?: string;
   examDays: number | null;
@@ -86,7 +112,39 @@ export function BoardExamBanner({
   streak?: DayStreakSummary;
   palette: ProgressPalette;
   onChange: (date: string | null) => void;
+  onRestoreStreakDates?: (dateKeys: string[]) => void;
 }) {
+  const [restoreOpen, setRestoreOpen] = useState(false);
+  const [dismissedSignature, setDismissedSignature] = useState<string | null>(null);
+  const restoreWrapRef = useRef<HTMLDivElement | null>(null);
+
+  const gap = streak?.recoverableGap ?? null;
+  const gapSignature = gap ? `${gap.missedDateKeys.join(',')}:${gap.restoredStreakDays}` : null;
+
+  useEffect(() => {
+    setRestoreOpen(false);
+  }, [gapSignature]);
+
+  useEffect(() => {
+    if (!restoreOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (restoreWrapRef.current && !restoreWrapRef.current.contains(event.target as Node)) {
+        setRestoreOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setRestoreOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [restoreOpen]);
+
   const activeColor =
     examDays === null
       ? palette.accent
@@ -222,6 +280,85 @@ export function BoardExamBanner({
                   className="w-11 h-11 object-contain shrink-0 select-none"
                   style={{ backgroundColor: 'transparent' }}
                 />
+              )}
+              {gap && onRestoreStreakDates && dismissedSignature !== gapSignature && (
+                <div ref={restoreWrapRef} className="relative ml-1">
+                  <button
+                    type="button"
+                    data-testid="streak-restore-trigger"
+                    aria-expanded={restoreOpen}
+                    onClick={() => setRestoreOpen((open) => !open)}
+                    className="inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] font-semibold transition-colors hover:opacity-90"
+                    style={{
+                      backgroundColor: 'rgba(245, 158, 11, 0.12)',
+                      borderColor: 'rgba(245, 158, 11, 0.4)',
+                      color: palette.isDark ? '#fbbf24' : '#b45309',
+                    }}
+                  >
+                    <RotateCcw className="w-3 h-3 shrink-0" aria-hidden />
+                    <span>
+                      {gap.missedDateKeys.length === 1
+                        ? `${formatShortGapDate(gap.missedDateKeys[0])} missed · Restore ${gap.restoredStreakDays}d`
+                        : `${gap.missedDateKeys.length}d gap · Restore ${gap.restoredStreakDays}d`}
+                    </span>
+                  </button>
+                  {restoreOpen && (
+                    <div
+                      role="dialog"
+                      aria-label="Restore paused streak"
+                      data-testid="streak-restore-popover"
+                      className="absolute left-0 top-full mt-2 z-30 w-72 max-w-[calc(100vw-2rem)] rounded-xl border p-3.5 shadow-lg space-y-2.5"
+                      style={{
+                        backgroundColor: palette.card,
+                        borderColor: palette.border,
+                        color: palette.text,
+                      }}
+                    >
+                      <p className="text-xs font-bold" style={{ color: palette.text }}>
+                        Restore {gap.restoredStreakDays}-day streak?
+                      </p>
+                      <p className="text-xs leading-relaxed" style={{ color: palette.muted }}>
+                        Sundays rest automatically. Your streak paused on{' '}
+                        <span className="font-semibold" style={{ color: palette.text }}>
+                          {formatGapDateList(gap.missedDateKeys)}
+                        </span>{' '}
+                        (0 logged solves). Mark{' '}
+                        {gap.missedDateKeys.length === 1 ? 'it' : 'those dates'} as a rest day to
+                        reconnect your {gap.priorStreakDays}-day run?
+                      </p>
+                      <div className="flex items-center justify-end gap-2 pt-0.5">
+                        <button
+                          type="button"
+                          data-testid="streak-restore-dismiss"
+                          onClick={() => {
+                            setRestoreOpen(false);
+                            setDismissedSignature(gapSignature);
+                          }}
+                          className="rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors hover:opacity-80"
+                          style={{
+                            borderColor: palette.border,
+                            color: palette.muted,
+                            backgroundColor: palette.subtle,
+                          }}
+                        >
+                          Dismiss
+                        </button>
+                        <button
+                          type="button"
+                          data-testid="streak-restore-confirm"
+                          onClick={() => {
+                            onRestoreStreakDates(gap.missedDateKeys);
+                            setRestoreOpen(false);
+                          }}
+                          className="rounded-md px-2.5 py-1 text-xs font-semibold text-white transition-opacity hover:opacity-90"
+                          style={{ backgroundColor: '#ea580c' }}
+                        >
+                          Restore {gap.restoredStreakDays}d streak
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
               )}
             </div>
           );

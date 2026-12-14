@@ -323,6 +323,7 @@ export function isMeaningfulProgressStore(store?: ProgressStore | null): boolean
   if (Object.keys(store.dailySolvedByTopic || {}).length > 0) return true;
   if (Object.keys(store.dailySolvedBySet || {}).length > 0) return true;
   if (Object.keys(store.dailyRawSolved || {}).length > 0) return true;
+  if ((store.exemptedStreakDates || []).length > 0) return true;
   if (store.curriculum) return true;
   return false;
 }
@@ -467,6 +468,15 @@ export function mergeProgressStores(
     if (val > 0) dailyRawSolved[dateKey] = val;
   }
 
+  const exemptedStreakDates = Array.from(
+    new Set([
+      ...(incoming.exemptedStreakDates || []),
+      ...(primary.exemptedStreakDates || []),
+    ])
+  )
+    .filter((dateKey) => /^\d{4}-\d{2}-\d{2}$/.test(dateKey))
+    .sort();
+
   const curriculum = mergeCurriculum(primary.curriculum, incoming.curriculum);
   const examDate = primary.examDate || incoming.examDate;
 
@@ -485,6 +495,7 @@ export function mergeProgressStores(
     ...(excludedTrendSetIds.length > 0 ? { excludedTrendSetIds } : {}),
     ...(Object.keys(dailyTargets).length > 0 ? { dailyTargets } : {}),
     ...(Object.keys(dailyRawSolved).length > 0 ? { dailyRawSolved } : {}),
+    ...(exemptedStreakDates.length > 0 ? { exemptedStreakDates } : {}),
     ...(curriculum ? { curriculum } : {}),
   };
 }

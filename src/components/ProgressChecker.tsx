@@ -51,6 +51,7 @@ import {
   daysUntil,
   deleteSet,
   deleteTopic,
+  exemptStreakDates,
   findCoveredTopicForItem,
   findFirstUnansweredItem,
   isProbsetExcludedFromTrend,
@@ -1995,6 +1996,7 @@ export function ProgressChecker({
         streak={dayStreak}
         palette={palette}
         onChange={(date) => setStore(setExamDate(store, date))}
+        onRestoreStreakDates={(dateKeys) => setStore((prev) => exemptStreakDates(prev, dateKeys))}
       />
 
       {/* Restored 4-Card KPI Strip */}

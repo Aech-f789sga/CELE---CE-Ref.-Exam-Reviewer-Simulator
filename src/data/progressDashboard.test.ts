@@ -22,6 +22,7 @@ import {
   addTopic,
   computeOverall,
   emptyStore,
+  exemptStreakDates,
   resolveCurriculum,
   setExamDate,
   setItemCount,
@@ -30,6 +31,7 @@ import {
   setsForTopic,
   toggleAnswered,
   toggleProbsetTrendExcluded,
+  unexemptStreakDate,
   upsertSetTopicRange,
   type TopicStats,
 } from './progressChecker';
@@ -625,6 +627,67 @@ test('computeDayStreak preserves Sunday-bridged streak with per-set logs, bonus 
   // Even 1+ solve on Sunday counts +1 when moving to Monday (pastConsecutive checks solvedOnCalendarDay > 0)
   const monAfterSunStudy = computeDayStreak(sunRecordStore, curriculum.topics, curriculum.sets, mon);
   assert.equal(monAfterSunStudy.streakDays, 3);
+});
+
+test('computeDayStreak detects short recoverable gaps (e.g. missed Saturday before Sunday) and restores streak cleanly when exempted', () => {
+  // Reproduces Dec 2..Dec 11 solved (10 days), Dec 12 Sat missed, Dec 13 Sun solved, Dec 14 Mon partial
+  const mon = new Date(2026, 11, 14, 9, 0, 0); // Monday Dec 14, 2026
+
+  let store = emptyStore();
+  const curriculum = resolveCurriculum(store, false);
+  const mstcSet = setsForTopic('ut-mstc', curriculum.sets)[0];
+
+  const solvedDates: Date[] = [];
+  for (let day = 2; day <= 11; day += 1) {
+    solvedDates.push(new Date(2026, 11, day, 9, 0, 0));
+  }
+  solvedDates.push(new Date(2026, 11, 13, 9, 0, 0)); // Sunday Dec 13
+
+  store = setItemCount(store, mstcSet, 100, solvedDates[0]);
+  store = setTopicDeadline(store, 'ut-mstc', '2026-12-23', mon); // 10 days from Mon -> target > 1/day
+  let itemNum = 1;
+  for (const d of solvedDates) {
+    store = toggleAnswered(store, mstcSet, itemNum, d);
+    itemNum += 1;
+  }
+  // Partial solve on Monday (1 item while daily target is much higher -> finishedToday false)
+  store = toggleAnswered(store, mstcSet, itemNum, mon);
+
+  const beforeRestore = computeDayStreak(store, curriculum.topics, curriculum.sets, mon);
+  assert.equal(beforeRestore.finishedToday, false);
+  assert.equal(beforeRestore.streakDays, 1); // Only Dec 13 Sunday before Dec 12 Saturday break
+  assert.deepEqual(beforeRestore.recoverableGap, {
+    missedDateKeys: ['2026-12-12'],
+    priorStreakDays: 10,
+    restoredStreakDays: 11,
+  });
+
+  // Exempting Sat Dec 12 restores the 11-day streak without touching daily solved charts
+  store = exemptStreakDates(store, beforeRestore.recoverableGap!.missedDateKeys);
+  const afterRestore = computeDayStreak(store, curriculum.topics, curriculum.sets, mon);
+  assert.equal(afterRestore.streakDays, 11);
+  assert.equal(afterRestore.recoverableGap, null);
+
+  const trend = computeDailyTrend(store, curriculum.topics, curriculum.sets, 'all', 14, mon);
+  const satPoint = trend.points.find((p) => p.dateKey === '2026-12-12');
+  const sunPoint = trend.points.find((p) => p.dateKey === '2026-12-13');
+  assert.equal(satPoint?.solved, 0);
+  assert.equal(sunPoint?.solved, 1);
+
+  // Removing the exemption reverts back cleanly
+  const unexempted = unexemptStreakDate(store, '2026-12-12');
+  assert.equal(unexempted.exemptedStreakDates, undefined);
+  assert.equal(computeDayStreak(unexempted, curriculum.topics, curriculum.sets, mon).streakDays, 1);
+
+  // Gaps longer than 3 missed non-Sunday days do NOT offer automatic recovery
+  let longGapStore = emptyStore();
+  const dec5 = new Date(2026, 11, 5, 9, 0, 0); // Sat Dec 5 solved; Dec 7, 8, 9, 10 (4 non-Sunday days) missed
+  longGapStore = setItemCount(longGapStore, mstcSet, 20, dec5);
+  longGapStore = toggleAnswered(longGapStore, mstcSet, 1, dec5);
+  longGapStore = toggleAnswered(longGapStore, mstcSet, 2, new Date(2026, 11, 11, 9, 0, 0));
+  const longGapSummary = computeDayStreak(longGapStore, curriculum.topics, curriculum.sets, new Date(2026, 11, 12, 9, 0, 0));
+  assert.equal(longGapSummary.streakDays, 1);
+  assert.equal(longGapSummary.recoverableGap, null);
 });
 
 test('computeDailyTrend hides excluded probsets and restores their full history when re-included without altering overall totals', () => {
