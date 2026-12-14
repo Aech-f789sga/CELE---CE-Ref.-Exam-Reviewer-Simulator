@@ -155,7 +155,7 @@ export const MinecraftAudioPanel: React.FC = () => {
                 className="text-[11px] font-bold tracking-wider uppercase truncate"
                 style={{ color: titleText }}
               >
-                {modName || (isFireplace ? 'Minecraft Fireplace GX' : 'Minecraft GX')}
+                {modName || (isFireplace ? 'Minecraft Sound: Fireplace' : 'Minecraft GX')}
               </span>
               <span
                 className="text-[9px] font-mono px-1.5 py-0.5 border shrink-0"
@@ -340,7 +340,7 @@ export const MinecraftAudioPanel: React.FC = () => {
             {blocked
               ? `Click anywhere on the page to start the ${isFireplace ? 'Minecraft Fireplace' : 'Minecraft'} soundtrack.`
               : isFireplace
-                ? 'Minecraft Fireplace GX mod bundled in repo · Sleeping fox hearth & crackle audio.'
+                ? 'Minecraft Sound: Fireplace by Starmt19 · real mod wallpaper & looping soundtrack.'
                 : 'Minecraft GX mod bundled in repo · Overworld backdrop & block audio.'}
           </div>
         </div>

@@ -283,8 +283,8 @@ export const THEME_CONFIGS: Record<AppThemeId, ThemeConfig> = {
   },
   minecraft_fireplace: {
     id: 'minecraft_fireplace',
-    name: 'Minecraft Fireplace GX',
-    description: 'Cozy spruce cabin Opera GX mod featuring a sleeping fox beside a crackling stone fireplace and oakwood audio.',
+    name: 'Minecraft Sound: Fireplace',
+    description: "Port of Starmt19's Opera GX sound mod — a voxel spruce cabin with a lit brick hearth, mantle candles and a sleeping orange fox.",
     accentName: 'Hearth Ember',
     category: 'dark',
     bgPage: '#100b08',

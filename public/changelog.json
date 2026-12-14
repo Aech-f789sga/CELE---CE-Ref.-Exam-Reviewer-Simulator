@@ -2,6 +2,37 @@
   "note": "Release notes shown in the update prompt and the What's new panel. Newest first. Edit this file only — src/data/changelog.ts imports it and re-fetches it from the network so a stale tab can name the build it is about to receive.",
   "releases": [
     {
+      "version": "1.31.0",
+      "date": "2026-12-14",
+      "title": "Minecraft Sound: Fireplace — the real mod, not a stand-in",
+      "changes": [
+        {
+          "kind": "changed",
+          "text": "The fireplace theme now carries the actual Opera GX mod it is named after: \"Minecraft Sound: Fireplace\" by Starmt19, version 2.2. The wallpaper is the mod's own 1920x1080 render — a voxel spruce room with a lit brick hearth, two candles on the mantle, a framed villager portrait, bookshelves to the left and a snowy window to the right, with an orange fox asleep on the red carpet. It is stored as WebP at 66 kB, so it costs about the same as the vector stand-in it replaces."
+        },
+        {
+          "kind": "new",
+          "text": "The soundtrack is the mod's real music too. The original track runs 17 minutes and weighs 20 MB, so the build cuts a 48-second window from it and folds the tail back over the head with a 3-second crossfade: the loop point lands on continuous audio, not a cut. Encoded as AAC/MP4 at 617 kB."
+        },
+        {
+          "kind": "fixed",
+          "text": "The hand-drawn fox, the flame tongues, the hearth glow and the floating Zzz used to be painted on top of the wallpaper. Over a photograph of the same room they read as a duplicate, so they now render only in the Hearth fallback, where there is no wallpaper to sit on."
+        },
+        {
+          "kind": "improved",
+          "text": "The hero banner's cartoon stone hearth is replaced by a crop of the real fox taken from the wallpaper itself, fading into the card from the left and breathing on a 5.6-second cycle. It is 18.7 kB."
+        },
+        {
+          "kind": "improved",
+          "text": "A slow firelight pulse now sits over the hearth in the artwork, and the fireplace wallpaper no longer takes the ambient opacity dimming that the Overworld theme uses, so the scene stays legible instead of drifting between half-lit and quarter-lit."
+        },
+        {
+          "kind": "changed",
+          "text": "The theme is renamed Minecraft Sound: Fireplace to match the mod, its description credits Starmt19, and the audio panel names the port rather than a bundled mock. The UI sound effects remain generated for this site, because the upstream mod ships music only."
+        }
+      ]
+    },
+    {
       "version": "1.30.0",
       "date": "2026-12-14",
       "title": "Blockworld Voxel: a second Minecraft theme, built from Blockified",

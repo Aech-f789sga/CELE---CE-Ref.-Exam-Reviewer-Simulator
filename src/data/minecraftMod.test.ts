@@ -6,6 +6,7 @@ import {
   getMinecraftModConfig,
   getMinecraftModWallpaperUrls,
   getMinecraftWallpaperUrls,
+  MINECRAFT_FIREPLACE_HERO_IMAGE,
   MINECRAFT_FIREPLACE_MANIFEST,
   MINECRAFT_FIREPLACE_THEME_ROOT,
   MINECRAFT_MANIFEST,
@@ -26,8 +27,9 @@ describe('minecraftMod static repository assets', () => {
     assert.equal(wp.stillUrl, '/XThemes/Minecraft/1.0_0/wallpaper/overworld_twilight.svg');
   });
 
-  it('parses bundled Minecraft Fireplace GX manifest with sleeping fox wallpaper, hearth audio, and SFX', () => {
-    assert.equal(MINECRAFT_FIREPLACE_MANIFEST.name, 'Minecraft Fireplace GX');
+  it('parses the ported Minecraft Sound: Fireplace manifest with the real mod wallpaper, music, and SFX', () => {
+    assert.equal(MINECRAFT_FIREPLACE_MANIFEST.name, 'Minecraft Sound: Fireplace');
+    assert.equal(MINECRAFT_FIREPLACE_MANIFEST.author, 'Starmt19');
     assert.equal(MINECRAFT_FIREPLACE_THEME_ROOT, '/XThemes/Minecraft_Fireplace/1.0_0');
     assert.ok(MINECRAFT_FIREPLACE_MANIFEST.backgroundMusic[0]?.tracks.length > 0);
     assert.ok(MINECRAFT_FIREPLACE_MANIFEST.browserSounds.click.length > 0);
@@ -36,7 +38,35 @@ describe('minecraftMod static repository assets', () => {
     const cfg = getMinecraftModConfig('minecraft_fireplace');
     assert.equal(cfg.root, MINECRAFT_FIREPLACE_THEME_ROOT);
     const wp = getMinecraftModWallpaperUrls('minecraft_fireplace');
-    assert.equal(wp.stillUrl, '/XThemes/Minecraft_Fireplace/1.0_0/wallpaper/fireplace_fox.svg');
+    assert.equal(wp.stillUrl, '/XThemes/Minecraft_Fireplace/1.0_0/wallpaper/fireplace.webp');
+  });
+
+  it('ships the real mod artwork for the fireplace backdrop and hero banner', () => {
+    const wpDir = path.resolve(
+      process.cwd(),
+      'public',
+      'XThemes',
+      'Minecraft_Fireplace',
+      '1.0_0',
+      'wallpaper'
+    );
+
+    for (const file of ['fireplace.webp', 'fox_detail.webp']) {
+      const full = path.join(wpDir, file);
+      assert.ok(fs.existsSync(full), `Missing fireplace artwork: ${file}`);
+      assert.ok(
+        fs.statSync(full).size > 10_000,
+        `Suspiciously small fireplace artwork (still a placeholder?): ${file}`
+      );
+    }
+
+    // The hand-drawn stand-in that used to ship here must stay gone.
+    assert.ok(
+      !fs.existsSync(path.join(wpDir, 'fireplace_fox.svg')),
+      'The placeholder fireplace_fox.svg should have been replaced by the real mod artwork'
+    );
+
+    assert.ok(MINECRAFT_FIREPLACE_HERO_IMAGE.endsWith('/wallpaper/fox_detail.webp'));
   });
 
   it('resolves every declared asset in Minecraft GX manifest.json to an existing file', () => {

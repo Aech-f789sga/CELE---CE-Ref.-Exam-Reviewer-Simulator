@@ -1,11 +1,11 @@
 {
-  "author": "CE Board Exam Simulator",
-  "description": "Standalone Minecraft Fireplace GX Opera GX mod featuring a crackling stone hearth, curled sleeping fox, snowy cabin window, and cozy hearth audio bundled directly in the repository.",
+  "author": "Starmt19",
+  "description": "Port of the Opera GX mod \"Minecraft Sound: Fireplace\" by Starmt19 — a voxel spruce cabin with a lit brick hearth, mantle candles, a framed villager portrait and a sleeping orange fox. The wallpaper still and the background music are taken from the original mod (the music is a 48-second seamless loop crossfaded from the mod's 17-minute track, because the original track is 20 MB and its wallpaper is a 203 MB video). The UI sound effects are generated locally for this site and are not part of the upstream mod.",
   "developer": {
-    "name": "Local Repo Mod"
+    "name": "Starmt19"
   },
   "icons": {
-    "512": "wallpaper/fireplace_fox.svg"
+    "512": "icon_512.png"
   },
   "manifest_version": 3,
   "mod": {
@@ -13,9 +13,9 @@
       "background_music": [
         {
           "id": "0",
-          "name": "Minecraft Hearth & Rain",
+          "name": "Minecraft Relaxing Fireplace",
           "tracks": [
-            "music/fireplace_ambient.wav"
+            "music/hearth_loop.m4a"
           ]
         }
       ],
@@ -77,28 +77,28 @@
         {
           "dark": {
             "gx_accent": {
-              "h": 28,
-              "l": 56,
-              "s": 94
+              "h": 24,
+              "l": 50,
+              "s": 100
             },
             "gx_secondary_base": {
-              "h": 22,
-              "l": 10,
-              "s": 34
+              "h": 41,
+              "l": 8,
+              "s": 76
             }
           },
           "id": "0",
-          "name": "Minecraft Fireplace GX"
+          "name": "Minecraft Sound: Fireplace"
         }
       ],
       "wallpaper": [
         {
           "dark": {
-            "first_frame": "wallpaper/fireplace_fox.svg",
-            "image": "wallpaper/fireplace_fox.svg",
+            "first_frame": "wallpaper/fireplace.webp",
+            "image": "wallpaper/fireplace.webp",
             "speeddial_position": "top",
-            "text_color": "#fdf3e7",
-            "text_shadow": "#180c06",
+            "text_color": "#FFFFFF",
+            "text_shadow": "#757575",
             "ui_settings": {
               "background_blur": 0,
               "background_opacity": 0,
@@ -114,6 +114,6 @@
     },
     "schema_version": 2
   },
-  "name": "Minecraft Fireplace GX",
-  "version": "1.0"
+  "name": "Minecraft Sound: Fireplace",
+  "version": "2.2"
 }

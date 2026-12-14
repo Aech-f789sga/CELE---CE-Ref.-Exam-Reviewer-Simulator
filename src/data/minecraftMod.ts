@@ -11,6 +11,13 @@ export type MinecraftModVariant = 'minecraft' | 'minecraft_fireplace';
 export const MINECRAFT_THEME_ROOT = '/XThemes/Minecraft/1.0_0';
 export const MINECRAFT_FIREPLACE_THEME_ROOT = '/XThemes/Minecraft_Fireplace/1.0_0';
 
+/**
+ * Hero banner artwork: a crop of the sleeping fox taken from the real mod
+ * wallpaper (public/XThemes/Minecraft_Fireplace/1.0_0/wallpaper/fox_detail.webp).
+ */
+export const MINECRAFT_FIREPLACE_HERO_IMAGE =
+  resolveModAssetUrl(MINECRAFT_FIREPLACE_THEME_ROOT, 'wallpaper/fox_detail.webp') ?? '';
+
 export const MINECRAFT_MANIFEST: ParsedOperaGxManifest = parseOperaGxManifest(
   rawMinecraftManifest as Record<string, unknown>
 );

@@ -635,7 +635,54 @@ html.light .bg-slate-950:is(.text-amber-400, .text-white) {
 }
 
 .mc-backdrop--fireplace .mc-mod-media {
-  opacity: 0.84;
+  opacity: 1;
+}
+
+/* The real mod artwork carries its own firelight, so the ambient opacity
+   pulse that dims the Overworld wallpaper is not wanted here. */
+.mc-backdrop--fireplace .mc-mod-live-glow {
+  animation: none;
+}
+
+/* Slow firelight breathing over the hearth in the mod wallpaper. The glow is
+   soft and centred, so it stays on the firebox even when object-fit: cover crops. */
+.mc-hearth-pulse {
+  position: absolute;
+  left: 50%;
+  top: 62%;
+  width: min(64vw, 920px);
+  height: min(50vh, 540px);
+  transform: translate(-50%, -50%);
+  background: radial-gradient(
+    ellipse at center,
+    rgba(255, 176, 92, 0.26) 0%,
+    rgba(255, 138, 40, 0.12) 40%,
+    rgba(255, 120, 30, 0) 72%
+  );
+  mix-blend-mode: screen;
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.mc-hearth-pulse.is-live {
+  animation: mcHearthPulse 4.6s ease-in-out infinite alternate;
+}
+
+@keyframes mcHearthPulse {
+  0% { opacity: 0.34; transform: translate(-50%, -50%) scale(0.982); }
+  55% { opacity: 0.62; transform: translate(-50%, -50%) scale(1.012); }
+  100% { opacity: 0.46; transform: translate(-50%, -50%) scale(1.026); }
+}
+
+/* The hero banner shows the same fox as the wallpaper, so it breathes with it. */
+.mc-hero-fox-breathe {
+  transform-origin: 58% 72%;
+  animation: mcHeroFoxBreathe 5.6s ease-in-out infinite;
+}
+
+@keyframes mcHeroFoxBreathe {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.02); }
 }
 
 .mc-sky-base--fireplace {

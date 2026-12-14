@@ -1,6 +1,7 @@
 import React, { memo, useEffect, useRef, useState } from 'react';
 import {
   getMinecraftModWallpaperUrls,
+  MINECRAFT_FIREPLACE_HERO_IMAGE,
   type MinecraftModVariant,
 } from '../data/minecraftMod';
 
@@ -125,153 +126,21 @@ const VoxelParticlesCanvas: React.FC<{ variant: MinecraftModVariant }> = ({ vari
   return <canvas ref={canvasRef} className="mc-particles" aria-hidden="true" />;
 };
 
-/** Compact animated stone hearth & sleeping fox diorama showcased in the hero banner. */
+/** Hero banner artwork: the sleeping fox, cropped straight from the real mod wallpaper. */
 export const MinecraftFireplaceHero: React.FC<{ className?: string }> = memo(({ className = '' }) => {
   const reduced = prefersReducedMotion();
   return (
-    <div className={`pointer-events-none select-none ${className}`} aria-hidden="true">
-      <svg
-        viewBox="0 0 460 190"
-        className="w-full h-full"
-        preserveAspectRatio="xMaxYMax meet"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-        shapeRendering="crispEdges"
-      >
-        <defs>
-          <radialGradient id="heroHearthGlow" cx="295" cy="148" r="170" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#ff8c2a" stopOpacity="0.48" />
-            <stop offset="55%" stopColor="#f59e0b" stopOpacity="0.16" />
-            <stop offset="100%" stopColor="#1a120d" stopOpacity="0" />
-          </radialGradient>
-        </defs>
-
-        <ellipse cx="295" cy="145" rx="165" ry="95" fill="url(#heroHearthGlow)" />
-
-        {/* Small frosty taiga window to the left of the hearth */}
-        <g transform="translate(32 28)">
-          <rect x="0" y="0" width="96" height="80" fill="#3a2315" />
-          <rect x="6" y="6" width="84" height="68" fill="#091322" />
-          <rect x="64" y="14" width="12" height="12" fill="#e2e8f0" opacity="0.88" />
-          <rect x="16" y="18" width="4" height="4" fill="#fef3c7" opacity="0.75" />
-          <rect x="38" y="26" width="3" height="3" fill="#e0f2fe" opacity="0.7" />
-          <path d="M12 74 V52 H20 V42 H26 V32 H32 V42 H38 V52 H46 V74 Z" fill="#10251c" />
-          <rect x="6" y="66" width="84" height="8" fill="#cbd5e1" opacity="0.85" />
-          <rect x="45" y="6" width="6" height="68" fill="#4e301c" />
-          <rect x="6" y="38" width="84" height="6" fill="#4e301c" />
-        </g>
-
-        {/* Oak floor plank strip */}
-        <rect x="0" y="166" width="460" height="24" fill="#2c190f" />
-        <rect x="0" y="166" width="460" height="4" fill="#462a19" />
-
-        {/* Stone brick Minecraft fireplace & mantle */}
-        <g transform="translate(174 12)">
-          <rect x="26" y="0" width="194" height="28" fill="#322c29" />
-          <rect x="34" y="4" width="84" height="20" fill="#3d3632" />
-          <rect x="126" y="4" width="86" height="20" fill="#36302d" />
-
-          {/* Timber mantle */}
-          <rect x="8" y="26" width="230" height="16" fill="#4e301c" />
-          <rect x="8" y="26" width="230" height="4" fill="#6b4328" />
-          {/* Flower pot & warm candle */}
-          <rect x="28" y="10" width="14" height="16" fill="#8c4b32" />
-          <rect x="32" y="-2" width="6" height="12" fill="#3a7d44" />
-          <rect x="200" y="12" width="10" height="14" fill="#f3e8d2" />
-          <rect x="203" y="4" width="4" height="6" fill="#fbbf24" />
-
-          {/* Stone surround */}
-          <rect x="14" y="42" width="218" height="114" fill="#35302d" />
-          <rect x="22" y="48" width="46" height="22" fill="#443d39" />
-          <rect x="74" y="48" width="98" height="22" fill="#3c3633" />
-          <rect x="178" y="48" width="46" height="22" fill="#443d39" />
-          <rect x="14" y="74" width="32" height="36" fill="#403a36" />
-          <rect x="200" y="74" width="32" height="36" fill="#403a36" />
-          <rect x="14" y="114" width="32" height="40" fill="#38322f" />
-          <rect x="200" y="114" width="32" height="40" fill="#38322f" />
-
-          {/* Hearth base */}
-          <rect x="0" y="152" width="246" height="14" fill="#47413d" />
-          <rect x="0" y="152" width="246" height="4" fill="#5b534e" />
-
-          {/* Firebox interior */}
-          <rect x="46" y="72" width="154" height="80" fill="#140905" />
-          <rect x="52" y="78" width="142" height="68" fill="#1e0c06" />
-
-          {/* Campfire oak logs & glowing ember coals */}
-          <rect x="64" y="130" width="118" height="14" fill="#4c2c18" />
-          <rect x="72" y="120" width="102" height="12" fill="#5e361d" />
-          <rect x="82" y="134" width="18" height="6" fill="#ff5722" />
-          <rect x="142" y="132" width="20" height="6" fill="#ff7828" />
-          <rect x="114" y="124" width="18" height="6" fill="#ffa726" />
-
-          {/* Crackling campfire flames */}
-          <g className={reduced ? '' : 'mc-flame-flicker'}>
-            <path
-              d="M78 124 V104 H88 V88 H100 V104 H112 V76 H126 V94 H136 V82 H148 V106 H160 V124 Z"
-              fill="#ff6d00"
-            />
-            <path
-              d="M88 124 V106 H100 V94 H114 V84 H126 V102 H140 V96 H148 V124 Z"
-              fill="#ffa726"
-            />
-            <path
-              d="M100 124 V108 H114 V98 H126 V110 H138 V124 Z"
-              fill="#ffe082"
-            />
-          </g>
-
-          {/* Curled-up sleeping orange Minecraft fox nestled inside the warm fireplace hearth */}
-          <g transform="translate(56 96)" className={reduced ? '' : 'mc-fox-breathe'}>
-            <rect x="10" y="58" width="114" height="8" fill="#1e0a04" opacity="0.72" />
-            {/* Orange fur torso */}
-            <rect x="20" y="24" width="74" height="34" fill="#e86f24" />
-            <rect x="28" y="18" width="58" height="14" fill="#f38a38" />
-            <rect x="38" y="22" width="38" height="6" fill="#fb9e4f" />
-            {/* Dark paws */}
-            <rect x="18" y="50" width="14" height="10" fill="#2b1710" />
-            <rect x="42" y="52" width="14" height="8" fill="#2b1710" />
-            {/* Fox head resting on paws */}
-            <rect x="72" y="20" width="38" height="32" fill="#e86f24" />
-            <rect x="76" y="16" width="30" height="8" fill="#f38a38" />
-            {/* Ears with dark tips */}
-            <rect x="74" y="8" width="8" height="10" fill="#2b1710" />
-            <rect x="76" y="12" width="4" height="6" fill="#e86f24" />
-            <rect x="100" y="8" width="8" height="10" fill="#2b1710" />
-            <rect x="102" y="12" width="4" height="6" fill="#e86f24" />
-            {/* White cheek tufts & snout */}
-            <rect x="80" y="38" width="32" height="14" fill="#f7efe2" />
-            <rect x="106" y="40" width="10" height="10" fill="#e86f24" />
-            <rect x="114" y="44" width="6" height="6" fill="#21120c" />
-            {/* Peaceful closed sleeping eyes */}
-            <rect x="82" y="32" width="8" height="4" fill="#21120c" />
-            <rect x="98" y="32" width="8" height="4" fill="#21120c" />
-            {/* Fluffy curled orange & cream-tipped tail */}
-            <rect x="6" y="32" width="20" height="24" fill="#e86f24" />
-            <rect x="10" y="42" width="32" height="16" fill="#f38a38" />
-            <rect x="42" y="46" width="22" height="14" fill="#f7efe2" />
-            <rect x="56" y="48" width="10" height="10" fill="#fffaf0" />
-          </g>
-
-          {/* Rising sleepy pixel Zzz glyphs above the sleeping fox */}
-          {!reduced && (
-            <g className="mc-sleep-zzz" fill="#fde68a">
-              <path d="M168 90 H178 V93 H171 V96 H178 V99 H168 V96 H175 V93 H168 Z" opacity="0.9" />
-              <path d="M182 74 H194 V77 H185 V81 H194 V84 H182 V81 H191 V77 H182 Z" opacity="0.74" />
-            </g>
-          )}
-        </g>
-
-        {/* Hanging Minecraft lantern on right corner */}
-        <g transform="translate(422 0)">
-          <rect x="10" y="0" width="3" height="44" fill="#1f2937" />
-          <rect x="6" y="44" width="11" height="4" fill="#374151" />
-          <rect x="3" y="48" width="17" height="20" fill="#1e293b" />
-          <rect x="6" y="52" width="11" height="12" fill="#f59e0b" />
-          <rect x="8" y="54" width="7" height="8" fill="#fde68a" />
-          <rect x="2" y="68" width="19" height="4" fill="#374151" />
-        </g>
-      </svg>
+    <div className={`overflow-hidden pointer-events-none select-none ${className}`} aria-hidden="true">
+      <img
+        src={MINECRAFT_FIREPLACE_HERO_IMAGE}
+        alt=""
+        referrerPolicy="no-referrer"
+        className={`h-full w-full object-cover object-center ${reduced ? '' : 'mc-hero-fox-breathe'}`}
+        style={{
+          maskImage: 'linear-gradient(to right, transparent 0%, #000 30%)',
+          WebkitMaskImage: 'linear-gradient(to right, transparent 0%, #000 30%)',
+        }}
+      />
     </div>
   );
 });
@@ -392,8 +261,8 @@ export const MinecraftBackdrop: React.FC<{
         />
       )}
 
-      {/* Animated Fireplace hearth flicker + sleeping fox breathing & Zzz */}
-      {isFireplace && (
+      {/* Hearth fallback: the hand-drawn cabin is only used when the mod wallpaper is switched off */}
+      {isFireplace && mode === 'voxel' && (
         <svg
           className="mc-horizon-svg"
           viewBox="0 0 1440 900"
@@ -402,14 +271,10 @@ export const MinecraftBackdrop: React.FC<{
           xmlns="http://www.w3.org/2000/svg"
           shapeRendering="crispEdges"
         >
-          {mode === 'voxel' && (
-            <>
-              <rect x="0" y="756" width="1440" height="144" fill="#22130b" opacity="0.92" />
-              <rect x="44" y="420" width="260" height="364" fill="#2c2623" opacity="0.92" />
-              <rect x="88" y="620" width="172" height="136" fill="#120804" />
-              <rect x="108" y="720" width="132" height="20" fill="#4c2c18" />
-            </>
-          )}
+          <rect x="0" y="756" width="1440" height="144" fill="#22130b" opacity="0.92" />
+          <rect x="44" y="420" width="260" height="364" fill="#2c2623" opacity="0.92" />
+          <rect x="88" y="620" width="172" height="136" fill="#120804" />
+          <rect x="108" y="720" width="132" height="20" fill="#4c2c18" />
 
           {/* Flickering hearth warm light */}
           <ellipse
@@ -472,6 +337,14 @@ export const MinecraftBackdrop: React.FC<{
             </g>
           )}
         </svg>
+      )}
+
+      {/* Real mod wallpaper: a slow firelight pulse over the lit hearth in the artwork */}
+      {isFireplace && mode !== 'voxel' && (
+        <div
+          className={`mc-hearth-pulse ${animateSky ? 'is-live' : ''}`}
+          aria-hidden="true"
+        />
       )}
 
       {/* Drifting blocky clouds (Overworld) */}
