@@ -30,7 +30,6 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { FluentFxPanel } from './FluentFxPanel';
-import { MinecraftDrivePanel } from './MinecraftDrivePanel';
 import { isFluentTheme } from '../data/v2Fx';
 
 interface ThemeModalProps {
@@ -69,8 +68,7 @@ export const ThemeModal: React.FC<ThemeModalProps> = ({ isOpen, onClose }) => {
    * a two-column grid does not fit in the default max-w-3xl.
    */
   const fxActive = isFluentTheme(themeId) && activeTab === 'themes';
-  const mcPanelActive = themeId === 'minecraft' && activeTab === 'themes';
-  const sidePanelActive = fxActive || mcPanelActive;
+  const sidePanelActive = fxActive;
   const [customBg, setCustomBg] = useState<string | null>(() => {
     try { return localStorage.getItem('ce_custom_bg'); } catch { return null; }
   });
@@ -118,12 +116,12 @@ export const ThemeModal: React.FC<ThemeModalProps> = ({ isOpen, onClose }) => {
       >
         {/* Header */}
         <div
-          className="px-6 py-4 border-b flex items-center justify-between"
+          className="px-4 sm:px-6 py-3.5 sm:py-4 border-b flex items-center justify-between gap-2 shrink-0"
           style={{ borderColor: themeConfig.border }}
         >
-          <div className="flex items-center space-x-3">
+          <div className="flex items-center space-x-3 min-w-0">
             <div
-              className="w-10 h-10 rounded-xl flex items-center justify-center shadow-md"
+              className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-xl flex items-center justify-center shadow-md"
               style={{
                 backgroundColor: themeConfig.accentBadge,
                 color: themeConfig.accent,
@@ -132,31 +130,33 @@ export const ThemeModal: React.FC<ThemeModalProps> = ({ isOpen, onClose }) => {
             >
               <Palette className="w-5 h-5" />
             </div>
-            <div>
-              <h2 className="text-lg font-bold tracking-tight">Theme & Typography Customizer</h2>
-              <p className="text-xs" style={{ color: themeConfig.textMuted }}>
+            <div className="min-w-0">
+              <h2 className="text-base sm:text-lg font-bold tracking-tight leading-snug">Theme & Typography Customizer</h2>
+              <p className="text-xs line-clamp-2 sm:line-clamp-none" style={{ color: themeConfig.textMuted }}>
                 Personalize board exam color schemes, reading fonts, and guaranteed high-contrast outlines
               </p>
             </div>
           </div>
 
-          <div className="flex items-center space-x-2">
+          <div className="flex items-center space-x-2 shrink-0">
             <button
               onClick={resetToDefaults}
               title="Reset all settings to original theme"
-              className="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors hover:opacity-80"
+              className="flex items-center space-x-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors hover:opacity-80 whitespace-nowrap cursor-pointer"
               style={{
                 borderColor: themeConfig.border,
                 color: themeConfig.textSecondary,
                 backgroundColor: themeConfig.bgCardSubtle,
               }}
             >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>Reset Original</span>
+              <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden sm:inline">Reset Original</span>
+              <span className="sm:hidden">Reset</span>
             </button>
             <button
               onClick={onClose}
-              className="w-8 h-8 rounded-lg flex items-center justify-center border hover:opacity-75 transition-colors"
+              aria-label="Close theme customizer"
+              className="w-8 h-8 rounded-lg flex items-center justify-center border hover:opacity-75 transition-colors cursor-pointer"
               style={{
                 borderColor: themeConfig.border,
                 color: themeConfig.textSecondary,
@@ -169,56 +169,56 @@ export const ThemeModal: React.FC<ThemeModalProps> = ({ isOpen, onClose }) => {
 
         {/* Tab switcher */}
         <div
-          className="flex border-b px-6 space-x-4 text-xs font-semibold"
+          className="flex border-b px-4 sm:px-6 gap-4 text-xs font-semibold overflow-x-auto shrink-0"
           style={{ borderColor: themeConfig.border, backgroundColor: themeConfig.bgCardSubtle }}
         >
           <button
             onClick={() => setActiveTab('themes')}
-            className={`py-3 flex items-center space-x-2 border-b-2 transition-all ${
+            className={`py-3 flex items-center space-x-2 border-b-2 transition-all whitespace-nowrap shrink-0 cursor-pointer ${
               activeTab === 'themes' ? 'border-current font-bold' : 'border-transparent opacity-60 hover:opacity-100'
             }`}
             style={{ color: activeTab === 'themes' ? themeConfig.accent : themeConfig.textSecondary }}
           >
-            <Palette className="w-4 h-4" />
+            <Palette className="w-4 h-4 shrink-0" />
             <span>Color Themes ({THEME_LIST.length})</span>
           </button>
 
           <button
             onClick={() => setActiveTab('fonts')}
-            className={`py-3 flex items-center space-x-2 border-b-2 transition-all ${
+            className={`py-3 flex items-center space-x-2 border-b-2 transition-all whitespace-nowrap shrink-0 cursor-pointer ${
               activeTab === 'fonts' ? 'border-current font-bold' : 'border-transparent opacity-60 hover:opacity-100'
             }`}
             style={{ color: activeTab === 'fonts' ? themeConfig.accent : themeConfig.textSecondary }}
           >
-            <Type className="w-4 h-4" />
+            <Type className="w-4 h-4 shrink-0" />
             <span>Typography & Fonts ({FONT_OPTIONS.length})</span>
           </button>
 
           <button
             onClick={() => setActiveTab('display')}
-            className={`py-3 flex items-center space-x-2 border-b-2 transition-all ${
+            className={`py-3 flex items-center space-x-2 border-b-2 transition-all whitespace-nowrap shrink-0 cursor-pointer ${
               activeTab === 'display' ? 'border-current font-bold' : 'border-transparent opacity-60 hover:opacity-100'
             }`}
             style={{ color: activeTab === 'display' ? themeConfig.accent : themeConfig.textSecondary }}
           >
-            <Sliders className="w-4 h-4" />
+            <Sliders className="w-4 h-4 shrink-0" />
             <span>Font Scale ({fontScale}%) & Outline</span>
           </button>
 
           <button
             onClick={() => setActiveTab('background')}
-            className={`py-3 flex items-center space-x-2 border-b-2 transition-all ${
+            className={`py-3 flex items-center space-x-2 border-b-2 transition-all whitespace-nowrap shrink-0 cursor-pointer ${
               activeTab === 'background' ? 'border-current font-bold' : 'border-transparent opacity-60 hover:opacity-100'
             }`}
             style={{ color: activeTab === 'background' ? themeConfig.accent : themeConfig.textSecondary }}
           >
-            <Image className="w-4 h-4" />
+            <Image className="w-4 h-4 shrink-0" />
             <span>Background & Mix</span>
           </button>
         </div>
 
         {/* Content Body */}
-        <div className="p-6 overflow-y-auto space-y-6 flex-1">
+        <div className="p-4 sm:p-6 overflow-y-auto space-y-6 flex-1 min-h-0">
           {/* TAB 1: THEMES */}
           {activeTab === 'themes' && (
             <div className="space-y-4">
@@ -386,7 +386,7 @@ export const ThemeModal: React.FC<ThemeModalProps> = ({ isOpen, onClose }) => {
                               }}
                             >
                               <Sparkles className="w-2.5 h-2.5 mr-0.5" style={{ color: '#52c445' }} />
-                              <span>DRIVE GX</span>
+                              <span>OPERA GX MOD</span>
                             </span>
                           )}
                           {(item.id === 'v2' || item.id === 'v2_dark') && (
@@ -459,13 +459,6 @@ export const ThemeModal: React.FC<ThemeModalProps> = ({ isOpen, onClose }) => {
                   <div>
                     <div className="lg:sticky lg:top-0">
                       <FluentFxPanel themeConfig={themeConfig} />
-                    </div>
-                  </div>
-                )}
-                {mcPanelActive && (
-                  <div>
-                    <div className="lg:sticky lg:top-0">
-                      <MinecraftDrivePanel />
                     </div>
                   </div>
                 )}
@@ -984,17 +977,17 @@ export const ThemeModal: React.FC<ThemeModalProps> = ({ isOpen, onClose }) => {
 
         {/* Footer */}
         <div
-          className="px-6 py-4 border-t flex items-center justify-between"
+          className="px-4 sm:px-6 py-3 sm:py-4 border-t flex items-center justify-between gap-3 shrink-0"
           style={{ borderColor: themeConfig.border, backgroundColor: themeConfig.bgCardSubtle }}
         >
-          <div className="text-xs flex items-center space-x-2" style={{ color: themeConfig.textMuted }}>
-            <Sparkles className="w-3.5 h-3.5" style={{ color: themeConfig.accent }} />
+          <div className="text-xs flex items-center space-x-2 min-w-0" style={{ color: themeConfig.textMuted }}>
+            <Sparkles className="w-3.5 h-3.5 shrink-0" style={{ color: themeConfig.accent }} />
             <span>Preferences are automatically saved to your browser session.</span>
           </div>
 
           <button
             onClick={onClose}
-            className="px-5 py-2 rounded-xl text-xs font-bold shadow-md transition-all hover:opacity-90"
+            className="px-4 sm:px-5 py-2 rounded-xl text-xs font-bold shadow-md transition-all hover:opacity-90 whitespace-nowrap shrink-0 cursor-pointer"
             style={{
               backgroundColor: themeConfig.accent,
               color: themeConfig.accentText,

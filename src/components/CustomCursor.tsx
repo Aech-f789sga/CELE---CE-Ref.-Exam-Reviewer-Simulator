@@ -138,7 +138,7 @@ export const CustomCursor: React.FC = () => {
         <div
           ref={circleRef}
           className={`absolute -top-3.5 -left-3.5 w-7 h-7 pointer-events-none flex items-center justify-center transition-transform duration-100 ease-out origin-center ${
-            isMouseDown ? 'scale-75' : isHovering ? 'scale-125' : 'scale-100'
+            isMouseDown ? 'scale-75' : isHovering ? 'scale-115' : 'scale-100'
           }`}
         >
           {/* Classic Minecraft pixel crosshair */}
@@ -156,6 +156,14 @@ export const CustomCursor: React.FC = () => {
               boxShadow: '0 0 0 1px rgba(0, 0, 0, 0.85)',
             }}
           />
+          {isHovering && (
+            <>
+              <span className="absolute top-0 left-0 w-2 h-2 border-t-2 border-l-2 border-[#7dff3a]" />
+              <span className="absolute top-0 right-0 w-2 h-2 border-t-2 border-r-2 border-[#7dff3a]" />
+              <span className="absolute bottom-0 left-0 w-2 h-2 border-b-2 border-l-2 border-[#7dff3a]" />
+              <span className="absolute bottom-0 right-0 w-2 h-2 border-b-2 border-r-2 border-[#7dff3a]" />
+            </>
+          )}
         </div>
       ) : (
         <div

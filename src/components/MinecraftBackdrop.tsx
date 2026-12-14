@@ -1,9 +1,5 @@
 import React, { memo, useEffect, useRef, useState } from 'react';
-import {
-  GX_MOD_UPDATED_EVENT,
-  loadCachedGxMod,
-  resolveCachedModAsset,
-} from '../services/gxModCache';
+import { getMinecraftWallpaperUrls } from '../data/minecraftMod';
 
 const prefersReducedMotion = () =>
   typeof window !== 'undefined' &&
@@ -74,7 +70,7 @@ const VoxelParticlesCanvas: React.FC = () => {
       canvas.style.width = '100%';
       canvas.style.height = '100%';
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const count = w < 640 ? 22 : 42;
+      const count = w < 640 ? 22 : 44;
       particles = Array.from({ length: count }, spawn);
     };
 
@@ -108,7 +104,6 @@ const VoxelParticlesCanvas: React.FC = () => {
         } else {
           ctx.fillStyle = '#4ec445';
         }
-        // Crisp square pixel blocks (no rounded arcs)
         ctx.fillRect(Math.round(p.x), Math.round(p.y), p.size, p.size);
       }
       ctx.globalAlpha = 1;
@@ -124,70 +119,20 @@ const VoxelParticlesCanvas: React.FC = () => {
   return <canvas ref={canvasRef} className="mc-particles" aria-hidden="true" />;
 };
 
-interface ResolvedModMedia {
-  videoUrl?: string;
-  mobileVideoUrl?: string;
-  stillUrl?: string;
-}
+const MOD_MEDIA = getMinecraftWallpaperUrls();
 
 export const MinecraftBackdrop: React.FC<{ className?: string }> = memo(({ className = '' }) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const reduced = prefersReducedMotion();
   const [mode, setMode] = useState<MinecraftWallpaperMode>(() => getMinecraftWallpaperMode());
-  const [media, setMedia] = useState<ResolvedModMedia>({});
 
   useEffect(() => {
-    let urls: string[] = [];
-    const loadMedia = async () => {
-      const pkg = await loadCachedGxMod('minecraft');
-      urls.forEach((u) => URL.revokeObjectURL(u));
-      urls = [];
-      if (!pkg) {
-        setMedia({});
-        return;
-      }
-
-      const wp = pkg.manifest.wallpaper.dark || pkg.manifest.wallpaper.light;
-      if (!wp) {
-        setMedia({});
-        return;
-      }
-
-      const makeUrl = (path?: string) => {
-        const asset = resolveCachedModAsset(pkg, path);
-        if (!asset) return undefined;
-        const u = URL.createObjectURL(asset.blob);
-        urls.push(u);
-        return u;
-      };
-
-      const isVideoPath = (p?: string) => Boolean(p && /\.(webm|mp4|mov)$/i.test(p));
-      const mainUrl = makeUrl(wp.image);
-      const mobileUrl = makeUrl(wp.imageMobile);
-      const firstFrameUrl = makeUrl(wp.firstFrame);
-
-      setMedia({
-        videoUrl: isVideoPath(wp.image) ? mainUrl : undefined,
-        mobileVideoUrl: isVideoPath(wp.imageMobile) ? mobileUrl : undefined,
-        stillUrl: !isVideoPath(wp.image) ? mainUrl || firstFrameUrl : firstFrameUrl,
-      });
-    };
-
-    void loadMedia();
-
-    const onUpdated = () => {
-      void loadMedia();
-    };
     const onModeChange = () => {
       setMode(getMinecraftWallpaperMode());
     };
-    window.addEventListener(GX_MOD_UPDATED_EVENT, onUpdated);
     window.addEventListener(MINECRAFT_WALLPAPER_EVENT, onModeChange);
-
     return () => {
-      window.removeEventListener(GX_MOD_UPDATED_EVENT, onUpdated);
       window.removeEventListener(MINECRAFT_WALLPAPER_EVENT, onModeChange);
-      urls.forEach((u) => URL.revokeObjectURL(u));
     };
   }, []);
 
@@ -200,14 +145,15 @@ export const MinecraftBackdrop: React.FC<{ className?: string }> = memo(({ class
     };
     document.addEventListener('visibilitychange', onVisibility);
     return () => document.removeEventListener('visibilitychange', onVisibility);
-  }, [media.videoUrl]);
+  }, []);
 
-  const showLiveVideo = mode === 'live' && Boolean(media.videoUrl || media.mobileVideoUrl);
-  const showStillImage = !showLiveVideo && mode !== 'voxel' && Boolean(media.stillUrl);
+  const showLiveVideo = mode === 'live' && Boolean(MOD_MEDIA.videoUrl || MOD_MEDIA.mobileVideoUrl);
+  const showStillImage = !showLiveVideo && mode !== 'voxel' && Boolean(MOD_MEDIA.stillUrl);
+  const animateSky = !reduced && mode !== 'still';
 
   return (
     <div className={`mc-backdrop ${className}`} aria-hidden="true">
-      {/* Default Overworld twilight & voxel mountain skyline (always underneath as seamless base) */}
+      {/* Default Overworld twilight & voxel mountain skyline */}
       <div className="mc-sky-base" />
 
       <svg
@@ -252,12 +198,12 @@ export const MinecraftBackdrop: React.FC<{ className?: string }> = memo(({ class
         <rect x="1220" y="728" width="8" height="8" fill="#f5b942" opacity="0.55" />
       </svg>
 
-      {/* Synced Opera GX Drive mod video or static wallpaper */}
+      {/* Repo-bundled Minecraft GX mod wallpaper */}
       {showLiveVideo && (
         <video
           ref={videoRef}
           className="mc-mod-media"
-          poster={media.stillUrl}
+          poster={MOD_MEDIA.stillUrl}
           autoPlay={!reduced}
           muted
           loop
@@ -265,24 +211,33 @@ export const MinecraftBackdrop: React.FC<{ className?: string }> = memo(({ class
           preload="auto"
           disablePictureInPicture
         >
-          {media.mobileVideoUrl && (
-            <source src={media.mobileVideoUrl} media="(max-width: 820px)" />
+          {MOD_MEDIA.mobileVideoUrl && (
+            <source src={MOD_MEDIA.mobileVideoUrl} media="(max-width: 820px)" />
           )}
-          {media.videoUrl && <source src={media.videoUrl} />}
+          {MOD_MEDIA.videoUrl && <source src={MOD_MEDIA.videoUrl} />}
         </video>
       )}
-      {showStillImage && media.stillUrl && (
+      {showStillImage && MOD_MEDIA.stillUrl && (
         <img
-          src={media.stillUrl}
+          src={MOD_MEDIA.stillUrl}
           alt=""
-          className="mc-mod-media"
+          className={`mc-mod-media ${animateSky ? 'mc-mod-live-glow' : ''}`}
           referrerPolicy="no-referrer"
         />
       )}
 
+      {/* Drifting blocky sky clouds when live/sky animation is active */}
+      {animateSky && (
+        <div className="mc-clouds-band" aria-hidden="true">
+          <div className="mc-cloud mc-cloud-1" />
+          <div className="mc-cloud mc-cloud-2" />
+          <div className="mc-cloud mc-cloud-3" />
+        </div>
+      )}
+
       {/* Pixel block grid, floating XP/ember motes, and contrast-preserving vignette */}
       <div className="mc-pixel-grid" />
-      {!reduced && <VoxelParticlesCanvas />}
+      {animateSky && <VoxelParticlesCanvas />}
       <div className="mc-vignette" />
     </div>
   );

@@ -8,7 +8,6 @@ import {
   FONT_OPTIONS,
   FONT_SIZE_OPTIONS,
 } from '../types/theme';
-import { GX_MOD_UPDATED_EVENT, loadCachedGxMod, resolveCachedModAsset } from '../services/gxModCache';
 
 interface ThemeContextType {
   themeId: AppThemeId;
@@ -239,70 +238,6 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     // Set theme attribute
     root.setAttribute('data-theme', themeConfig.id);
   }, [themeConfig, fontId, fontSizeId, fontScale, textOutlineMode]);
-
-  // Apply custom font/accent tokens from synced Drive "q" Minecraft Opera GX mod if available
-  useEffect(() => {
-    let fontUrls: string[] = [];
-    let styleEl: HTMLStyleElement | null = null;
-    let cancelled = false;
-
-    const cleanup = () => {
-      fontUrls.forEach((u) => URL.revokeObjectURL(u));
-      fontUrls = [];
-      if (styleEl && styleEl.parentNode) {
-        styleEl.parentNode.removeChild(styleEl);
-        styleEl = null;
-      }
-      document.documentElement.style.removeProperty('--mc-mod-font');
-    };
-
-    if (themeConfig.id !== 'minecraft') {
-      cleanup();
-      return;
-    }
-
-    const applySyncedMod = async () => {
-      cleanup();
-      const pkg = await loadCachedGxMod('minecraft');
-      if (cancelled || !pkg) return;
-
-      const root = document.documentElement;
-      const modAccent = pkg.manifest.themeColors.dark?.accentHex;
-      if (modAccent) {
-        root.style.setProperty('--app-accent', modAccent);
-      }
-
-      // Register any TTF/OTF/WOFF2 font bundled inside the Drive mod
-      const fontAssetEntry = Object.entries(pkg.assets).find(([path]) =>
-        /\.(ttf|otf|woff2?)$/i.test(path)
-      );
-      const cssFontUrl = pkg.cssHints.fontUrls
-        .map((u) => resolveCachedModAsset(pkg, u))
-        .find(Boolean);
-      const fontBlob = cssFontUrl?.blob || fontAssetEntry?.[1].blob;
-
-      if (fontBlob) {
-        const blobUrl = URL.createObjectURL(fontBlob);
-        fontUrls.push(blobUrl);
-        styleEl = document.createElement('style');
-        styleEl.setAttribute('data-mc-mod-font', 'true');
-        styleEl.textContent = `@font-face { font-family: "MinecraftModCustom"; src: url("${blobUrl}"); font-display: swap; }`;
-        document.head.appendChild(styleEl);
-        root.style.setProperty('--mc-mod-font', '"MinecraftModCustom", "Pixelify Sans", sans-serif');
-      }
-    };
-
-    void applySyncedMod();
-    const onUpdated = () => {
-      void applySyncedMod();
-    };
-    window.addEventListener(GX_MOD_UPDATED_EVENT, onUpdated);
-    return () => {
-      cancelled = true;
-      window.removeEventListener(GX_MOD_UPDATED_EVENT, onUpdated);
-      cleanup();
-    };
-  }, [themeConfig.id]);
 
   return (
     <ThemeContext.Provider

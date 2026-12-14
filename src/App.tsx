@@ -1421,8 +1421,8 @@ function MainApp() {
       {/* Cyberdeck mod audio controls (music / SFX) */}
       {isCyberpunk && <CyberdeckAudioPanel />}
 
-      {/* Minecraft GX mod audio & Drive q controls */}
-      {isMinecraft && <MinecraftAudioPanel onOpenDriveSync={() => setIsThemeModalOpen(true)} />}
+      {/* Minecraft GX mod audio & backdrop controls */}
+      {isMinecraft && <MinecraftAudioPanel />}
       </MinecraftAudioProvider>
     </CyberdeckAudioProvider>
   );

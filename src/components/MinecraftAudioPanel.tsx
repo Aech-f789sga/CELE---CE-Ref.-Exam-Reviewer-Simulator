@@ -12,7 +12,6 @@ import {
   Volume2,
   VolumeX,
   X,
-  FolderSync,
 } from 'lucide-react';
 import { useMinecraftAudio } from '../context/MinecraftAudioContext';
 import {
@@ -22,7 +21,6 @@ import {
 } from './MinecraftBackdrop';
 
 const EMERALD = '#52c445';
-const GOLD = '#f5b942';
 const REDSTONE = '#fa3e4e';
 const PANEL = 'rgba(15, 22, 16, 0.99)';
 
@@ -89,9 +87,7 @@ const Row: React.FC<{
   </div>
 );
 
-export const MinecraftAudioPanel: React.FC<{ onOpenDriveSync?: () => void }> = ({
-  onOpenDriveSync,
-}) => {
+export const MinecraftAudioPanel: React.FC = () => {
   const {
     settings,
     blocked,
@@ -173,7 +169,7 @@ export const MinecraftAudioPanel: React.FC<{ onOpenDriveSync?: () => void }> = (
             <Row
               icon={<Music2 className="w-3.5 h-3.5" />}
               label="Soundtrack"
-              hint={hasModMusic ? 'Drive GX mod music' : 'Overworld ambient synth'}
+              hint={hasModMusic ? 'Overworld ambient track' : 'Overworld ambient synth'}
             >
               <BlockToggle on={settings.music} onChange={setMusic} label="Toggle Minecraft soundtrack" />
             </Row>
@@ -202,7 +198,7 @@ export const MinecraftAudioPanel: React.FC<{ onOpenDriveSync?: () => void }> = (
             <Row
               icon={<Power className="w-3.5 h-3.5" />}
               label="Sound effects"
-              hint={hasModSfx ? 'Drive mod SFX pack' : 'Block tactile clicks'}
+              hint={hasModSfx ? 'Block tactile clicks' : 'Built-in SFX'}
             >
               <BlockToggle on={settings.sfx} onChange={setSfx} label="Toggle Minecraft SFX" />
             </Row>
@@ -266,26 +262,6 @@ export const MinecraftAudioPanel: React.FC<{ onOpenDriveSync?: () => void }> = (
                 })}
               </div>
             </Row>
-
-            {onOpenDriveSync && (
-              <button
-                type="button"
-                onClick={() => {
-                  setOpen(false);
-                  onOpenDriveSync();
-                }}
-                className="mt-1.5 mb-1 w-full flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider border transition-colors cursor-pointer"
-                style={{
-                  backgroundColor: 'rgba(82, 196, 69, 0.14)',
-                  borderColor: 'rgba(82, 196, 69, 0.45)',
-                  color: '#c8f7c2',
-                  borderRadius: 4,
-                }}
-              >
-                <FolderSync className="w-3.5 h-3.5" style={{ color: GOLD }} />
-                <span>{hasModMusic || hasModSfx ? 'Manage Drive q Mod' : 'Sync Mod from Drive q'}</span>
-              </button>
-            )}
           </div>
 
           <div
@@ -294,9 +270,7 @@ export const MinecraftAudioPanel: React.FC<{ onOpenDriveSync?: () => void }> = (
           >
             {blocked
               ? 'Click anywhere on the page to start the Minecraft soundtrack.'
-              : hasModMusic || hasModSfx
-              ? 'Drive q Minecraft mod active · cached locally for instant playback.'
-              : 'Built-in Overworld mode · connect Google Drive q in Theme settings for custom GX mod media.'}
+              : 'Minecraft GX mod bundled in repo · Overworld backdrop & block audio.'}
           </div>
         </div>
       ) : (

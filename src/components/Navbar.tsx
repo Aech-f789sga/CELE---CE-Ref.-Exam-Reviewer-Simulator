@@ -127,7 +127,7 @@ export const Navbar: React.FC<NavbarProps> = ({
       >
         <div className="flex items-center justify-between h-16">
           {/* Brand Logo & Title */}
-          <div className="flex items-center space-x-3 shrink-0">
+          <div className="flex items-center space-x-2 sm:space-x-3 shrink-0">
             <button
               onClick={() => {
                 if (!isExamRunning) setCurrentTab('setup');
@@ -372,7 +372,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button
               type="button"
               onClick={() => setMobileNavOpen((v) => !v)}
-              className="min-[1360px]:hidden p-2 rounded-lg border transition-colors cursor-pointer"
+              className="min-[1360px]:hidden p-1.5 sm:p-2 rounded-lg border transition-colors cursor-pointer"
               style={{
                 backgroundColor: themeConfig.bgCardSubtle,
                 borderColor: themeConfig.border,
@@ -409,7 +409,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 type="button"
                 onClick={onOpenContactAdmin}
                 title="Message the Administrator / Send Request"
-                className="flex items-center space-x-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold border transition-all hover:scale-105 shadow-sm cursor-pointer whitespace-nowrap shrink-0"
+                className="flex items-center space-x-1.5 px-2 sm:px-3 py-1.5 rounded-lg text-xs font-bold border transition-all hover:scale-105 shadow-sm cursor-pointer whitespace-nowrap shrink-0"
                 style={{
                   backgroundColor: themeConfig.bgCardSubtle,
                   borderColor: themeConfig.border,
@@ -434,7 +434,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     ? "What's new — updates you have not read yet"
                     : "What's new — recent updates"
                 }
-                className="relative flex items-center space-x-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold border transition-all hover:scale-105 shadow-sm cursor-pointer whitespace-nowrap shrink-0"
+                className="relative flex items-center space-x-1.5 px-2 sm:px-3 py-1.5 rounded-lg text-xs font-bold border transition-all hover:scale-105 shadow-sm cursor-pointer whitespace-nowrap shrink-0"
                 style={{
                   backgroundColor: themeConfig.bgCardSubtle,
                   borderColor: themeConfig.border,
@@ -464,7 +464,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               data-tour="theme-trigger"
               onClick={onOpenThemeModal}
               title="Customize Theme & Typography"
-              className="flex items-center space-x-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold border transition-all hover:scale-105 shadow-sm cursor-pointer"
+              className="flex items-center space-x-1.5 px-2 sm:px-3 py-1.5 rounded-lg text-xs font-bold border transition-all hover:scale-105 shadow-sm cursor-pointer"
               style={{
                 backgroundColor: themeConfig.bgCardSubtle,
                 borderColor: themeConfig.border,
@@ -566,7 +566,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 type="button"
                 onClick={() => openAuthModal()}
                 disabled={authLoading}
-                className="flex items-center space-x-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border shadow-md transition-all hover:scale-105 hover:brightness-110 cursor-pointer ml-1 whitespace-nowrap shrink-0"
+                className="flex items-center space-x-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-bold border shadow-md transition-all hover:scale-105 hover:brightness-110 cursor-pointer sm:ml-1 whitespace-nowrap shrink-0"
                 style={{
                   backgroundColor: themeConfig.accent,
                   borderColor: themeConfig.accent,

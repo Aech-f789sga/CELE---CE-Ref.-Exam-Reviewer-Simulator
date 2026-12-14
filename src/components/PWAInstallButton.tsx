@@ -45,7 +45,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
         <button
           type="button"
           onClick={handleInstallClick}
-          className={`relative flex items-center space-x-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-semibold tracking-wide transition-all duration-200 shadow-sm cursor-pointer hover:scale-[1.02] ${className}`}
+          className={`relative flex items-center space-x-1.5 px-2 sm:px-2.5 py-1.5 rounded-xl border text-xs font-semibold tracking-wide transition-all duration-200 shadow-sm cursor-pointer hover:scale-[1.02] ${className}`}
           style={{
             backgroundColor: themeConfig.accentBadge,
             borderColor: `${themeConfig.accent}55`,

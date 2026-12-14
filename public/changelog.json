@@ -2,6 +2,21 @@
   "note": "Release notes shown in the update prompt and the What's new panel. Newest first. Edit this file only — src/data/changelog.ts imports it and re-fetches it from the network so a stale tab can name the build it is about to receive.",
   "releases": [
     {
+      "version": "1.29.6",
+      "date": "2026-12-13",
+      "title": "Minecraft GX theme bundled in the repository",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Added the Minecraft GX theme under Color Themes, featuring an Overworld twilight voxel backdrop with drifting clouds and XP/torch particles, emerald block styling, Pixelify Sans headings, a custom pixel crosshair cursor, and a bottom-right sound & backdrop panel."
+        },
+        {
+          "kind": "new",
+          "text": "Bundled independent Minecraft GX Opera GX mod assets (manifest, Overworld artwork, ambient loop, and block click/hover/keystroke sound effects) directly in the repository for instant offline-ready playback without external drive syncing."
+        }
+      ]
+    },
+    {
       "version": "1.29.5",
       "date": "2026-12-09",
       "title": "Due Today bubble, Probset flip clock, and steady daily trend targets",

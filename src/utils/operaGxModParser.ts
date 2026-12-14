@@ -1,7 +1,6 @@
 /**
- * Pure parsers & classifiers for Opera GX theme mods stored in Google Drive (`q` folder).
- * Handles manifest.json (schema_version 1 & 2), HSL palette extraction, CSS font/color hints,
- * CRX/ZIP binary extraction, and one-at-a-time mod prioritization (skipping Cyberpunk & existing themes).
+ * Pure parsers & helpers for repo-bundled Opera GX theme mods
+ * (e.g. public/XThemes/Minecraft/1.0_0/manifest.json).
  */
 
 export interface OperaGxHsl {
@@ -79,63 +78,6 @@ export interface ParsedOperaGxManifest {
   allAssetPaths: string[];
 }
 
-export type ModDiscoveryStatus = 'priority_target' | 'skipped_existing' | 'queued_later';
-
-export interface ClassifiedDriveMod {
-  status: ModDiscoveryStatus;
-  reason: string;
-}
-
-const EXISTING_THEME_TOKENS = [
-  'cyberpunk',
-  'cyberdeck',
-  '2077',
-  'underwave',
-  'aelmefcddnelhophneodelaokjogeemi',
-  'submerged',
-  'particle',
-  'matilda',
-  'terrarium',
-  'aurora',
-  'fluent',
-  'engineering slate',
-  'cobalt blueprint',
-  'architectural paper',
-  'vellum',
-];
-
-/**
- * Classifies a candidate mod folder/archive inside the user's Google Drive `q` folder.
- * Skips Cyberpunk and any already-implemented theme; prioritizes Minecraft first.
- */
-export function classifyDriveModEntry(entryName: string): ClassifiedDriveMod {
-  const norm = entryName.trim().toLowerCase();
-  if (!norm) {
-    return { status: 'queued_later', reason: 'Empty entry name' };
-  }
-
-  for (const token of EXISTING_THEME_TOKENS) {
-    if (norm.includes(token)) {
-      return {
-        status: 'skipped_existing',
-        reason: `Already present on the website (${token})`,
-      };
-    }
-  }
-
-  if (norm.includes('minecraft')) {
-    return {
-      status: 'priority_target',
-      reason: 'Prioritized first (Minecraft Opera GX mod)',
-    };
-  }
-
-  return {
-    status: 'queued_later',
-    reason: 'Queued for future one-theme-at-a-time rollout',
-  };
-}
-
 export function hslToHex(h: number, s: number, l: number): string {
   const hue = ((Number(h) % 360) + 360) % 360;
   const sat = Math.max(0, Math.min(100, Number(s))) / 100;
@@ -208,6 +150,18 @@ function parseHslBlock(obj: unknown): OperaGxHsl | null {
   return null;
 }
 
+export function resolveModAssetUrl(themeRoot: string, relPath?: string): string | undefined {
+  if (!relPath) return undefined;
+  const cleanRoot = themeRoot.replace(/\/+$/, '');
+  const cleanPath = relPath.replace(/^\.\//, '').replace(/^\/+/, '');
+  if (!cleanPath) return undefined;
+  const encodedSegments = cleanPath
+    .split('/')
+    .map((seg) => encodeURIComponent(seg))
+    .join('/');
+  return `${cleanRoot}/${encodedSegments}`;
+}
+
 export function parseOperaGxManifest(
   raw: Record<string, unknown>,
   basePrefix = ''
@@ -227,7 +181,6 @@ export function parseOperaGxManifest(
   };
   trackAsset(iconPath);
 
-  // Theme colors
   const themeArr = Array.isArray(payload.theme) ? (payload.theme as Array<Record<string, unknown>>) : [];
   const firstTheme = themeArr[0] ?? {};
   const themeColors: ParsedOperaGxManifest['themeColors'] = {};
@@ -247,7 +200,6 @@ export function parseOperaGxManifest(
     }
   }
 
-  // Wallpaper
   const wpArr = Array.isArray(payload.wallpaper)
     ? (payload.wallpaper as Array<Record<string, unknown>>)
     : [];
@@ -269,7 +221,6 @@ export function parseOperaGxManifest(
     };
   }
 
-  // Background music
   const bgMusicArr = Array.isArray(payload.background_music)
     ? (payload.background_music as Array<Record<string, unknown>>)
     : [];
@@ -282,7 +233,6 @@ export function parseOperaGxManifest(
     };
   });
 
-  // Browser sounds
   const bsArr = Array.isArray(payload.browser_sounds)
     ? (payload.browser_sounds as Array<Record<string, unknown>>)
     : [];
@@ -307,7 +257,6 @@ export function parseOperaGxManifest(
     tabClose: takeBrowserSound('TAB_CLOSE'),
   };
 
-  // Keyboard sounds
   const kbArr = Array.isArray(payload.keyboard_sounds)
     ? (payload.keyboard_sounds as Array<Record<string, unknown>>)
     : [];
@@ -329,7 +278,6 @@ export function parseOperaGxManifest(
     space: takeKbSound('TYPING_SPACE'),
   };
 
-  // Cursors
   const cursorsArr = Array.isArray(payload.cursors)
     ? (payload.cursors as Array<Record<string, unknown>>)
     : [];
@@ -350,7 +298,6 @@ export function parseOperaGxManifest(
     };
   });
 
-  // Page styles
   const psArr = Array.isArray(payload.page_styles)
     ? (payload.page_styles as Array<Record<string, unknown>>)
     : [];
@@ -366,7 +313,6 @@ export function parseOperaGxManifest(
     };
   });
 
-  // Shaders
   const shadersArr = Array.isArray(payload.shaders)
     ? (payload.shaders as Array<Record<string, unknown>>)
     : [];
@@ -436,130 +382,4 @@ export function extractCssThemeHints(cssText: string): CssThemeHints {
     fontUrls: Array.from(fontUrls),
     hexColors: Array.from(hexColors),
   };
-}
-
-/**
- * Finds the start offset of a ZIP archive inside raw bytes (handles CRX2/CRX3 headers too).
- */
-export function findZipStartOffset(bytes: Uint8Array): number {
-  if (bytes.length < 4) return -1;
-  // Standard ZIP local file header signature: PK\x03\x04
-  if (bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 0x03 && bytes[3] === 0x04) {
-    return 0;
-  }
-  // CRX header ("Cr24")
-  if (bytes[0] === 0x43 && bytes[1] === 0x72 && bytes[2] === 0x32 && bytes[3] === 0x34) {
-    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-    const version = view.getUint32(4, true);
-    if (version === 2 && bytes.length >= 16) {
-      const pubLen = view.getUint32(8, true);
-      const sigLen = view.getUint32(12, true);
-      const off = 16 + pubLen + sigLen;
-      if (off < bytes.length) return off;
-    } else if (version === 3 && bytes.length >= 12) {
-      const headerSize = view.getUint32(8, true);
-      const off = 12 + headerSize;
-      if (off < bytes.length) return off;
-    }
-  }
-  // Fallback scan for PK\x03\x04
-  for (let i = 0; i <= bytes.length - 4; i++) {
-    if (bytes[i] === 0x50 && bytes[i + 1] === 0x4b && bytes[i + 2] === 0x03 && bytes[i + 3] === 0x04) {
-      return i;
-    }
-  }
-  return -1;
-}
-
-async function inflateRawBytes(compressed: Uint8Array): Promise<Uint8Array> {
-  if (typeof DecompressionStream !== 'undefined') {
-    const ds = new DecompressionStream('deflate-raw');
-    const copy = new Uint8Array(compressed.byteLength);
-    copy.set(compressed);
-    const stream = new Blob([copy]).stream().pipeThrough(ds);
-    const ab = await new Response(stream).arrayBuffer();
-    return new Uint8Array(ab);
-  }
-  // Node.js fallback for unit testing if DecompressionStream is unavailable
-  const { inflateRawSync } = await import('node:zlib');
-  return new Uint8Array(inflateRawSync(compressed));
-}
-
-/**
- * Pure browser + Node ZIP/CRX archive extractor using End-Of-Central-Directory records.
- */
-export async function unzipBrowserArchive(rawBuffer: ArrayBuffer | Uint8Array): Promise<Map<string, Uint8Array>> {
-  const fullBytes = rawBuffer instanceof Uint8Array ? rawBuffer : new Uint8Array(rawBuffer);
-  const zipOffset = findZipStartOffset(fullBytes);
-  if (zipOffset < 0) {
-    throw new Error('Archive does not contain a valid ZIP/CRX payload.');
-  }
-
-  const bytes = zipOffset === 0 ? fullBytes : fullBytes.subarray(zipOffset);
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-
-  // Locate End of Central Directory (PK\x05\x06) searching backwards from end
-  let eocdOffset = -1;
-  const minOff = Math.max(0, bytes.length - 65557);
-  for (let i = bytes.length - 22; i >= minOff; i--) {
-    if (
-      bytes[i] === 0x50 &&
-      bytes[i + 1] === 0x4b &&
-      bytes[i + 2] === 0x05 &&
-      bytes[i + 3] === 0x06
-    ) {
-      eocdOffset = i;
-      break;
-    }
-  }
-  if (eocdOffset < 0) {
-    throw new Error('ZIP End-of-Central-Directory signature not found.');
-  }
-
-  const totalEntries = view.getUint16(eocdOffset + 10, true);
-  const cdOffset = view.getUint32(eocdOffset + 16, true);
-  const decoder = new TextDecoder('utf-8');
-  const files = new Map<string, Uint8Array>();
-
-  let ptr = cdOffset;
-  for (let i = 0; i < totalEntries && ptr + 46 <= bytes.length; i++) {
-    // Central directory header: PK\x01\x02
-    if (
-      bytes[ptr] !== 0x50 ||
-      bytes[ptr + 1] !== 0x4b ||
-      bytes[ptr + 2] !== 0x01 ||
-      bytes[ptr + 3] !== 0x02
-    ) {
-      break;
-    }
-
-    const compressionMethod = view.getUint16(ptr + 10, true);
-    const compressedSize = view.getUint32(ptr + 20, true);
-    const fileNameLen = view.getUint16(ptr + 28, true);
-    const extraLen = view.getUint16(ptr + 30, true);
-    const commentLen = view.getUint16(ptr + 32, true);
-    const localHeaderOffset = view.getUint32(ptr + 42, true);
-
-    const nameBytes = bytes.subarray(ptr + 46, ptr + 46 + fileNameLen);
-    const fileName = decoder.decode(nameBytes).replace(/\\/g, '/').replace(/^\/+/, '');
-    ptr += 46 + fileNameLen + extraLen + commentLen;
-
-    if (!fileName || fileName.endsWith('/')) continue;
-    if (localHeaderOffset + 30 > bytes.length) continue;
-
-    const lfhNameLen = view.getUint16(localHeaderOffset + 26, true);
-    const lfhExtraLen = view.getUint16(localHeaderOffset + 28, true);
-    const dataStart = localHeaderOffset + 30 + lfhNameLen + lfhExtraLen;
-    const dataEnd = dataStart + compressedSize;
-    if (dataEnd > bytes.length) continue;
-
-    const slice = bytes.subarray(dataStart, dataEnd);
-    if (compressionMethod === 0) {
-      files.set(fileName, new Uint8Array(slice));
-    } else if (compressionMethod === 8) {
-      files.set(fileName, await inflateRawBytes(slice));
-    }
-  }
-
-  return files;
 }

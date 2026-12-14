@@ -1,4 +1,4 @@
-import { loadCachedGxMod, resolveCachedModAsset, type CachedGxModPackage } from '../services/gxModCache';
+import { MINECRAFT_MANIFEST, resolveMinecraftAssetUrl } from '../data/minecraftMod';
 
 export type MinecraftAudioSettings = {
   music: boolean;
@@ -40,7 +40,7 @@ export function loadMinecraftAudioSettings(): MinecraftAudioSettings {
 
 type Listener = (s: MinecraftAudioSettings) => void;
 
-// Gentle Overworld-inspired pentatonic / Lydian note frequencies (Hz) for built-in ambient synth
+// Gentle Overworld-inspired pentatonic / Lydian note frequencies (Hz) for built-in ambient synth fallback
 const AMBIENT_CHORDS = [
   [261.63, 329.63, 392.0, 493.88], // Cmaj7
   [220.0, 261.63, 329.63, 392.0],  // Am7
@@ -54,13 +54,12 @@ class MinecraftAudioEngine {
   blocked = false;
   hasModMusic = false;
   hasModSfx = false;
-  modName = '';
+  modName = MINECRAFT_MANIFEST.name;
 
   private listeners = new Set<Listener>();
   private modMusicEls: HTMLAudioElement[] = [];
   private sfxPool = new Map<string, HTMLAudioElement[]>();
   private sfxIndex = new Map<string, number>();
-  private objectUrls: string[] = [];
   private lastHoverAt = 0;
   private lastKeyAt = 0;
   private initialized = false;
@@ -75,53 +74,14 @@ class MinecraftAudioEngine {
     if (this.initialized || typeof window === 'undefined') return;
     this.initialized = true;
     this.settings = loadMinecraftAudioSettings();
-    void this.reloadFromCache();
+    this.loadStaticRepoMod();
   }
 
-  private cleanupUrlsAndElements() {
-    this.modMusicEls.forEach((el) => {
-      el.pause();
-      el.src = '';
-    });
-    this.modMusicEls = [];
-    this.sfxPool.forEach((pool) =>
-      pool.forEach((el) => {
-        el.pause();
-        el.src = '';
-      })
-    );
-    this.sfxPool.clear();
-    this.sfxIndex.clear();
-    this.objectUrls.forEach((u) => URL.revokeObjectURL(u));
-    this.objectUrls = [];
-  }
-
-  async reloadFromCache(pkgOverride?: CachedGxModPackage | null) {
-    if (typeof window === 'undefined') return;
-    const pkg = pkgOverride !== undefined ? pkgOverride : await loadCachedGxMod('minecraft');
-    const wasPlaying = this.isPlayingMusic;
-    this.cleanupUrlsAndElements();
-
-    if (!pkg) {
-      this.hasModMusic = false;
-      this.hasModSfx = false;
-      this.modName = '';
-      this.emit();
-      if (this.active && this.unlocked && this.settings.music) {
-        this.playMusic();
-      }
-      return;
-    }
-
-    this.modName = pkg.manifest.name;
-
-    // 1. Background music tracks
-    const tracks = pkg.manifest.backgroundMusic.flatMap((m) => m.tracks);
+  private loadStaticRepoMod() {
+    const tracks = MINECRAFT_MANIFEST.backgroundMusic.flatMap((m) => m.tracks);
     for (const relPath of tracks) {
-      const asset = resolveCachedModAsset(pkg, relPath);
-      if (!asset) continue;
-      const url = URL.createObjectURL(asset.blob);
-      this.objectUrls.push(url);
+      const url = resolveMinecraftAssetUrl(relPath);
+      if (!url) continue;
       const el = new Audio(url);
       el.loop = true;
       el.preload = 'auto';
@@ -130,14 +90,11 @@ class MinecraftAudioEngine {
     }
     this.hasModMusic = this.modMusicEls.length > 0;
 
-    // 2. SFX pools
     const addPool = (key: string, paths: string[], maxCopies = 2) => {
       const els: HTMLAudioElement[] = [];
       for (const p of paths.slice(0, 8)) {
-        const asset = resolveCachedModAsset(pkg, p);
-        if (!asset) continue;
-        const url = URL.createObjectURL(asset.blob);
-        this.objectUrls.push(url);
+        const url = resolveMinecraftAssetUrl(p);
+        if (!url) continue;
         const copies = paths.length > 1 ? 1 : maxCopies;
         for (let i = 0; i < copies; i++) {
           const el = new Audio(url);
@@ -149,8 +106,8 @@ class MinecraftAudioEngine {
       if (els.length > 0) this.sfxPool.set(key, els);
     };
 
-    const bs = pkg.manifest.browserSounds;
-    const ks = pkg.manifest.keyboardSounds;
+    const bs = MINECRAFT_MANIFEST.browserSounds;
+    const ks = MINECRAFT_MANIFEST.keyboardSounds;
     addPool('hover', bs.hover, 2);
     addPool('click', bs.click, 2);
     addPool('toggleOn', bs.toggleOn.length ? bs.toggleOn : bs.switchToggle, 2);
@@ -163,10 +120,6 @@ class MinecraftAudioEngine {
 
     this.hasModSfx = this.sfxPool.size > 0;
     this.emit();
-
-    if ((this.active && this.settings.music && this.unlocked) || wasPlaying) {
-      this.playMusic();
-    }
   }
 
   private get musicVolume() {
@@ -293,7 +246,6 @@ class MinecraftAudioEngine {
       if (!this.active || !this.settings.music) return;
       const chord = AMBIENT_CHORDS[this.chordIndex % AMBIENT_CHORDS.length];
       this.chordIndex++;
-      // Play warm staggered piano-like tones
       chord.forEach((freq, idx) => {
         window.setTimeout(() => {
           if (!this.active || !this.settings.music) return;
@@ -381,7 +333,6 @@ class MinecraftAudioEngine {
       }
     }
 
-    // Subtle crisp wooden/stone Minecraft-inspired click fallback
     switch (name) {
       case 'hover':
         this.playSynthClick(620, 0.025, 0.025);

@@ -5,7 +5,6 @@ import {
   minecraftAudio,
   type MinecraftAudioSettings,
 } from '../audio/minecraftAudio';
-import { GX_MOD_UPDATED_EVENT } from '../services/gxModCache';
 
 interface MinecraftAudioContextType {
   settings: MinecraftAudioSettings;
@@ -36,7 +35,7 @@ export const MinecraftAudioProvider: React.FC<{
   const [isPlaying, setIsPlaying] = useState(false);
   const [hasModMusic, setHasModMusic] = useState(false);
   const [hasModSfx, setHasModSfx] = useState(false);
-  const [modName, setModName] = useState('');
+  const [modName, setModName] = useState('Minecraft GX');
 
   useEffect(() => {
     minecraftAudio.init();
@@ -52,14 +51,8 @@ export const MinecraftAudioProvider: React.FC<{
       syncMeta();
     });
 
-    const onModUpdated = () => {
-      void minecraftAudio.reloadFromCache().then(syncMeta);
-    };
-    window.addEventListener(GX_MOD_UPDATED_EVENT, onModUpdated);
-
     return () => {
       unsubscribe();
-      window.removeEventListener(GX_MOD_UPDATED_EVENT, onModUpdated);
     };
   }, []);
 
@@ -177,7 +170,7 @@ export const useMinecraftAudio = (): MinecraftAudioContextType => {
       isPlaying: false,
       hasModMusic: false,
       hasModSfx: false,
-      modName: '',
+      modName: 'Minecraft GX',
       setMusic: () => {},
       setSfx: () => {},
       setHover: () => {},

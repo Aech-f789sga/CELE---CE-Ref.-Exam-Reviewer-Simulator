@@ -1,0 +1,119 @@
+{
+  "author": "CE Board Exam Simulator",
+  "description": "Standalone Minecraft Overworld & Deepslate Opera GX theme mod bundled directly in the repository.",
+  "developer": {
+    "name": "Local Repo Mod"
+  },
+  "icons": {
+    "512": "wallpaper/overworld_twilight.svg"
+  },
+  "manifest_version": 3,
+  "mod": {
+    "payload": {
+      "background_music": [
+        {
+          "id": "0",
+          "name": "Minecraft Overworld",
+          "tracks": [
+            "music/overworld_ambient.wav"
+          ]
+        }
+      ],
+      "browser_sounds": [
+        {
+          "id": "0",
+          "name": "Minecraft Block SFX",
+          "sounds": {
+            "CLICK": [
+              "sounds/click.wav"
+            ],
+            "FEATURE_SWITCH_OFF": [
+              "sounds/toggle_off.wav"
+            ],
+            "FEATURE_SWITCH_ON": [
+              "sounds/toggle_on.wav"
+            ],
+            "HOVER": [
+              "sounds/hover.wav"
+            ],
+            "HOVER_UP": [
+              "sounds/hover.wav"
+            ],
+            "SWITCH_TOGGLE": [
+              "sounds/toggle_on.wav"
+            ],
+            "TAB_CLOSE": [
+              "sounds/tab_close.wav"
+            ],
+            "TAB_INSERT": [
+              "sounds/tab_new.wav"
+            ]
+          }
+        }
+      ],
+      "keyboard_sounds": [
+        {
+          "id": "0",
+          "name": "Minecraft Keystrokes",
+          "sounds": {
+            "TYPING_BACKSPACE": [
+              "sounds/backspace.wav"
+            ],
+            "TYPING_ENTER": [
+              "sounds/spacebar.wav"
+            ],
+            "TYPING_LETTER": [
+              "sounds/key1.wav",
+              "sounds/key2.wav",
+              "sounds/key3.wav"
+            ],
+            "TYPING_SPACE": [
+              "sounds/spacebar.wav"
+            ]
+          }
+        }
+      ],
+      "theme": [
+        {
+          "dark": {
+            "gx_accent": {
+              "h": 115,
+              "l": 52,
+              "s": 52
+            },
+            "gx_secondary_base": {
+              "h": 128,
+              "l": 10,
+              "s": 22
+            }
+          },
+          "id": "0",
+          "name": "Minecraft GX"
+        }
+      ],
+      "wallpaper": [
+        {
+          "dark": {
+            "first_frame": "wallpaper/overworld_twilight.svg",
+            "image": "wallpaper/overworld_twilight.svg",
+            "speeddial_position": "top",
+            "text_color": "#f2f7f2",
+            "text_shadow": "#071406",
+            "ui_settings": {
+              "background_blur": 0,
+              "background_opacity": 0,
+              "focus_mode": false,
+              "islands_opacity": 0,
+              "vignette_strength": 38
+            }
+          },
+          "id": "0",
+          "name": "Minecraft Overworld"
+        }
+      ]
+    },
+    "schema_version": 2
+  },
+  "name": "Minecraft GX",
+  "version": "1.0"
+}

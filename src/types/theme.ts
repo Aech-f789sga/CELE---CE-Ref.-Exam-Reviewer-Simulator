@@ -262,7 +262,7 @@ export const THEME_CONFIGS: Record<AppThemeId, ThemeConfig> = {
   minecraft: {
     id: 'minecraft',
     name: 'Minecraft GX',
-    description: 'Block-crafted Overworld & Deepslate Opera GX mod with Drive "q" sync and reactive audio.',
+    description: 'Block-crafted Overworld & Deepslate Opera GX mod bundled in the repo with pixel backdrop and reactive audio.',
     accentName: 'Creeper Emerald',
     category: 'dark',
     bgPage: '#0c110d',
