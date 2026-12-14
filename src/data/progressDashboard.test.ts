@@ -558,6 +558,75 @@ test('computeDayStreak treats Sunday as a scheduled rest day so missing Sunday c
   assert.equal(mondayAfterMissedSat.streakDays, 0);
 });
 
+test('computeDayStreak preserves Sunday-bridged streak with per-set logs, bonus raw solves beyond range targets, and shows Sunday records when studied', () => {
+  const fri = new Date(2026, 11, 11, 9, 0, 0); // 2026-12-11 (Friday)
+  const sat = new Date(2026, 11, 12, 9, 0, 0); // 2026-12-12 (Saturday)
+  const sun = new Date(2026, 11, 13, 9, 0, 0); // 2026-12-13 (Sunday)
+  const mon = new Date(2026, 11, 14, 9, 0, 0); // 2026-12-14 (Monday)
+
+  let store = emptyStore();
+  const curriculum = resolveCurriculum(store, false);
+  const mstcSet = setsForTopic('ut-mstc', curriculum.sets)[0];
+
+  // 1. Simulate Saturday having only dailySolvedBySet (e.g., clearing another set on Saturday zeroed dailySolved / dailySolvedByTopic)
+  store = {
+    ...store,
+    dailySolved: { '2026-12-11': { MSTC: 2 } },
+    dailySolvedByTopic: { '2026-12-11': { 'ut-mstc': 2 } },
+    dailySolvedBySet: {
+      '2026-12-11': { [mstcSet.id]: 2 },
+      '2026-12-12': { [mstcSet.id]: 1 },
+    },
+  };
+  const monFromSetLog = computeDayStreak(store, curriculum.topics, curriculum.sets, mon);
+  assert.equal(monFromSetLog.streakDays, 2);
+
+  // 2. Solving bonus items past a custom topicRanges targetCount (effectiveAnswered delta = 0) still credits dailyRawSolved for streaks
+  let rangeStore = emptyStore();
+  rangeStore = setItemCount(rangeStore, mstcSet, 10, fri);
+  rangeStore = upsertSetTopicRange(rangeStore, mstcSet, 1, 10, 'Algebra', 2);
+  // Solve 2 items on Fri (reaches targetCount 2)
+  rangeStore = toggleAnswered(rangeStore, mstcSet, 1, fri);
+  rangeStore = toggleAnswered(rangeStore, mstcSet, 2, fri);
+  // Solve bonus item on Sat via toggleAnswered and another on Sun? No, rest Sun -> solve Mon via setItemDifficulty
+  rangeStore = toggleAnswered(rangeStore, mstcSet, 3, sat);
+  assert.equal(rangeStore.dailyRawSolved?.['2026-12-12'], 1);
+
+  const monAfterBonusSat = computeDayStreak(rangeStore, curriculum.topics, curriculum.sets, mon);
+  assert.equal(monAfterBonusSat.streakDays, 2);
+
+  // Bonus solve on Monday via setItemDifficulty also counts for Monday's raw activity
+  rangeStore = setItemDifficulty(rangeStore, mstcSet, 4, 'hard', mon);
+  assert.equal(rangeStore.dailyRawSolved?.['2026-12-14'], 1);
+
+  // 3. Partial + full Sunday study records on Sunday chart AND counts toward streak on Sunday/Monday
+  let sunRecordStore = emptyStore();
+  sunRecordStore = setItemCount(sunRecordStore, mstcSet, 20, fri);
+  sunRecordStore = setTopicDeadline(sunRecordStore, 'ut-mstc', '2026-12-22', sun); // 18 remaining / 10 days = 2/day target on Sun
+  sunRecordStore = toggleAnswered(sunRecordStore, mstcSet, 1, fri);
+  sunRecordStore = toggleAnswered(sunRecordStore, mstcSet, 2, sat);
+  sunRecordStore = toggleAnswered(sunRecordStore, mstcSet, 3, sun); // 1 of 2 solved on Sunday
+
+  const partialSun = computeDayStreak(sunRecordStore, curriculum.topics, curriculum.sets, sun);
+  assert.equal(partialSun.isRestDay, true);
+  assert.equal(partialSun.todaySolved, 1);
+  assert.equal(partialSun.leftToday, 1);
+  assert.equal(partialSun.finishedToday, false);
+  assert.equal(partialSun.streakDays, 2);
+
+  // Sunday solve still appears in dailySolved, dailySolvedBySet, and Solved vs Target / Day chart
+  assert.equal(sunRecordStore.dailySolved?.['2026-12-13']?.MSTC, 1);
+  assert.equal(sunRecordStore.dailySolvedBySet?.['2026-12-13']?.[mstcSet.id], 1);
+  const sunTrend = computeDailyTrend(sunRecordStore, curriculum.topics, curriculum.sets, 'all', 5, mon);
+  const sunPoint = sunTrend.points.find((p) => p.dateKey === '2026-12-13');
+  assert.ok(sunPoint);
+  assert.equal(sunPoint.solved, 1);
+
+  // Even 1+ solve on Sunday counts +1 when moving to Monday (pastConsecutive checks solvedOnCalendarDay > 0)
+  const monAfterSunStudy = computeDayStreak(sunRecordStore, curriculum.topics, curriculum.sets, mon);
+  assert.equal(monAfterSunStudy.streakDays, 3);
+});
+
 test('computeDailyTrend hides excluded probsets and restores their full history when re-included without altering overall totals', () => {
   const day1 = new Date(2026, 11, 4, 10, 0, 0); // 2026-12-04
   const day2 = new Date(2026, 11, 5, 10, 0, 0); // 2026-12-05 (today)

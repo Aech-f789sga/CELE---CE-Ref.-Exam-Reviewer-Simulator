@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   buildAliasUidCandidates,
   buildSafeCloudBackupPayload,
+  isMeaningfulProgressStore,
   mergeCardsActivity,
   mergeDrillResults,
   mergeExamAttempts,
@@ -77,6 +78,8 @@ describe('recordRecovery', () => {
         MSTC: '<p>Diagram</p><img src="data:image/png;base64,AAA" />',
       },
       dailySolved: { '2026-12-06': { MSTC: 3 } },
+      dailySolvedBySet: { '2026-12-06': { 'us-mstc': 3 } },
+      dailyRawSolved: { '2026-12-06': 4 },
       dailyTargets: { '2026-12-06': { all: 8, MSTC: 5, HPGE: 3 } },
       itemCountsZeroed: true,
     };
@@ -94,6 +97,8 @@ describe('recordRecovery', () => {
         HPGE: '<p>Bernoulli formulas</p>',
       },
       dailySolved: { '2026-12-06': { MSTC: 5 }, '2026-12-05': { HPGE: 2 } },
+      dailySolvedBySet: { '2026-12-06': { 'us-mstc': 5 }, '2026-12-05': { 'us-hpge': 2 } },
+      dailyRawSolved: { '2026-12-06': 2, '2026-12-05': 2 },
       dailyTargets: {
         '2026-12-06': { all: 12, MSTC: 6, PSAD: 6 },
         '2026-12-05': { all: 10, MSTC: 10 },
@@ -113,6 +118,9 @@ describe('recordRecovery', () => {
     assert.equal(merged.areaNotes?.HPGE, '<p>Bernoulli formulas</p>');
     assert.equal(merged.dailySolved?.['2026-12-06']?.MSTC, 5);
     assert.equal(merged.dailySolved?.['2026-12-05']?.HPGE, 2);
+    assert.equal(merged.dailySolvedBySet?.['2026-12-06']?.['us-mstc'], 5);
+    assert.equal(merged.dailyRawSolved?.['2026-12-06'], 4);
+    assert.equal(merged.dailyRawSolved?.['2026-12-05'], 2);
     assert.deepEqual(merged.dailyTargets?.['2026-12-06'], {
       all: 8,
       MSTC: 5,
@@ -120,6 +128,27 @@ describe('recordRecovery', () => {
       PSAD: 6,
     });
     assert.deepEqual(merged.dailyTargets?.['2026-12-05'], { all: 10, MSTC: 10 });
+
+    assert.equal(
+      isMeaningfulProgressStore({
+        version: 1,
+        sets: {},
+        topicDeadlines: {},
+        topicStartedAt: {},
+        dailySolvedBySet: { '2026-12-12': { 'us-mstc': 1 } },
+      }),
+      true
+    );
+    assert.equal(
+      isMeaningfulProgressStore({
+        version: 1,
+        sets: {},
+        topicDeadlines: {},
+        topicStartedAt: {},
+        dailyRawSolved: { '2026-12-12': 1 },
+      }),
+      true
+    );
   });
 
   it('deduplicates drills and attempts safely', () => {

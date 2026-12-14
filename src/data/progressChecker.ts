@@ -256,6 +256,12 @@ export interface ProgressStore {
    * item edits, deadline adjustments, or day rollovers do not rewrite past days.
    */
   dailyTargets?: Record<string, Partial<Record<ReviewAreaId | 'all', number>>>;
+  /**
+   * Net raw item answers ticked/flagged per local calendar day (`YYYY-MM-DD`),
+   * used as a fallback activity signal for Day Streak when a probset's custom
+   * `topicRanges` target caps `effectiveAnswered` deltas at zero.
+   */
+  dailyRawSolved?: Record<string, number>;
 }
 
 const STORAGE_PREFIX = 'ce_progress_checker_v1';
@@ -433,6 +439,17 @@ export function loadProgress(ownerId?: string | null): ProgressStore {
       }
     }
 
+    const cleanDailyRawSolved: Record<string, number> = {};
+    if (parsed.dailyRawSolved && typeof parsed.dailyRawSolved === 'object') {
+      for (const [dateKey, rawVal] of Object.entries(parsed.dailyRawSolved)) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) continue;
+        const val = Number(rawVal);
+        if (Number.isFinite(val) && val > 0) {
+          cleanDailyRawSolved[dateKey] = Math.round(val);
+        }
+      }
+    }
+
     return {
       version: 1,
       sets,
@@ -462,6 +479,9 @@ export function loadProgress(ownerId?: string | null): ProgressStore {
         ? { excludedTrendSetIds: cleanExcludedTrendSetIds }
         : {}),
       ...(Object.keys(cleanDailyTargets).length > 0 ? { dailyTargets: cleanDailyTargets } : {}),
+      ...(Object.keys(cleanDailyRawSolved).length > 0
+        ? { dailyRawSolved: cleanDailyRawSolved }
+        : {}),
       ...(curriculum ? { curriculum } : {}),
     };
   } catch {
@@ -1128,18 +1148,33 @@ function withSet(
   store: ProgressStore,
   def: ProblemSetDef,
   update: (set: SetProgress) => SetProgress,
-  now: Date = new Date()
+  now: Date = new Date(),
+  trackRaw = false
 ): ProgressStore {
   const current = setProgressFor(store, def);
   const updated = update(current);
-  const prevCount = computeEffectiveSetCounts(current).effectiveAnswered;
-  const nextCount = computeEffectiveSetCounts(updated).effectiveAnswered;
+  const prevEff = computeEffectiveSetCounts(current);
+  const nextEff = computeEffectiveSetCounts(updated);
   const { dailySolved, dailySolvedByTopic, dailySolvedBySet } = recordDailySolvedDeltas(
     store,
     def,
-    nextCount - prevCount,
+    nextEff.effectiveAnswered - prevEff.effectiveAnswered,
     now
   );
+  const rawDelta = trackRaw ? nextEff.rawAnswered - prevEff.rawAnswered : 0;
+  let dailyRawSolved = store.dailyRawSolved;
+  if (rawDelta !== 0) {
+    const day = todayKey(now);
+    const nextRawMap = { ...(store.dailyRawSolved ?? {}) };
+    const nextRawVal = Math.max(0, (nextRawMap[day] ?? 0) + rawDelta);
+    if (nextRawVal > 0) {
+      nextRawMap[day] = nextRawVal;
+    } else {
+      delete nextRawMap[day];
+    }
+    dailyRawSolved = Object.keys(nextRawMap).length > 0 ? nextRawMap : undefined;
+  }
+
   const nextStore: ProgressStore = {
     ...store,
     sets: { ...store.sets, [def.id]: updated },
@@ -1158,6 +1193,11 @@ function withSet(
     nextStore.dailySolvedBySet = dailySolvedBySet;
   } else {
     delete nextStore.dailySolvedBySet;
+  }
+  if (dailyRawSolved) {
+    nextStore.dailyRawSolved = dailyRawSolved;
+  } else {
+    delete nextStore.dailyRawSolved;
   }
   return nextStore;
 }
@@ -1195,7 +1235,8 @@ export function toggleAnswered(
         answered: has ? set.answered.filter((n) => n !== item) : [...set.answered, item].sort((a, b) => a - b),
       };
     },
-    now
+    now,
+    true
   );
 }
 
@@ -1224,7 +1265,8 @@ export function setItemDifficulty(
           : set.answered;
       return { ...set, difficulty, answered };
     },
-    now
+    now,
+    true
   );
 }
 

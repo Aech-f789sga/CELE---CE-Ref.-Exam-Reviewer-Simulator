@@ -319,6 +319,10 @@ export function isMeaningfulProgressStore(store?: ProgressStore | null): boolean
   if (store.examDate) return true;
   if (Object.values(store.areaNotes || {}).some((v) => Boolean(v && v.trim()))) return true;
   if (Object.values(store.setNotes || {}).some((v) => Boolean(v && v.trim()))) return true;
+  if (Object.keys(store.dailySolved || {}).length > 0) return true;
+  if (Object.keys(store.dailySolvedByTopic || {}).length > 0) return true;
+  if (Object.keys(store.dailySolvedBySet || {}).length > 0) return true;
+  if (Object.keys(store.dailyRawSolved || {}).length > 0) return true;
   if (store.curriculum) return true;
   return false;
 }
@@ -451,6 +455,18 @@ export function mergeProgressStores(
     if (Object.keys(entry).length > 0) dailyTargets[dateKey] = entry;
   }
 
+  const dailyRawSolved: Record<string, number> = {};
+  for (const dateKey of new Set([
+    ...Object.keys(incoming.dailyRawSolved || {}),
+    ...Object.keys(primary.dailyRawSolved || {}),
+  ])) {
+    const val = Math.max(
+      primary.dailyRawSolved?.[dateKey] ?? 0,
+      incoming.dailyRawSolved?.[dateKey] ?? 0
+    );
+    if (val > 0) dailyRawSolved[dateKey] = val;
+  }
+
   const curriculum = mergeCurriculum(primary.curriculum, incoming.curriculum);
   const examDate = primary.examDate || incoming.examDate;
 
@@ -468,6 +484,7 @@ export function mergeProgressStores(
     ...(Object.keys(dailySolvedBySet).length > 0 ? { dailySolvedBySet } : {}),
     ...(excludedTrendSetIds.length > 0 ? { excludedTrendSetIds } : {}),
     ...(Object.keys(dailyTargets).length > 0 ? { dailyTargets } : {}),
+    ...(Object.keys(dailyRawSolved).length > 0 ? { dailyRawSolved } : {}),
     ...(curriculum ? { curriculum } : {}),
   };
 }

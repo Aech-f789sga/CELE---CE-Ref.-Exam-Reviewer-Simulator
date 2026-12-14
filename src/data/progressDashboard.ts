@@ -1107,7 +1107,12 @@ function solvedOnCalendarDay(store: ProgressStore, dateKey: string): number {
   const topicSum = topicDay
     ? Object.values(topicDay).reduce((sum, n) => sum + (Number(n) || 0), 0)
     : 0;
-  return Math.max(areaSum, topicSum);
+  const setDay = store.dailySolvedBySet?.[dateKey];
+  const setSum = setDay
+    ? Object.values(setDay).reduce((sum, n) => sum + (Number(n) || 0), 0)
+    : 0;
+  const rawDay = Math.max(0, Number(store.dailyRawSolved?.[dateKey] ?? 0) || 0);
+  return Math.max(areaSum, topicSum, setSum, rawDay);
 }
 
 /**

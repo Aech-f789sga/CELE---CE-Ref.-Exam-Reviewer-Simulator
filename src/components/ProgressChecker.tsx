@@ -1599,11 +1599,12 @@ export function ProgressChecker({
   }, []);
 
   useEffect(() => {
+    if (loadedFor.current !== ownerId) return;
     const next = snapshotDailyTargets(store, curriculum.topics, curriculum.sets);
     if (next !== store) {
       setStore(next);
     }
-  }, [store, curriculum, today]);
+  }, [ownerId, store, curriculum, today]);
 
   useEffect(() => {
     if (!focusTopicId && !focusSetId) return;

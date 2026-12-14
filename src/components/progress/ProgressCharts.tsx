@@ -200,7 +200,11 @@ export function BoardExamBanner({
                     {streak.finishedToday
                       ? 'Finished today!'
                       : streak.isRestDay
-                      ? streak.streakDays > 0
+                      ? streak.todaySolved > 0
+                        ? streak.streakDays > 0
+                          ? `${streak.todaySolved} solved · Sunday rest day (streak safe)`
+                          : `${streak.todaySolved} solved · Sunday rest day`
+                        : streak.streakDays > 0
                         ? 'Sunday rest day (streak safe)'
                         : 'Sunday rest day'
                       : streak.todaySolved > 0
