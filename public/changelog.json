@@ -21,6 +21,21 @@
       ]
     },
     {
+      "version": "1.29.10",
+      "date": "2026-12-14",
+      "title": "Streak preservation fixes across Sunday rest days",
+      "changes": [
+        {
+          "kind": "fixed",
+          "text": "Preserved Progress Checker Day Streaks across the Sunday rest day when prior weekdays were logged per-set or via extra solves past custom range targets, and prevented initial account-sync transitions from overwriting local daily solve logs."
+        },
+        {
+          "kind": "improved",
+          "text": "Kept Sunday probset solves fully visible on the Solved vs Target / Day chart, counted toward active streaks, and reflected live on the Sunday rest-day streak banner."
+        }
+      ]
+    },
+    {
       "version": "1.29.9",
       "date": "2026-12-14",
       "title": "Term Quiz status filters & synced deck improvements in Cards",

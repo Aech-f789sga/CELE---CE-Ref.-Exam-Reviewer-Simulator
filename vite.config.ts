@@ -46,9 +46,36 @@ function bookletImagesPlugin(): Plugin {
   };
 }
 
+function changelogDataPlugin(): Plugin {
+  const VIRTUAL_ID = '\0changelog-data';
+  const publicChangelogPath = path.resolve(__dirname, 'public/changelog.json');
+
+  return {
+    name: 'changelog-data-module',
+    enforce: 'pre',
+    resolveId(source, importer) {
+      if (!importer) return null;
+      if (
+        source.endsWith('public/changelog.json') &&
+        path.resolve(path.dirname(importer), source) === publicChangelogPath
+      ) {
+        return VIRTUAL_ID;
+      }
+      return null;
+    },
+    load(id) {
+      if (id !== VIRTUAL_ID) return null;
+      this.addWatchFile(publicChangelogPath);
+      const raw = fs.readFileSync(publicChangelogPath, 'utf-8');
+      return `export default ${raw};`;
+    },
+  };
+}
+
 export default defineConfig({
   plugins: [
     bookletImagesPlugin(),
+    changelogDataPlugin(),
     react(),
     tailwindcss(),
     VitePWA({
