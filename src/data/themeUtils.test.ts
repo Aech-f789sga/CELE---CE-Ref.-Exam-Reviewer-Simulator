@@ -15,9 +15,10 @@ describe('theme utilities and configs', () => {
   });
 
   it('defines complete contrast and accent tokens for every theme in THEME_LIST', () => {
-    assert.equal(THEME_LIST.length, 15);
+    assert.equal(THEME_LIST.length, 16);
     assert.ok(THEME_CONFIGS.minecraft);
     assert.ok(THEME_CONFIGS.minecraft_fireplace);
+    assert.ok(THEME_CONFIGS.blockworld);
 
     for (const theme of THEME_LIST) {
       assert.equal(THEME_CONFIGS[theme.id], theme);

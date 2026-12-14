@@ -23,6 +23,7 @@ import {
   Sparkle,
   Image,
   Layers,
+  Boxes,
   Upload,
   Minus,
   Plus,
@@ -361,6 +362,20 @@ export const ThemeModal: React.FC<ThemeModalProps> = ({ isOpen, onClose }) => {
                             >
                               <Sparkles className="w-2.5 h-2.5 mr-0.5 text-rose-300" />
                               <span>OPERA GX MOD</span>
+                            </span>
+                          )}
+                          {item.id === 'blockworld' && (
+                            <span
+                              className="text-[10px] font-bold px-2 py-0.5 border tracking-wide flex items-center space-x-1"
+                              style={{
+                                backgroundColor: 'rgba(126, 217, 74, 0.18)',
+                                borderColor: 'rgba(126, 217, 74, 0.5)',
+                                color: '#9be86a',
+                                borderRadius: 0,
+                              }}
+                            >
+                              <Boxes className="w-2.5 h-2.5 mr-0.5" style={{ color: '#9be86a' }} />
+                              <span>VOXEL · BLOCKIFIED</span>
                             </span>
                           )}
                           {item.id === 'cyberdeck_2077' && (

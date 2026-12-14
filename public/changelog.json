@@ -2,6 +2,25 @@
   "note": "Release notes shown in the update prompt and the What's new panel. Newest first. Edit this file only — src/data/changelog.ts imports it and re-fetches it from the network so a stale tab can name the build it is about to receive.",
   "releases": [
     {
+      "version": "1.30.0",
+      "date": "2026-12-14",
+      "title": "Blockworld Voxel: a second Minecraft theme, built from Blockified",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "A new theme, Blockworld Voxel, built from the Opera GX \"Blockified\" mod — the only one of the three Minecraft mods installed here that carries its own artwork. It is a night Overworld: stars, a square moon, stepped grass-and-dirt terrain, trees, floating blocks and drifting embers, with grass-green as the accent."
+        },
+        {
+          "kind": "new",
+          "text": "It is a different take from Minecraft GX rather than a repaint: the scene is drawn in SVG instead of played back from the mod's video, so it stays sharp on a large display and adds nothing to the download, and every panel becomes a slab with a lit top-left edge, a shaded bottom-right one and a 2px sink when pressed."
+        },
+        {
+          "kind": "new",
+          "text": "A Silkscreen Pixel typeface joins the Typography tab beside Pixelify Sans, and the app name switches to it automatically while Blockworld is active."
+        }
+      ]
+    },
+    {
       "version": "1.29.9",
       "date": "2026-12-14",
       "title": "Term Quiz status filters & synced deck improvements in Cards",

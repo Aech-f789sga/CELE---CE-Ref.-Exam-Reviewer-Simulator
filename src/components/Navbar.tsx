@@ -142,7 +142,9 @@ export const Navbar: React.FC<NavbarProps> = ({
               />
               <div className="hidden min-[480px]:flex items-center space-x-2">
                 <span
-                  className="font-arnie text-[15px] font-bold tracking-tight transition-colors whitespace-nowrap"
+                  className={`${
+                    themeConfig.id === 'blockworld' ? 'bw-pixel text-[13px]' : 'font-arnie text-[15px]'
+                  } font-bold tracking-tight transition-colors whitespace-nowrap`}
                   style={{ color: themeConfig.textPrimary }}
                 >
                   CE BOARD EXAM

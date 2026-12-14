@@ -64,6 +64,7 @@ import { ParticleSystem3D } from './components/ParticleSystem3D';
 import { SubmergedEra3D } from './components/SubmergedEra3D';
 import { UnderwaveBackdrop } from './components/UnderwaveBackdrop';
 import { CyberdeckBackdrop } from './components/CyberdeckBackdrop';
+import { BlockworldBackdrop } from './components/BlockworldBackdrop';
 import { CyberdeckAudioPanel } from './components/CyberdeckAudioPanel';
 import { CyberdeckAudioProvider } from './context/CyberdeckAudioContext';
 import { cyberdeckAudio } from './audio/cyberdeckAudio';
@@ -939,6 +940,7 @@ function MainApp() {
   const isMinecraftFireplace = themeConfig.id === 'minecraft_fireplace';
   const isAnyMinecraft = isMinecraft || isMinecraftFireplace;
   const minecraftVariant = isMinecraftFireplace ? 'minecraft_fireplace' : 'minecraft';
+  const isBlockworld = themeConfig.id === 'blockworld';
   const is3DTheme =
     isAurora ||
     isTerrarium ||
@@ -947,7 +949,8 @@ function MainApp() {
     isSubmerged ||
     isUnderwave ||
     isCyberpunk ||
-    isAnyMinecraft;
+    isAnyMinecraft ||
+    isBlockworld;
 
   // Cyberdeck & Minecraft mods: tab-insert blip when the user changes views
   const prevTabRef = React.useRef(currentTab);
@@ -970,6 +973,7 @@ function MainApp() {
       {isUnderwave && <UnderwaveBackdrop />}
       {isCyberpunk && <CyberdeckBackdrop />}
       {isAnyMinecraft && <MinecraftBackdrop variant={minecraftVariant} />}
+      {isBlockworld && <BlockworldBackdrop />}
       {isAurora && (
         <div className="scene-layer">
           <Scene3D variant="background" accent={themeConfig.accent} />

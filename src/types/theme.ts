@@ -12,6 +12,7 @@ export type AppThemeId =
   | 'cyberdeck_2077'
   | 'minecraft'
   | 'minecraft_fireplace'
+  | 'blockworld'
   | 'v2'
   | 'v2_dark';
 
@@ -26,6 +27,7 @@ export type FontFamilyId =
   | 'quicksand'
   | 'chakra_petch'
   | 'pixelify_sans'
+  | 'silkscreen'
   | 'jetbrains_mono';
 
 export type FontSizeId = 'small' | 'medium' | 'large' | 'xlarge';
@@ -298,6 +300,25 @@ export const THEME_CONFIGS: Record<AppThemeId, ThemeConfig> = {
     accentBadge: 'rgba(245, 158, 11, 0.2)',
     gridStyle: 'rgba(245, 158, 11, 0.08)',
   },
+  blockworld: {
+    id: 'blockworld',
+    name: 'Blockworld Voxel',
+    description: 'A blocky night landscape with square panels, hard bevels and grass-green light.',
+    accentName: 'Grass Block',
+    category: 'dark',
+    bgPage: '#07071a',
+    bgCard: 'rgba(18, 16, 42, 0.9)',
+    bgCardSubtle: 'rgba(27, 24, 64, 0.92)',
+    border: '#3a3170',
+    textPrimary: '#f4f2ff',
+    textSecondary: '#c9c4ea',
+    textMuted: '#8f88bd',
+    accent: '#7ed94a',
+    accentHover: '#66c236',
+    accentText: '#0b1a04',
+    accentBadge: 'rgba(126, 217, 74, 0.16)',
+    gridStyle: 'rgba(139, 92, 246, 0.10)',
+  },
   v2: {
     id: 'v2',
     name: 'Fluent 2 Daylight',
@@ -429,6 +450,14 @@ export const FONT_OPTIONS: FontOption[] = [
     description: 'Crisp square-pixel typography crafted to match the Minecraft Opera GX mod.',
     sample: 'LVL 64 · Solve 25 MSTC items before sunset.',
     familyCss: '"Pixelify Sans", "Plus Jakarta Sans", sans-serif',
+  },
+  {
+    id: 'silkscreen',
+    name: 'Silkscreen Pixel',
+    category: 'Pixel',
+    description: 'Blocky pixel lettering taken from the Blockworld theme — wide, so give it room.',
+    sample: 'SITUATION 3 — FIND THE ULTIMATE MOMENT MU',
+    familyCss: '"Silkscreen", "Chakra Petch", sans-serif',
   },
   {
     id: 'jetbrains_mono',
