@@ -5,6 +5,7 @@ import {
   minecraftAudio,
   type MinecraftAudioSettings,
 } from '../audio/minecraftAudio';
+import type { MinecraftModVariant } from '../data/minecraftMod';
 
 interface MinecraftAudioContextType {
   settings: MinecraftAudioSettings;
@@ -13,6 +14,7 @@ interface MinecraftAudioContextType {
   hasModMusic: boolean;
   hasModSfx: boolean;
   modName: string;
+  variant: MinecraftModVariant;
   setMusic: (on: boolean) => void;
   setSfx: (on: boolean) => void;
   setHover: (on: boolean) => void;
@@ -26,8 +28,9 @@ const INTERACTIVE = 'button, a, [role="button"], summary, label[for], input[type
 
 export const MinecraftAudioProvider: React.FC<{
   active: boolean;
+  variant?: MinecraftModVariant;
   children: React.ReactNode;
-}> = ({ active, children }) => {
+}> = ({ active, variant = 'minecraft', children }) => {
   const [settings, setSettings] = useState<MinecraftAudioSettings>(() =>
     loadMinecraftAudioSettings()
   );
@@ -57,6 +60,13 @@ export const MinecraftAudioProvider: React.FC<{
   }, []);
 
   useEffect(() => {
+    minecraftAudio.setVariant(variant);
+    setHasModMusic(minecraftAudio.hasModMusic);
+    setHasModSfx(minecraftAudio.hasModSfx);
+    setModName(minecraftAudio.modName);
+  }, [variant]);
+
+  useEffect(() => {
     minecraftAudio.setActive(active);
     if (!active) {
       minecraftAudio.stopAll();
@@ -65,6 +75,7 @@ export const MinecraftAudioProvider: React.FC<{
     }
 
     const tryStart = () => {
+      minecraftAudio.setVariant(variant);
       minecraftAudio.unlock();
       window.setTimeout(() => {
         setBlocked(minecraftAudio.blocked);
@@ -81,7 +92,7 @@ export const MinecraftAudioProvider: React.FC<{
       window.removeEventListener('pointerdown', onFirstGesture);
       window.removeEventListener('keydown', onFirstGesture);
     };
-  }, [active]);
+  }, [active, variant]);
 
   useEffect(() => {
     if (!active) return;
@@ -147,13 +158,14 @@ export const MinecraftAudioProvider: React.FC<{
       hasModMusic,
       hasModSfx,
       modName,
+      variant,
       setMusic: (on) => minecraftAudio.setMusic(on),
       setSfx: (on) => minecraftAudio.setSfx(on),
       setHover: (on) => minecraftAudio.setHover(on),
       setTyping: (on) => minecraftAudio.setTyping(on),
       setVolume: (v) => minecraftAudio.setVolume(v),
     }),
-    [settings, blocked, isPlaying, hasModMusic, hasModSfx, modName]
+    [settings, blocked, isPlaying, hasModMusic, hasModSfx, modName, variant]
   );
 
   return (
@@ -171,6 +183,7 @@ export const useMinecraftAudio = (): MinecraftAudioContextType => {
       hasModMusic: false,
       hasModSfx: false,
       modName: 'Minecraft GX',
+      variant: 'minecraft',
       setMusic: () => {},
       setSfx: () => {},
       setHover: () => {},

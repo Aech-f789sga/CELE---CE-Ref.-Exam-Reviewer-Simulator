@@ -50,6 +50,7 @@ import { ParticleSystem3D } from './ParticleSystem3D';
 import { SubmergedEra3D } from './SubmergedEra3D';
 import { Tilt3D } from './Tilt3D';
 import { useTheme } from '../context/ThemeContext';
+import { MinecraftFireplaceHero } from './MinecraftBackdrop';
 import { useAuth } from '../context/AuthContext';
 import { PWAInstallButton } from './PWAInstallButton';
 import {
@@ -152,6 +153,7 @@ export const SubjectSelector: React.FC<SubjectSelectorProps> = ({
   const isMatilda = themeConfig.id === 'matilda_3d';
   const isParticle = themeConfig.id === 'particle_flow';
   const isSubmerged = themeConfig.id === 'submerged_era';
+  const isMinecraftFireplace = themeConfig.id === 'minecraft_fireplace';
   const currentConfig = SUBJECT_CONFIGS[selectedSubject];
   const refBadge =
     selectedSource === 'Besavilla'
@@ -223,6 +225,11 @@ export const SubjectSelector: React.FC<SubjectSelectorProps> = ({
             <ParticleSystem3D mode="hero" interactive={true} />
           </div>
         )}
+        {isMinecraftFireplace && (
+          <div className="hidden sm:block absolute inset-y-0 right-0 sm:w-[48%] md:w-[46%] opacity-95 pointer-events-none">
+            <MinecraftFireplaceHero className="w-full h-full" />
+          </div>
+        )}
         <div className="relative z-10 space-y-2.5 sm:max-w-[55%]">
           {isSubmerged ? (
             <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[11px] font-semibold">
@@ -245,6 +252,11 @@ export const SubjectSelector: React.FC<SubjectSelectorProps> = ({
             Select your examination area, board set, and timing to begin the simulated PRC
             examination.
           </p>
+          {isMinecraftFireplace && (
+            <div className="sm:hidden pt-2 h-32 w-full rounded-lg overflow-hidden border border-amber-500/25 bg-[#120a05]/80">
+              <MinecraftFireplaceHero className="w-full h-full" />
+            </div>
+          )}
         </div>
       </div>
 

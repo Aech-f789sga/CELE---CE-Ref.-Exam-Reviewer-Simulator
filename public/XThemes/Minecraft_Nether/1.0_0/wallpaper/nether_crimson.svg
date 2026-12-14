@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMax slice" shape-rendering="crispEdges">
+  <defs>
+    <linearGradient id="netherSky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0a0406" />
+      <stop offset="44%" stop-color="#19080c" />
+      <stop offset="80%" stop-color="#2b0d0e" />
+      <stop offset="100%" stop-color="#140607" />
+    </linearGradient>
+    <radialGradient id="lavaHorizon" cx="0.52" cy="0.88" r="0.58">
+      <stop offset="0%" stop-color="#ff6b2b" stop-opacity="0.34" />
+      <stop offset="45%" stop-color="#d92b2b" stop-opacity="0.14" />
+      <stop offset="100%" stop-color="#19080c" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="shroomGlowL" cx="0.22" cy="0.68" r="0.18">
+      <stop offset="0%" stop-color="#ffaa33" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="#2b0d0e" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="soulGlowR" cx="0.82" cy="0.72" r="0.16">
+      <stop offset="0%" stop-color="#38d9f5" stop-opacity="0.16" />
+      <stop offset="100%" stop-color="#2b0d0e" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+
+  <rect width="1920" height="1080" fill="url(#netherSky)" />
+  <rect width="1920" height="1080" fill="url(#lavaHorizon)" />
+  <rect width="1920" height="1080" fill="url(#shroomGlowL)" />
+  <rect width="1920" height="1080" fill="url(#soulGlowR)" />
+
+  <!-- Hanging Netherrack Ceiling Stalactites & Glowstone Clusters -->
+  <path d="M0 0 H1920 V48 H1780 V96 H1680 V44 H1520 V72 H1420 V36 H1240 V88 H1140 V40 H940 V68 H820 V28 H640 V92 H520 V42 H320 V78 H200 V34 H96 V64 H0 Z" fill="#130608" />
+  <rect x="648" y="80" width="24" height="16" fill="#ff9f38" opacity="0.32" />
+  <rect x="1248" y="76" width="20" height="16" fill="#ff9f38" opacity="0.28" />
+  <rect x="1720" y="76" width="16" height="20" fill="#ffaa44" opacity="0.30" />
+
+  <!-- Weeping Crimson Vines -->
+  <g fill="#7c1d28" opacity="0.58">
+    <rect x="216" y="78" width="8" height="148" />
+    <rect x="208" y="132" width="24" height="8" />
+    <rect x="536" y="42" width="8" height="128" />
+    <rect x="1156" y="40" width="8" height="160" />
+    <rect x="1696" y="96" width="8" height="136" />
+  </g>
+
+  <!-- Far Nether Fortress Archways & Basalt Pillars -->
+  <path d="M0 1080 V690 H140 V576 H220 V690 H340 V540 H420 V690 H580 V620 H740 V512 H820 V620 H1020 V560 H1100 V640 H1260 V496 H1340 V640 H1500 V584 H1680 V536 H1780 V660 H1920 V1080 Z" fill="#18090c" />
+
+  <!-- Glowing Lava Fall Stream on Fortress Pillar -->
+  <rect x="1292" y="560" width="16" height="360" fill="#ff5e28" opacity="0.34" />
+  <rect x="1296" y="560" width="8" height="360" fill="#ffbd4a" opacity="0.48" />
+
+  <!-- Mid Crimson Forest Ridge & Giant Fungi Silhouettes -->
+  <g fill="#260b10">
+    <!-- Giant Crimson Fungus Left -->
+    <rect x="384" y="688" width="24" height="120" />
+    <rect x="336" y="640" width="120" height="52" />
+    <rect x="356" y="620" width="80" height="24" />
+    <!-- Giant Crimson Fungus Right -->
+    <rect x="1508" y="668" width="24" height="128" />
+    <rect x="1464" y="620" width="112" height="52" />
+    <rect x="1484" y="600" width="72" height="24" />
+  </g>
+
+  <path d="M0 1080 V796 H128 V744 H272 V808 H432 V756 H608 V820 H800 V764 H992 V828 H1184 V748 H1376 V804 H1568 V732 H1744 V788 H1920 V1080 Z" fill="#230a0e" />
+
+  <!-- Crimson Nylium Rim -->
+  <path d="M0 796 H128 V744 H272 V808 H432 V756 H608 V820 H800 V764 H992 V828 H1184 V748 H1376 V804 H1568 V732 H1744 V788 H1920 V804 H1744 V748 H1568 V820 H1376 V764 H1184 V844 H992 V780 H800 V836 H608 V772 H432 V824 H272 V760 H128 V812 H0 Z" fill="#a82834" opacity="0.82" />
+
+  <!-- Basalt & Blackstone Lower Strata -->
+  <path d="M0 1080 V928 H224 V904 H448 V936 H704 V912 H960 V944 H1216 V912 H1472 V936 H1728 V904 H1920 V1080 Z" fill="#0d0507" />
+
+  <!-- Shroomlights, Ancient Debris & Soul Fire Glints -->
+  <rect x="348" y="668" width="14" height="14" fill="#ffb845" opacity="0.82" />
+  <rect x="424" y="664" width="14" height="14" fill="#ffb845" opacity="0.65" />
+  <rect x="1480" y="648" width="14" height="14" fill="#ffb845" opacity="0.78" />
+  <rect x="1552" y="764" width="12" height="12" fill="#38d9f5" opacity="0.72" />
+  <rect x="1572" y="764" width="12" height="12" fill="#38d9f5" opacity="0.48" />
+  <rect x="652" y="964" width="14" height="14" fill="#ff5a2a" opacity="0.52" />
+  <rect x="944" y="980" width="14" height="14" fill="#f2d6c3" opacity="0.34" />
+  <rect x="1168" y="968" width="12" height="12" fill="#ff8f3a" opacity="0.45" />
+</svg>

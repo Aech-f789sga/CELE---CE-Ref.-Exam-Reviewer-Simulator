@@ -177,11 +177,40 @@ export function mergeCardsActivity(
       ? b.quizMode
       : a.quizMode;
 
+  const termKnown = Array.from(
+    new Set([
+      ...(b.termKnown ?? []),
+      ...(a.termKnown ?? []),
+      ...(a.mcqActivity?.known ?? []),
+      ...(b.mcqActivity?.known ?? []),
+      ...(a.termCardsActivity?.known ?? []),
+      ...(b.termCardsActivity?.known ?? []),
+    ])
+  ).filter((idx) => !(a.termReview ?? []).includes(idx));
+
+  const knownSet = new Set(termKnown);
+  const termReview = Array.from(
+    new Set([
+      ...(b.termReview ?? []),
+      ...(a.termReview ?? []),
+      ...(a.mcqActivity?.missed ?? []),
+      ...(b.mcqActivity?.missed ?? []),
+      ...(a.termCardsActivity?.review ?? []),
+      ...(b.termCardsActivity?.review ?? []),
+    ])
+  ).filter((idx) => !knownSet.has(idx));
+
+  const termFilter =
+    a.termFilter && a.termFilter !== 'all' ? a.termFilter : b.termFilter ?? a.termFilter ?? 'all';
+
   return {
     activeTab,
     quizMode,
     deckActivity,
     marks: mergedMarks,
+    termFilter,
+    termKnown,
+    termReview,
     mcqActivity: pickBetterMcq(a.mcqActivity, b.mcqActivity),
     termCardsActivity: pickBetterTermCards(a.termCardsActivity, b.termCardsActivity),
   };

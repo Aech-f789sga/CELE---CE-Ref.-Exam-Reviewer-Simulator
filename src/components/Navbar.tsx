@@ -110,8 +110,8 @@ export const Navbar: React.FC<NavbarProps> = ({
       <div
         className={`max-w-[1720px] w-full mx-auto transition-all ${
           isAurora
-            ? 'rounded-full px-3 sm:px-6 border shadow-[0_20px_40px_rgba(0,0,0,0.2)]'
-            : 'px-3 sm:px-6 lg:px-8'
+            ? 'rounded-full px-2.5 sm:px-6 border shadow-[0_20px_40px_rgba(0,0,0,0.2)]'
+            : 'px-2.5 sm:px-6 lg:px-8'
         }`}
         style={
           isAurora
@@ -409,7 +409,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 type="button"
                 onClick={onOpenContactAdmin}
                 title="Message the Administrator / Send Request"
-                className="flex items-center space-x-1.5 px-2 sm:px-3 py-1.5 rounded-lg text-xs font-bold border transition-all hover:scale-105 shadow-sm cursor-pointer whitespace-nowrap shrink-0"
+                className="flex items-center space-x-1 sm:space-x-1.5 px-1.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold border transition-all hover:scale-105 shadow-sm cursor-pointer whitespace-nowrap shrink-0"
                 style={{
                   backgroundColor: themeConfig.bgCardSubtle,
                   borderColor: themeConfig.border,
@@ -464,7 +464,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               data-tour="theme-trigger"
               onClick={onOpenThemeModal}
               title="Customize Theme & Typography"
-              className="flex items-center space-x-1.5 px-2 sm:px-3 py-1.5 rounded-lg text-xs font-bold border transition-all hover:scale-105 shadow-sm cursor-pointer"
+              className="flex items-center space-x-1 sm:space-x-1.5 px-1.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold border transition-all hover:scale-105 shadow-sm cursor-pointer"
               style={{
                 backgroundColor: themeConfig.bgCardSubtle,
                 borderColor: themeConfig.border,
@@ -566,7 +566,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 type="button"
                 onClick={() => openAuthModal()}
                 disabled={authLoading}
-                className="flex items-center space-x-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-bold border shadow-md transition-all hover:scale-105 hover:brightness-110 cursor-pointer sm:ml-1 whitespace-nowrap shrink-0"
+                className="flex items-center space-x-1 sm:space-x-1.5 px-2 sm:px-3 py-1.5 rounded-xl text-xs font-bold border shadow-md transition-all hover:scale-105 hover:brightness-110 cursor-pointer sm:ml-1 whitespace-nowrap shrink-0"
                 style={{
                   backgroundColor: themeConfig.accent,
                   borderColor: themeConfig.accent,

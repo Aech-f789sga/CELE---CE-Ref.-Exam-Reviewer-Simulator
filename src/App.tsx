@@ -936,6 +936,9 @@ function MainApp() {
   const isUnderwave = themeConfig.id === 'underwave';
   const isCyberpunk = themeConfig.id === 'cyberdeck_2077';
   const isMinecraft = themeConfig.id === 'minecraft';
+  const isMinecraftFireplace = themeConfig.id === 'minecraft_fireplace';
+  const isAnyMinecraft = isMinecraft || isMinecraftFireplace;
+  const minecraftVariant = isMinecraftFireplace ? 'minecraft_fireplace' : 'minecraft';
   const is3DTheme =
     isAurora ||
     isTerrarium ||
@@ -944,21 +947,21 @@ function MainApp() {
     isSubmerged ||
     isUnderwave ||
     isCyberpunk ||
-    isMinecraft;
+    isAnyMinecraft;
 
   // Cyberdeck & Minecraft mods: tab-insert blip when the user changes views
   const prevTabRef = React.useRef(currentTab);
   useEffect(() => {
     if (prevTabRef.current !== currentTab) {
       if (isCyberpunk) cyberdeckAudio.tab();
-      if (isMinecraft) minecraftAudio.tab();
+      if (isAnyMinecraft) minecraftAudio.tab();
     }
     prevTabRef.current = currentTab;
-  }, [currentTab, isCyberpunk, isMinecraft]);
+  }, [currentTab, isCyberpunk, isAnyMinecraft]);
 
   return (
     <CyberdeckAudioProvider active={isCyberpunk}>
-      <MinecraftAudioProvider active={isMinecraft}>
+      <MinecraftAudioProvider active={isAnyMinecraft} variant={minecraftVariant}>
       {isSubmerged && (
         <div className="scene-layer opacity-65 pointer-events-none">
           <SubmergedEra3D mode="background" interactive={false} />
@@ -966,7 +969,7 @@ function MainApp() {
       )}
       {isUnderwave && <UnderwaveBackdrop />}
       {isCyberpunk && <CyberdeckBackdrop />}
-      {isMinecraft && <MinecraftBackdrop />}
+      {isAnyMinecraft && <MinecraftBackdrop variant={minecraftVariant} />}
       {isAurora && (
         <div className="scene-layer">
           <Scene3D variant="background" accent={themeConfig.accent} />
@@ -1421,8 +1424,8 @@ function MainApp() {
       {/* Cyberdeck mod audio controls (music / SFX) */}
       {isCyberpunk && <CyberdeckAudioPanel />}
 
-      {/* Minecraft GX mod audio & backdrop controls */}
-      {isMinecraft && <MinecraftAudioPanel />}
+      {/* Minecraft GX & Minecraft Fireplace GX mod audio & backdrop controls */}
+      {isAnyMinecraft && <MinecraftAudioPanel />}
       </MinecraftAudioProvider>
     </CyberdeckAudioProvider>
   );

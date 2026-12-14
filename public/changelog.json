@@ -2,6 +2,47 @@
   "note": "Release notes shown in the update prompt and the What's new panel. Newest first. Edit this file only — src/data/changelog.ts imports it and re-fetches it from the network so a stale tab can name the build it is about to receive.",
   "releases": [
     {
+      "version": "1.29.9",
+      "date": "2026-12-14",
+      "title": "Term Quiz status filters & synced deck improvements in Cards",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Added All, Unseen, Review, and Known status filters with live pool counts inside Cards → Term Quiz, shared across both Multiple Choice and Flashcards and draining answered cards out of filtered runs automatically."
+        },
+        {
+          "kind": "improved",
+          "text": "Unified persistent Known and Review tracking across Multiple Choice and Flashcards, added a Skip option in Multiple Choice, bumped synced term cache so all 1,059 proofread and anti-giveaway term definitions load immediately, and filtered out singular/plural twin distractors."
+        }
+      ]
+    },
+    {
+      "version": "1.29.8",
+      "date": "2026-12-14",
+      "title": "Sunday rest day protection for Day Streak",
+      "changes": [
+        {
+          "kind": "improved",
+          "text": "Progress Checker now treats Sunday as your scheduled rest day: resting on Sunday no longer breaks your active Day Streak, keeps the streak flame protected on Sunday, and still credits +1 day whenever you choose to study on a Sunday."
+        }
+      ]
+    },
+    {
+      "version": "1.29.7",
+      "date": "2026-12-13",
+      "title": "Minecraft Fireplace GX theme added",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Added Minecraft Fireplace GX under Color Themes as a standalone cozy spruce cabin Opera GX mod featuring a stone fireplace with crackling campfire logs, a curled-up sleeping orange fox beside the hearth, a snowy night window, and an ember crosshair cursor."
+        },
+        {
+          "kind": "new",
+          "text": "Bundled an independent hearth fire crackle & warm piano soundtrack alongside oakwood click, hover, toggle, and keystroke sound effects in the repository with full controls in the bottom-right Minecraft Fireplace panel."
+        }
+      ]
+    },
+    {
       "version": "1.29.6",
       "date": "2026-12-13",
       "title": "Minecraft GX theme bundled in the repository",

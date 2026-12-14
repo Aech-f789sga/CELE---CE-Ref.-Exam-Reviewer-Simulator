@@ -3,10 +3,15 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  getMinecraftModConfig,
+  getMinecraftModWallpaperUrls,
   getMinecraftWallpaperUrls,
+  MINECRAFT_FIREPLACE_MANIFEST,
+  MINECRAFT_FIREPLACE_THEME_ROOT,
   MINECRAFT_MANIFEST,
   MINECRAFT_THEME_ROOT,
   resolveMinecraftAssetUrl,
+  resolveMinecraftModAssetUrl,
 } from './minecraftMod';
 
 describe('minecraftMod static repository assets', () => {
@@ -21,7 +26,20 @@ describe('minecraftMod static repository assets', () => {
     assert.equal(wp.stillUrl, '/XThemes/Minecraft/1.0_0/wallpaper/overworld_twilight.svg');
   });
 
-  it('resolves every declared asset in manifest.json to an existing file in public/XThemes/Minecraft/1.0_0', () => {
+  it('parses bundled Minecraft Fireplace GX manifest with sleeping fox wallpaper, hearth audio, and SFX', () => {
+    assert.equal(MINECRAFT_FIREPLACE_MANIFEST.name, 'Minecraft Fireplace GX');
+    assert.equal(MINECRAFT_FIREPLACE_THEME_ROOT, '/XThemes/Minecraft_Fireplace/1.0_0');
+    assert.ok(MINECRAFT_FIREPLACE_MANIFEST.backgroundMusic[0]?.tracks.length > 0);
+    assert.ok(MINECRAFT_FIREPLACE_MANIFEST.browserSounds.click.length > 0);
+    assert.ok(MINECRAFT_FIREPLACE_MANIFEST.keyboardSounds.letter.length > 0);
+
+    const cfg = getMinecraftModConfig('minecraft_fireplace');
+    assert.equal(cfg.root, MINECRAFT_FIREPLACE_THEME_ROOT);
+    const wp = getMinecraftModWallpaperUrls('minecraft_fireplace');
+    assert.equal(wp.stillUrl, '/XThemes/Minecraft_Fireplace/1.0_0/wallpaper/fireplace_fox.svg');
+  });
+
+  it('resolves every declared asset in Minecraft GX manifest.json to an existing file', () => {
     const diskRoot = path.resolve(process.cwd(), 'public', 'XThemes', 'Minecraft', '1.0_0');
     assert.ok(fs.existsSync(diskRoot), `Expected directory to exist: ${diskRoot}`);
 
@@ -31,6 +49,19 @@ describe('minecraftMod static repository assets', () => {
       assert.ok(fs.statSync(fullPath).size > 0, `Empty asset file: ${relPath}`);
       const url = resolveMinecraftAssetUrl(relPath);
       assert.ok(url?.startsWith('/XThemes/Minecraft/1.0_0/'), `Invalid resolved URL: ${url}`);
+    }
+  });
+
+  it('resolves every declared asset in Minecraft Fireplace GX manifest.json to an existing file', () => {
+    const diskRoot = path.resolve(process.cwd(), 'public', 'XThemes', 'Minecraft_Fireplace', '1.0_0');
+    assert.ok(fs.existsSync(diskRoot), `Expected directory to exist: ${diskRoot}`);
+
+    for (const relPath of MINECRAFT_FIREPLACE_MANIFEST.allAssetPaths) {
+      const fullPath = path.join(diskRoot, relPath);
+      assert.ok(fs.existsSync(fullPath), `Missing Fireplace repo asset referenced by manifest.json: ${relPath}`);
+      assert.ok(fs.statSync(fullPath).size > 0, `Empty Fireplace asset file: ${relPath}`);
+      const url = resolveMinecraftModAssetUrl('minecraft_fireplace', relPath);
+      assert.ok(url?.startsWith('/XThemes/Minecraft_Fireplace/1.0_0/'), `Invalid Fireplace resolved URL: ${url}`);
     }
   });
 });

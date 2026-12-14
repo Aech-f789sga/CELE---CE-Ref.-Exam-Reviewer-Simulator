@@ -1,4 +1,8 @@
-import { MINECRAFT_MANIFEST, resolveMinecraftAssetUrl } from '../data/minecraftMod';
+import {
+  getMinecraftModConfig,
+  resolveMinecraftModAssetUrl,
+  type MinecraftModVariant,
+} from '../data/minecraftMod';
 
 export type MinecraftAudioSettings = {
   music: boolean;
@@ -40,12 +44,18 @@ export function loadMinecraftAudioSettings(): MinecraftAudioSettings {
 
 type Listener = (s: MinecraftAudioSettings) => void;
 
-// Gentle Overworld-inspired pentatonic / Lydian note frequencies (Hz) for built-in ambient synth fallback
-const AMBIENT_CHORDS = [
+const OVERWORLD_CHORDS = [
   [261.63, 329.63, 392.0, 493.88], // Cmaj7
   [220.0, 261.63, 329.63, 392.0],  // Am7
   [174.61, 220.0, 261.63, 329.63], // Fmaj7
   [196.0, 246.94, 293.66, 392.0],  // G6
+];
+
+const FIREPLACE_CHORDS = [
+  [174.61, 261.63, 329.63, 440.0], // Fmaj7
+  [146.83, 220.0, 293.66, 349.23], // Dm7
+  [196.0, 293.66, 349.23, 440.0],  // G9sus4
+  [130.81, 196.0, 261.63, 329.63], // Cmaj7
 ];
 
 class MinecraftAudioEngine {
@@ -54,7 +64,8 @@ class MinecraftAudioEngine {
   blocked = false;
   hasModMusic = false;
   hasModSfx = false;
-  modName = MINECRAFT_MANIFEST.name;
+  variant: MinecraftModVariant = 'minecraft';
+  modName = getMinecraftModConfig('minecraft').manifest.name;
 
   private listeners = new Set<Listener>();
   private modMusicEls: HTMLAudioElement[] = [];
@@ -63,9 +74,10 @@ class MinecraftAudioEngine {
   private lastHoverAt = 0;
   private lastKeyAt = 0;
   private initialized = false;
+  private loadedVariant: MinecraftModVariant | null = null;
   private active = false;
 
-  // Web Audio fallback / procedural Overworld synthesizer
+  // Web Audio fallback / procedural ambient synthesizer
   private ctx: AudioContext | null = null;
   private synthTimer: number | null = null;
   private chordIndex = 0;
@@ -74,13 +86,41 @@ class MinecraftAudioEngine {
     if (this.initialized || typeof window === 'undefined') return;
     this.initialized = true;
     this.settings = loadMinecraftAudioSettings();
-    this.loadStaticRepoMod();
+    this.loadStaticRepoMod(this.variant);
   }
 
-  private loadStaticRepoMod() {
-    const tracks = MINECRAFT_MANIFEST.backgroundMusic.flatMap((m) => m.tracks);
+  setVariant(nextVariant: MinecraftModVariant) {
+    if (this.variant === nextVariant && this.loadedVariant === nextVariant) return;
+    const wasActive = this.active;
+    this.pauseMusic();
+    this.variant = nextVariant;
+    if (typeof window !== 'undefined') {
+      this.init();
+      this.loadStaticRepoMod(nextVariant);
+      if (wasActive && this.settings.music && this.unlocked) {
+        this.playMusic();
+      }
+    } else {
+      this.modName = getMinecraftModConfig(nextVariant).manifest.name;
+    }
+  }
+
+  private loadStaticRepoMod(targetVariant: MinecraftModVariant) {
+    this.modMusicEls.forEach((el) => {
+      el.pause();
+      el.src = '';
+    });
+    this.modMusicEls = [];
+    this.sfxPool.clear();
+    this.sfxIndex.clear();
+    this.loadedVariant = targetVariant;
+
+    const { manifest } = getMinecraftModConfig(targetVariant);
+    this.modName = manifest.name;
+
+    const tracks = manifest.backgroundMusic.flatMap((m) => m.tracks);
     for (const relPath of tracks) {
-      const url = resolveMinecraftAssetUrl(relPath);
+      const url = resolveMinecraftModAssetUrl(targetVariant, relPath);
       if (!url) continue;
       const el = new Audio(url);
       el.loop = true;
@@ -93,7 +133,7 @@ class MinecraftAudioEngine {
     const addPool = (key: string, paths: string[], maxCopies = 2) => {
       const els: HTMLAudioElement[] = [];
       for (const p of paths.slice(0, 8)) {
-        const url = resolveMinecraftAssetUrl(p);
+        const url = resolveMinecraftModAssetUrl(targetVariant, p);
         if (!url) continue;
         const copies = paths.length > 1 ? 1 : maxCopies;
         for (let i = 0; i < copies; i++) {
@@ -106,8 +146,8 @@ class MinecraftAudioEngine {
       if (els.length > 0) this.sfxPool.set(key, els);
     };
 
-    const bs = MINECRAFT_MANIFEST.browserSounds;
-    const ks = MINECRAFT_MANIFEST.keyboardSounds;
+    const bs = manifest.browserSounds;
+    const ks = manifest.keyboardSounds;
     addPool('hover', bs.hover, 2);
     addPool('click', bs.click, 2);
     addPool('toggleOn', bs.toggleOn.length ? bs.toggleOn : bs.switchToggle, 2);
@@ -244,7 +284,8 @@ class MinecraftAudioEngine {
     if (this.synthTimer !== null || typeof window === 'undefined') return;
     const playStep = () => {
       if (!this.active || !this.settings.music) return;
-      const chord = AMBIENT_CHORDS[this.chordIndex % AMBIENT_CHORDS.length];
+      const chords = this.variant === 'minecraft_fireplace' ? FIREPLACE_CHORDS : OVERWORLD_CHORDS;
+      const chord = chords[this.chordIndex % chords.length];
       this.chordIndex++;
       chord.forEach((freq, idx) => {
         window.setTimeout(() => {

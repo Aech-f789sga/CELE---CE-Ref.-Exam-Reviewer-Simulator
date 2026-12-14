@@ -57,6 +57,15 @@ import {
   saveTermCardsState,
   resetTermCardsSession,
 } from '../utils/cardsStorage';
+import {
+  buildTermMcqOptions,
+  filterTermPool,
+  getTermFilterEmptyMessage,
+  getTermStatus,
+  pruneFilteredQueue,
+  shuffleArray,
+  TermFilter,
+} from '../utils/termQuiz';
 
 type CardMark = 'known' | 'review';
 const STUDY_RESTORED_EVENT = 'ce-study-records-restored';
@@ -906,145 +915,65 @@ const DeckView: React.FC<{ deck: FormulaDeck; base: string; t: ThemeConfig }> = 
 
 type QuizMode = 'mcq' | 'cards';
 
-function shuffle<T>(input: T[]): T[] {
-  const copy = [...input];
-  for (let i = copy.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [copy[i], copy[j]] = [copy[j], copy[i]];
-  }
-  return copy;
-}
+const TERM_FILTER_OPTIONS: { id: TermFilter; label: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'unseen', label: 'Unseen' },
+  { id: 'review', label: 'Review' },
+  { id: 'known', label: 'Known' },
+];
 
 const QuizView: React.FC<{ book: TermBook; t: ThemeConfig }> = ({ book, t }) => {
   const { user, profile, openAuthModal } = useAuth();
   const activeUser = profile || user;
 
-  const requireAuth = (msg = 'Please sign in or create an account first to interact with the term quiz.') => {
-    if (!activeUser) {
-      openAuthModal(msg);
-      return false;
-    }
-    return true;
-  };
+  const requireAuth = useCallback(
+    (msg = 'Please sign in or create an account first to interact with the term quiz.') => {
+      if (!activeUser) {
+        openAuthModal(msg);
+        return false;
+      }
+      return true;
+    },
+    [activeUser, openAuthModal]
+  );
 
   const initialSaved = useMemo(() => loadCardsActivity(activeUser?.uid), [activeUser?.uid]);
 
   const [mode, setMode] = useState<QuizMode>(() => initialSaved.quizMode || 'mcq');
-  const [cat, setCat] = useState<string>(() => initialSaved.mcqActivity?.cat || initialSaved.termCardsActivity?.cat || 'all');
+  const [cat, setCat] = useState<string>(
+    () => initialSaved.mcqActivity?.cat || initialSaved.termCardsActivity?.cat || 'all'
+  );
+  const [termFilter, setTermFilter] = useState<TermFilter>(() => initialSaved.termFilter || 'all');
   const [seed, setSeed] = useState(0);
+  const [confirmResetMarks, setConfirmResetMarks] = useState(false);
+
+  // Unified persistent status sets across Multiple Choice & Flashcards
+  const [known, setKnown] = useState<Set<number>>(() => new Set(initialSaved.termKnown || []));
+  const [review, setReview] = useState<Set<number>>(() => new Set(initialSaved.termReview || []));
+  const knownRef = useRef(known);
+  knownRef.current = known;
+  const reviewRef = useRef(review);
+  reviewRef.current = review;
 
   /* ---------------- multiple choice ---------------- */
   const hasRestoredMcq = useRef(false);
   const quizHydratedUidRef = useRef<string | undefined>(activeUser?.uid);
   const skipNextMcqSaveRef = useRef(true);
   const skipNextTermCardsSaveRef = useRef(true);
+  const skipNextStatusSaveRef = useRef(true);
+
   const [order, setOrder] = useState<number[]>(() => {
-    if (initialSaved.mcqActivity && Array.isArray(initialSaved.mcqActivity.order) && initialSaved.mcqActivity.order.length > 0) {
+    if (initialSaved.mcqActivity && Array.isArray(initialSaved.mcqActivity.order)) {
       return initialSaved.mcqActivity.order;
     }
     return [];
   });
   const [pos, setPos] = useState<number>(() => initialSaved.mcqActivity?.pos ?? 0);
   const [picked, setPicked] = useState<number | null>(null);
-  const [score, setScore] = useState<{ right: number; wrong: number }>(() => initialSaved.mcqActivity?.score ?? { right: 0, wrong: 0 });
-  const [missed, setMissed] = useState<number[]>(() => initialSaved.mcqActivity?.missed ?? []);
+  const [score, setScore] = useState<{ right: number; wrong: number }>(
+    () => initialSaved.mcqActivity?.score ?? { right: 0, wrong: 0 }
+  );
   const advanceTimer = useRef<number | null>(null);
-
-  const poolIdx = useMemo(
-    () => book.items.map((_, i) => i).filter((i) => cat === 'all' || book.items[i].cat === cat),
-    [book, cat],
-  );
-
-  // Manage MCQ order and restore
-  useEffect(() => {
-    // If not yet restored and saved session matches category, use saved session
-    if (!hasRestoredMcq.current) {
-      hasRestoredMcq.current = true;
-      const latest = loadCardsActivity(activeUser?.uid);
-      if (
-        latest.mcqActivity &&
-        latest.mcqActivity.cat === cat &&
-        Array.isArray(latest.mcqActivity.order) &&
-        latest.mcqActivity.order.length > 0
-      ) {
-        skipNextMcqSaveRef.current = true;
-        setOrder(latest.mcqActivity.order);
-        setPos(Math.min(latest.mcqActivity.pos ?? 0, latest.mcqActivity.order.length - 1));
-        setScore(latest.mcqActivity.score ?? { right: 0, wrong: 0 });
-        setMissed(latest.mcqActivity.missed ?? []);
-        return;
-      }
-    }
-
-    // Only generate new shuffle on category change or explicit seed restart
-    if (poolIdx.length > 0) {
-      const newOrder = shuffle(poolIdx);
-      setOrder(newOrder);
-      setPos(0);
-      setPicked(null);
-      setScore({ right: 0, wrong: 0 });
-      setMissed([]);
-    }
-  }, [poolIdx, seed, cat, activeUser?.uid]);
-
-  // Persist MCQ state on progress updates
-  useEffect(() => {
-    if (skipNextMcqSaveRef.current) {
-      skipNextMcqSaveRef.current = false;
-      return;
-    }
-    if (order.length > 0) {
-      saveMcqQuizState(
-        {
-          cat,
-          order,
-          pos,
-          score,
-          missed,
-          completed: pos >= order.length - 1,
-          updatedAt: new Date().toISOString(),
-        },
-        activeUser?.uid,
-      );
-    }
-  }, [order, pos, score, missed, cat, activeUser?.uid]);
-
-  const currentIdx = order[pos];
-  const current: TermItem | undefined = currentIdx !== undefined ? book.items[currentIdx] : undefined;
-
-  const options = useMemo(() => {
-    if (!current) return [] as string[];
-    const near = (current.near ?? []).filter((i) => i !== currentIdx).slice(0, 12);
-    const picks = shuffle(near).slice(0, 3).map((i) => book.items[i]?.t).filter(Boolean) as string[];
-    const unique = Array.from(new Set(picks.filter((p) => p !== current.t)));
-    while (unique.length < 3) {
-      const cand = book.items[Math.floor(Math.random() * book.items.length)]?.t;
-      if (cand && cand !== current.t && !unique.includes(cand)) unique.push(cand);
-      else if (!cand) break;
-    }
-    return shuffle([current.t, ...unique.slice(0, 3)]);
-  }, [current, currentIdx, book]);
-
-  const answer = useCallback(
-    (choice: string) => {
-      if (!requireAuth('Please sign in or create an account first to answer term quiz questions.')) return;
-      if (!current || picked !== null) return;
-      setPicked(options.indexOf(choice));
-      if (choice === current.t) {
-        setScore((s) => ({ ...s, right: s.right + 1 }));
-        advanceTimer.current = window.setTimeout(() => {
-          setPicked(null);
-          setPos((p) => (p + 1 < order.length ? p + 1 : p));
-        }, 750);
-      } else {
-        setScore((s) => ({ ...s, wrong: s.wrong + 1 }));
-        setMissed((m) => (m.includes(currentIdx) ? m : [...m, currentIdx]));
-      }
-    },
-    [current, picked, options, order.length, currentIdx, activeUser],
-  );
-
-  useEffect(() => () => { if (advanceTimer.current) window.clearTimeout(advanceTimer.current); }, []);
 
   /* ---------------- flashcards ---------------- */
   const hasRestoredCards = useRef(false);
@@ -1057,16 +986,86 @@ const QuizView: React.FC<{ book: TermBook; t: ThemeConfig }> = ({ book, t }) => 
   const [qpos, setQpos] = useState<number>(() => initialSaved.termCardsActivity?.qpos ?? 0);
   const [dir, setDir] = useState<'term' | 'def'>(() => initialSaved.termCardsActivity?.dir || 'term');
   const [flipped, setFlipped] = useState(false);
-  const [known, setKnown] = useState<Set<number>>(() => new Set(initialSaved.termCardsActivity?.known || []));
-  const [review, setReview] = useState<Set<number>>(() => new Set(initialSaved.termCardsActivity?.review || []));
 
+  // Category indices & filtered pool counts
+  const catPoolIdx = useMemo(() => {
+    const out: number[] = [];
+    for (let i = 0; i < book.items.length; i += 1) {
+      if (cat === 'all' || book.items[i].cat === cat) out.push(i);
+    }
+    return out;
+  }, [book.items, cat]);
+
+  const poolIdx = useMemo(
+    () => filterTermPool(book.items, cat, termFilter, known, review),
+    [book.items, cat, termFilter, known, review]
+  );
+
+  const filterCounts = useMemo(() => {
+    let unseenCount = 0;
+    let reviewCount = 0;
+    let knownCount = 0;
+    for (const idx of catPoolIdx) {
+      const status = getTermStatus(idx, known, review);
+      if (status === 'known') knownCount += 1;
+      else if (status === 'review') reviewCount += 1;
+      else unseenCount += 1;
+    }
+    return {
+      all: catPoolIdx.length,
+      unseen: unseenCount,
+      review: reviewCount,
+      known: knownCount,
+    };
+  }, [catPoolIdx, known, review]);
+
+  const bookItemsRef = useRef(book.items);
+  bookItemsRef.current = book.items;
+
+  // Rebuild MCQ queue when deck, filter, or restart seed changes (not when marking answers mid-run)
+  useEffect(() => {
+    if (!hasRestoredMcq.current) {
+      hasRestoredMcq.current = true;
+      const latest = loadCardsActivity(activeUser?.uid);
+      const savedFilter = latest.mcqActivity?.filter ?? latest.termFilter ?? 'all';
+      if (
+        latest.mcqActivity &&
+        latest.mcqActivity.cat === cat &&
+        savedFilter === termFilter &&
+        Array.isArray(latest.mcqActivity.order) &&
+        latest.mcqActivity.order.length > 0
+      ) {
+        skipNextMcqSaveRef.current = true;
+        setOrder(latest.mcqActivity.order);
+        setPos(Math.min(latest.mcqActivity.pos ?? 0, latest.mcqActivity.order.length - 1));
+        setScore(latest.mcqActivity.score ?? { right: 0, wrong: 0 });
+        setPicked(null);
+        return;
+      }
+    }
+
+    const nextPool = filterTermPool(
+      bookItemsRef.current,
+      cat,
+      termFilter,
+      knownRef.current,
+      reviewRef.current
+    );
+    setOrder(shuffleArray(nextPool));
+    setPos(0);
+    setPicked(null);
+  }, [cat, termFilter, seed, book.items, activeUser?.uid]);
+
+  // Rebuild Flashcards queue when deck, filter, or restart seed changes
   useEffect(() => {
     if (!hasRestoredCards.current) {
       hasRestoredCards.current = true;
       const latest = loadCardsActivity(activeUser?.uid);
+      const savedFilter = latest.termCardsActivity?.filter ?? latest.termFilter ?? 'all';
       if (
         latest.termCardsActivity &&
         latest.termCardsActivity.cat === cat &&
+        savedFilter === termFilter &&
         Array.isArray(latest.termCardsActivity.queue) &&
         latest.termCardsActivity.queue.length > 0
       ) {
@@ -1074,43 +1073,49 @@ const QuizView: React.FC<{ book: TermBook; t: ThemeConfig }> = ({ book, t }) => 
         setQueue(latest.termCardsActivity.queue);
         setQpos(Math.min(latest.termCardsActivity.qpos ?? 0, latest.termCardsActivity.queue.length - 1));
         setDir(latest.termCardsActivity.dir || 'term');
-        setKnown(new Set(latest.termCardsActivity.known || []));
-        setReview(new Set(latest.termCardsActivity.review || []));
+        setFlipped(false);
         return;
       }
     }
 
-    if (poolIdx.length > 0) {
-      setQueue(shuffle(poolIdx));
-      setQpos(0);
-      setFlipped(false);
-      setKnown(new Set());
-      setReview(new Set());
-    }
-  }, [poolIdx, seed, cat, activeUser?.uid]);
+    const nextPool = filterTermPool(
+      bookItemsRef.current,
+      cat,
+      termFilter,
+      knownRef.current,
+      reviewRef.current
+    );
+    setQueue(shuffleArray(nextPool));
+    setQpos(0);
+    setFlipped(false);
+  }, [cat, termFilter, seed, book.items, activeUser?.uid]);
 
+  // Hydrate on user change or cloud restore
   useEffect(() => {
     const hydrateQuiz = () => {
       const fresh = loadCardsActivity(activeUser?.uid);
       skipNextMcqSaveRef.current = true;
       skipNextTermCardsSaveRef.current = true;
+      skipNextStatusSaveRef.current = true;
       hasRestoredMcq.current = false;
       hasRestoredCards.current = false;
       setMode(fresh.quizMode || 'mcq');
       const nextCat = fresh.mcqActivity?.cat || fresh.termCardsActivity?.cat || 'all';
       setCat(nextCat);
-      if (fresh.mcqActivity && Array.isArray(fresh.mcqActivity.order) && fresh.mcqActivity.order.length > 0) {
+      setTermFilter(fresh.termFilter || 'all');
+      setKnown(new Set(fresh.termKnown || []));
+      setReview(new Set(fresh.termReview || []));
+      if (fresh.mcqActivity && Array.isArray(fresh.mcqActivity.order)) {
         setOrder(fresh.mcqActivity.order);
-        setPos(Math.min(fresh.mcqActivity.pos ?? 0, fresh.mcqActivity.order.length - 1));
+        setPos(Math.min(fresh.mcqActivity.pos ?? 0, Math.max(0, fresh.mcqActivity.order.length - 1)));
         setScore(fresh.mcqActivity.score ?? { right: 0, wrong: 0 });
-        setMissed(fresh.mcqActivity.missed ?? []);
       }
       if (fresh.termCardsActivity && Array.isArray(fresh.termCardsActivity.queue)) {
         setQueue(fresh.termCardsActivity.queue);
-        setQpos(Math.min(fresh.termCardsActivity.qpos ?? 0, Math.max(0, fresh.termCardsActivity.queue.length - 1)));
+        setQpos(
+          Math.min(fresh.termCardsActivity.qpos ?? 0, Math.max(0, fresh.termCardsActivity.queue.length - 1))
+        );
         setDir(fresh.termCardsActivity.dir || 'term');
-        setKnown(new Set(fresh.termCardsActivity.known || []));
-        setReview(new Set(fresh.termCardsActivity.review || []));
       }
     };
 
@@ -1124,27 +1129,130 @@ const QuizView: React.FC<{ book: TermBook; t: ThemeConfig }> = ({ book, t }) => 
     return () => window.removeEventListener(STUDY_RESTORED_EVENT, onRestored);
   }, [activeUser?.uid]);
 
-  // Persist flashcards changes
+  // Persist unified known / review / filter sets
+  useEffect(() => {
+    if (skipNextStatusSaveRef.current) {
+      skipNextStatusSaveRef.current = false;
+      return;
+    }
+    saveCardsActivity(
+      {
+        termFilter,
+        termKnown: Array.from(known),
+        termReview: Array.from(review),
+      },
+      activeUser?.uid
+    );
+  }, [termFilter, known, review, activeUser?.uid]);
+
+  // Persist MCQ state
+  useEffect(() => {
+    if (skipNextMcqSaveRef.current) {
+      skipNextMcqSaveRef.current = false;
+      return;
+    }
+    saveMcqQuizState(
+      {
+        cat,
+        filter: termFilter,
+        order,
+        pos,
+        score,
+        missed: Array.from(review),
+        known: Array.from(known),
+        completed: order.length === 0 || pos >= order.length,
+        updatedAt: new Date().toISOString(),
+      },
+      activeUser?.uid
+    );
+  }, [order, pos, score, review, known, cat, termFilter, activeUser?.uid]);
+
+  // Persist flashcards state
   useEffect(() => {
     if (skipNextTermCardsSaveRef.current) {
       skipNextTermCardsSaveRef.current = false;
       return;
     }
-    if (queue.length > 0 || known.size > 0 || review.size > 0) {
-      saveTermCardsState(
-        {
-          cat,
-          queue,
-          qpos,
-          known: Array.from(known),
-          review: Array.from(review),
-          dir,
-          updatedAt: new Date().toISOString(),
-        },
-        activeUser?.uid,
-      );
-    }
-  }, [queue, qpos, known, review, dir, cat, activeUser?.uid]);
+    saveTermCardsState(
+      {
+        cat,
+        filter: termFilter,
+        queue,
+        qpos,
+        known: Array.from(known),
+        review: Array.from(review),
+        dir,
+        updatedAt: new Date().toISOString(),
+      },
+      activeUser?.uid
+    );
+  }, [queue, qpos, known, review, dir, cat, termFilter, activeUser?.uid]);
+
+  const currentIdx = order[pos];
+  const current: TermItem | undefined = currentIdx !== undefined ? book.items[currentIdx] : undefined;
+
+  // Plural-insensitive option builder (prevents plural twins like Dolphin / Dolphins)
+  const options = useMemo(
+    () => (currentIdx !== undefined ? buildTermMcqOptions(book.items, currentIdx) : []),
+    [book.items, currentIdx]
+  );
+
+  const nextMcqQuestion = useCallback(
+    (nextKnown = knownRef.current, nextReview = reviewRef.current) => {
+      if (advanceTimer.current) {
+        window.clearTimeout(advanceTimer.current);
+        advanceTimer.current = null;
+      }
+      setPicked(null);
+
+      if (termFilter !== 'all') {
+        const pruned = pruneFilteredQueue(order, pos, termFilter, nextKnown, nextReview, true);
+        setOrder(pruned.queue);
+        setPos(pruned.pos);
+        return;
+      }
+
+      setPos((p) => (p + 1 <= order.length ? p + 1 : order.length));
+    },
+    [order, pos, termFilter]
+  );
+
+  const answer = useCallback(
+    (choice: string) => {
+      if (!requireAuth('Please sign in or create an account first to answer term quiz questions.')) return;
+      if (!current || picked !== null) return;
+      setPicked(options.indexOf(choice));
+
+      const isRight = choice === current.t;
+      const nextKnown = new Set(knownRef.current);
+      const nextReview = new Set(reviewRef.current);
+      if (isRight) {
+        nextReview.delete(currentIdx);
+        nextKnown.add(currentIdx);
+        setScore((s) => ({ ...s, right: s.right + 1 }));
+      } else {
+        nextKnown.delete(currentIdx);
+        nextReview.add(currentIdx);
+        setScore((s) => ({ ...s, wrong: s.wrong + 1 }));
+      }
+      setKnown(nextKnown);
+      setReview(nextReview);
+
+      if (isRight) {
+        advanceTimer.current = window.setTimeout(() => {
+          nextMcqQuestion(nextKnown, nextReview);
+        }, 620);
+      }
+    },
+    [requireAuth, current, picked, options, currentIdx, nextMcqQuestion]
+  );
+
+  useEffect(
+    () => () => {
+      if (advanceTimer.current) window.clearTimeout(advanceTimer.current);
+    },
+    []
+  );
 
   const qIdx = queue[qpos];
   const qItem: TermItem | undefined = qIdx !== undefined ? book.items[qIdx] : undefined;
@@ -1153,31 +1261,54 @@ const QuizView: React.FC<{ book: TermBook; t: ThemeConfig }> = ({ book, t }) => 
     if (!requireAuth('Please sign in or create an account first to practice term flashcards.')) return;
     setFlipped(false);
     setQpos((p) => (queue.length === 0 ? 0 : (p + 1) % queue.length));
-  }, [queue.length, activeUser]);
+  }, [queue.length, requireAuth]);
 
   const prevCard = useCallback(() => {
     if (!requireAuth('Please sign in or create an account first to practice term flashcards.')) return;
     setFlipped(false);
     setQpos((p) => (queue.length === 0 ? 0 : (p - 1 + queue.length) % queue.length));
-  }, [queue.length, activeUser]);
+  }, [queue.length, requireAuth]);
 
   const cardKnow = useCallback(() => {
     if (!requireAuth('Please sign in or create an account first to practice term flashcards.')) return;
     if (qIdx === undefined) return;
-    setKnown((k) => new Set(k).add(qIdx));
-    setReview((r) => { const n = new Set(r); n.delete(qIdx); return n; });
-    setQueue((q) => {
-      const copy = q.filter((_, i) => i !== qpos);
-      return copy;
-    });
-    setQpos((p) => (p >= queue.length - 1 ? 0 : p));
+    const nextKnown = new Set(knownRef.current);
+    const nextReview = new Set(reviewRef.current);
+    nextKnown.add(qIdx);
+    nextReview.delete(qIdx);
+    setKnown(nextKnown);
+    setReview(nextReview);
     setFlipped(false);
-  }, [qIdx, qpos, queue.length, activeUser]);
+
+    if (termFilter !== 'all') {
+      const pruned = pruneFilteredQueue(queue, qpos, termFilter, nextKnown, nextReview, true);
+      setQueue(pruned.queue);
+      setQpos(pruned.pos);
+      return;
+    }
+
+    setQueue((q) => q.filter((_, i) => i !== qpos));
+    setQpos((p) => (p >= queue.length - 1 ? 0 : p));
+  }, [qIdx, qpos, queue, termFilter, requireAuth]);
 
   const cardDontKnow = useCallback(() => {
     if (!requireAuth('Please sign in or create an account first to practice term flashcards.')) return;
     if (qIdx === undefined) return;
-    setReview((r) => new Set(r).add(qIdx));
+    const nextKnown = new Set(knownRef.current);
+    const nextReview = new Set(reviewRef.current);
+    nextReview.add(qIdx);
+    nextKnown.delete(qIdx);
+    setKnown(nextKnown);
+    setReview(nextReview);
+    setFlipped(false);
+
+    if (termFilter !== 'all') {
+      const pruned = pruneFilteredQueue(queue, qpos, termFilter, nextKnown, nextReview, true);
+      setQueue(pruned.queue);
+      setQpos(pruned.pos);
+      return;
+    }
+
     setQueue((q) => {
       const copy = [...q];
       const [moved] = copy.splice(qpos, 1);
@@ -1186,27 +1317,69 @@ const QuizView: React.FC<{ book: TermBook; t: ThemeConfig }> = ({ book, t }) => 
       return copy;
     });
     setQpos((p) => (p + 1 < queue.length ? p + 1 : 0));
-    setFlipped(false);
-  }, [qIdx, qpos, queue.length, activeUser]);
+  }, [qIdx, qpos, queue, termFilter, requireAuth]);
 
   const handleRestartQuiz = () => {
+    if (advanceTimer.current) {
+      window.clearTimeout(advanceTimer.current);
+      advanceTimer.current = null;
+    }
     if (mode === 'mcq') {
+      setScore({ right: 0, wrong: 0 });
       resetMcqQuizSession(activeUser?.uid);
     } else {
       resetTermCardsSession(activeUser?.uid);
     }
+    setPicked(null);
+    setFlipped(false);
     setSeed((s) => s + 1);
   };
 
-  const handleModeChange = (newMode: QuizMode) => {
-    setMode(newMode);
-    saveCardsActivity({ quizMode: newMode }, activeUser?.uid);
+  const handleResetMarks = () => {
+    if (!confirmResetMarks) {
+      setConfirmResetMarks(true);
+      window.setTimeout(() => setConfirmResetMarks(false), 3500);
+      return;
+    }
+    setConfirmResetMarks(false);
+    setKnown(new Set());
+    setReview(new Set());
+    setTermFilter('all');
+    setScore({ right: 0, wrong: 0 });
+    resetMcqQuizSession(activeUser?.uid);
+    resetTermCardsSession(activeUser?.uid);
+    saveCardsActivity({ termFilter: 'all', termKnown: [], termReview: [] }, activeUser?.uid);
+    setSeed((s) => s + 1);
   };
 
+  const handleModeChange = useCallback(
+    (newMode: QuizMode) => {
+      setMode(newMode);
+      saveCardsActivity({ quizMode: newMode }, activeUser?.uid);
+    },
+    [activeUser?.uid]
+  );
+
   const handleCatChange = (newCat: string) => {
+    if (newCat === cat) return;
+    if (advanceTimer.current) {
+      window.clearTimeout(advanceTimer.current);
+      advanceTimer.current = null;
+    }
     setCat(newCat);
     hasRestoredMcq.current = false;
     hasRestoredCards.current = false;
+  };
+
+  const handleFilterChange = (nextFilter: TermFilter) => {
+    if (nextFilter === termFilter) return;
+    if (advanceTimer.current) {
+      window.clearTimeout(advanceTimer.current);
+      advanceTimer.current = null;
+    }
+    setTermFilter(nextFilter);
+    hasRestoredMcq.current = true;
+    hasRestoredCards.current = true;
   };
 
   /* ---------------- keyboard ---------------- */
@@ -1216,7 +1389,11 @@ const QuizView: React.FC<{ book: TermBook; t: ThemeConfig }> = ({ book, t }) => 
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA')) return;
 
       if (!activeUser) {
-        if (['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Space', 'ArrowRight', 'ArrowLeft', 'KeyK', 'KeyX'].includes(e.code)) {
+        if (
+          ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Space', 'ArrowRight', 'ArrowLeft', 'KeyK', 'KeyX'].includes(
+            e.code
+          )
+        ) {
           e.preventDefault();
           openAuthModal('Please sign in or create an account first to interact with the term quiz.');
           return;
@@ -1227,9 +1404,11 @@ const QuizView: React.FC<{ book: TermBook; t: ThemeConfig }> = ({ book, t }) => 
         if (['Digit1', 'Digit2', 'Digit3', 'Digit4'].includes(e.code)) {
           const i = Number(e.code.slice(-1)) - 1;
           if (options[i]) answer(options[i]);
-        } else if (e.code === 'Enter' && picked !== null) {
-          setPicked(null);
-          setPos((p) => (p + 1 < order.length ? p + 1 : p));
+        } else if ((e.code === 'Enter' || e.code === 'ArrowRight') && order.length > 0 && current) {
+          e.preventDefault();
+          nextMcqQuestion();
+        } else if (e.code === 'KeyM') {
+          handleModeChange('cards');
         }
         return;
       }
@@ -1252,7 +1431,7 @@ const QuizView: React.FC<{ book: TermBook; t: ThemeConfig }> = ({ book, t }) => 
           cardDontKnow();
           break;
         case 'KeyM':
-          setMode((m) => (m === 'mcq' ? 'cards' : 'mcq'));
+          handleModeChange('mcq');
           break;
         default:
           break;
@@ -1260,9 +1439,24 @@ const QuizView: React.FC<{ book: TermBook; t: ThemeConfig }> = ({ book, t }) => 
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [mode, options, answer, picked, order.length, nextCard, prevCard, cardKnow, cardDontKnow, activeUser, openAuthModal]);
+  }, [
+    mode,
+    options,
+    answer,
+    order.length,
+    current,
+    nextMcqQuestion,
+    nextCard,
+    prevCard,
+    cardKnow,
+    cardDontKnow,
+    handleModeChange,
+    activeUser,
+    openAuthModal,
+  ]);
 
-  const total = poolIdx.length;
+  const totalCatTerms = catPoolIdx.length;
+  const activeCatKnown = catPoolIdx.filter((idx) => known.has(idx)).length;
 
   return (
     <div className="space-y-3">
@@ -1299,22 +1493,18 @@ const QuizView: React.FC<{ book: TermBook; t: ThemeConfig }> = ({ book, t }) => 
         }}
       >
         <div className="flex items-center gap-2">
-          <div
-            className="flex h-6 w-6 items-center justify-center rounded-lg bg-amber-500/20 text-amber-400"
-          >
+          <div className="flex h-6 w-6 items-center justify-center rounded-lg bg-amber-500/20 text-amber-400">
             <Bookmark className="h-3.5 w-3.5" />
           </div>
           <span className="text-slate-400 font-medium">Reference for Terms:</span>
-          <span className="font-bold tracking-tight text-amber-300">
-            ENGINEEREYA&apos;S VLOG
-          </span>
+          <span className="font-bold tracking-tight text-amber-300">ENGINEEREYA&apos;S VLOG</span>
         </div>
         <span className="text-[11px] text-slate-400 hidden sm:inline">
           Civil Engineering Terms &amp; Definitions
         </span>
       </div>
 
-      {/* mode + deck -------------------------------------------------------- */}
+      {/* mode + score + restart -------------------------------------------- */}
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex items-center gap-1 rounded-full border p-1" style={{ borderColor: withAlpha(t.border, 0.6) }}>
           {([['mcq', 'Multiple choice'], ['cards', 'Flashcards']] as [QuizMode, string][]).map(([id, label]) => (
@@ -1330,40 +1520,54 @@ const QuizView: React.FC<{ book: TermBook; t: ThemeConfig }> = ({ book, t }) => 
           ))}
         </div>
 
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex flex-wrap items-center gap-2">
           {mode === 'mcq' ? (
             <div className="flex items-center gap-2 text-[11px] tabular-nums" style={{ color: t.textMuted }}>
               <span
                 className="hidden sm:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-medium border"
                 style={{ borderColor: withAlpha(t.border, 0.6), backgroundColor: withAlpha(t.bgCardSubtle, 0.4) }}
-                title="Your quiz progress and scores are automatically saved to your session"
+                title="Your quiz progress, known terms, and review pile are automatically saved"
               >
                 <Check className="w-2.5 h-2.5 text-emerald-400" />
                 <span>Auto-saved</span>
               </span>
               <span style={{ color: '#34d399' }}>{score.right}</span> right ·{' '}
-              <span style={{ color: '#fb7185' }}>{score.wrong}</span> wrong
+              <span style={{ color: '#fb7185' }}>{score.wrong}</span> wrong ·{' '}
+              <span>{review.size} review</span>
             </div>
           ) : (
             <div className="flex items-center gap-2 text-[11px] tabular-nums" style={{ color: t.textMuted }}>
               <span
                 className="hidden sm:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-medium border"
                 style={{ borderColor: withAlpha(t.border, 0.6), backgroundColor: withAlpha(t.bgCardSubtle, 0.4) }}
-                title="Your flashcard progress and known terms are automatically saved to your session"
+                title="Your flashcard progress and known terms are automatically saved"
               >
                 <Check className="w-2.5 h-2.5 text-emerald-400" />
                 <span>Auto-saved</span>
               </span>
-              <span>{known.size}/{total} known</span>
+              <span>
+                {activeCatKnown}/{totalCatTerms} known
+              </span>
             </div>
           )}
-          <GhostButton onClick={handleRestartQuiz} t={t} title="Restart / Shuffle fresh session">
+          {(known.size > 0 || review.size > 0) && (
+            <GhostButton
+              onClick={handleResetMarks}
+              t={t}
+              title="Clear all saved Known and Review marks"
+              active={confirmResetMarks}
+            >
+              {confirmResetMarks ? 'Confirm clear marks?' : 'Clear marks'}
+            </GhostButton>
+          )}
+          <GhostButton onClick={handleRestartQuiz} t={t} title="Reshuffle current filtered pool">
             <RotateCcw className="h-3.5 w-3.5" />
             Restart
           </GhostButton>
         </div>
       </div>
 
+      {/* deck category chips ----------------------------------------------- */}
       <div className="flex flex-wrap gap-1.5">
         <Chip active={cat === 'all'} onClick={() => handleCatChange('all')} t={t} count={book.items.length}>
           All decks
@@ -1375,22 +1579,66 @@ const QuizView: React.FC<{ book: TermBook; t: ThemeConfig }> = ({ book, t }) => 
         ))}
       </div>
 
+      {/* status filter pills (All / Unseen / Review / Known) --------------- */}
+      <div className="flex flex-wrap items-center justify-between gap-2" data-testid="term-quiz-filter-bar">
+        <div
+          className="inline-flex flex-wrap items-center gap-1 rounded-full border p-1"
+          style={{ borderColor: withAlpha(t.border, 0.6) }}
+          role="group"
+          aria-label="Filter terms by status"
+        >
+          {TERM_FILTER_OPTIONS.map(({ id, label }) => {
+            const count = filterCounts[id];
+            const active = termFilter === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                data-testid={`term-filter-${id}`}
+                aria-pressed={active}
+                onClick={() => handleFilterChange(id)}
+                style={active ? { backgroundColor: t.accent, color: t.accentText } : { color: t.textMuted }}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${focusRing}`}
+              >
+                <span>{label}</span>
+                <span className="text-[10px] tabular-nums" style={{ opacity: active ? 0.82 : 0.62 }}>
+                  {count.toLocaleString()}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        <span className="text-[11px] tabular-nums" style={{ color: t.textMuted }} data-testid="term-quiz-pool-count">
+          <strong style={{ color: t.textPrimary }}>{poolIdx.length.toLocaleString()}</strong> of{' '}
+          {book.items.length.toLocaleString()}
+        </span>
+      </div>
+
       {/* MCQ --------------------------------------------------------------- */}
       {mode === 'mcq' && (
         <div className="mx-auto w-full max-w-3xl space-y-3">
           {!current ? (
-            <div className="rounded-3xl border p-12 text-center" style={glass(t)}>
+            <div className="rounded-3xl border p-10 text-center" style={glass(t)} data-testid="term-mcq-empty">
               <Sparkles className="mx-auto mb-3 h-9 w-9" style={{ color: t.accent }} />
               <h3 className="text-base font-semibold" style={{ color: t.textPrimary }}>
-                Session complete
+                {termFilter === 'all' && order.length > 0 ? 'Session complete' : 'Pool complete'}
               </h3>
-              <p className="mt-1 text-[12px]" style={{ color: t.textMuted }}>
-                {score.right} right · {score.wrong} wrong · Score: {Math.round((score.right / Math.max(1, score.right + score.wrong)) * 100)}%
+              <p className="mx-auto mt-1 max-w-md text-[12px]" style={{ color: t.textMuted }}>
+                {termFilter === 'all' && order.length > 0
+                  ? `${score.right} right · ${score.wrong} wrong · Score: ${Math.round(
+                      (score.right / Math.max(1, score.right + score.wrong)) * 100
+                    )}%`
+                  : getTermFilterEmptyMessage(termFilter)}
               </p>
-              <div className="mt-4 flex justify-center">
+              <div className="mt-4 flex flex-wrap justify-center gap-2">
+                {termFilter !== 'all' && (
+                  <GhostButton onClick={() => handleFilterChange('all')} t={t}>
+                    Show All Terms
+                  </GhostButton>
+                )}
                 <GhostButton onClick={handleRestartQuiz} t={t}>
                   <RotateCcw className="h-3.5 w-3.5" />
-                  Start a new set
+                  {termFilter === 'all' ? 'Start a new set' : 'Refresh pool'}
                 </GhostButton>
               </div>
             </div>
@@ -1409,7 +1657,10 @@ const QuizView: React.FC<{ book: TermBook; t: ThemeConfig }> = ({ book, t }) => 
               </div>
 
               <div className="rounded-3xl border p-6 sm:p-8" style={glass(t, 0.8)}>
-                <div className="mb-2 text-[10px] font-bold uppercase tracking-[0.18em]" style={{ color: withAlpha(t.accent, 0.9) }}>
+                <div
+                  className="mb-2 text-[10px] font-bold uppercase tracking-[0.18em]"
+                  style={{ color: withAlpha(t.accent, 0.9) }}
+                >
                   Which term matches this definition?
                 </div>
                 <p className="text-[15px] leading-relaxed sm:text-base" style={{ color: t.textPrimary }}>
@@ -1422,14 +1673,16 @@ const QuizView: React.FC<{ book: TermBook; t: ThemeConfig }> = ({ book, t }) => 
                   const isCorrect = opt === current.t;
                   const isPicked = picked !== null && options[picked] === opt;
                   const revealed = picked !== null;
-                  const bg = revealed && isCorrect
-                    ? 'rgba(52,211,153,0.16)'
-                    : isPicked
+                  const bg =
+                    revealed && isCorrect
+                      ? 'rgba(52,211,153,0.16)'
+                      : isPicked
                       ? 'rgba(251,113,133,0.16)'
                       : withAlpha(t.bgCard, 0.7);
-                  const border = revealed && isCorrect
-                    ? 'rgba(52,211,153,0.65)'
-                    : isPicked
+                  const border =
+                    revealed && isCorrect
+                      ? 'rgba(52,211,153,0.65)'
+                      : isPicked
                       ? 'rgba(251,113,133,0.65)'
                       : withAlpha(t.border, 0.65);
                   return (
@@ -1438,7 +1691,9 @@ const QuizView: React.FC<{ book: TermBook; t: ThemeConfig }> = ({ book, t }) => 
                       type="button"
                       onClick={() => answer(opt)}
                       disabled={revealed}
-                      className={`flex items-center gap-3 rounded-2xl border px-4 py-3 text-left text-[13px] font-medium transition-all duration-200 disabled:cursor-default ${revealed ? '' : 'hover:-translate-y-0.5'} ${focusRing}`}
+                      className={`flex items-center gap-3 rounded-2xl border px-4 py-3 text-left text-[13px] font-medium transition-all duration-200 disabled:cursor-default ${
+                        revealed ? '' : 'hover:-translate-y-0.5'
+                      } ${focusRing}`}
                       style={{ backgroundColor: bg, borderColor: border, color: t.textPrimary }}
                     >
                       <span
@@ -1455,28 +1710,40 @@ const QuizView: React.FC<{ book: TermBook; t: ThemeConfig }> = ({ book, t }) => 
                 })}
               </div>
 
-              {picked !== null && (
-                <div className="flex items-center justify-between rounded-2xl border px-4 py-2.5" style={softPanel(t)}>
-                  <span className="text-[12px]" style={{ color: t.textSecondary }}>
-                    {options[picked] === current.t ? 'Correct — next card coming up.' : `The answer is “${current.t}”.`}
-                  </span>
-                  <GhostButton
-                    onClick={() => { setPicked(null); setPos((p) => (p + 1 < order.length ? p + 1 : p)); }}
-                    t={t}
-                  >
-                    Next
+              <div
+                className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border px-4 py-2.5"
+                style={softPanel(t)}
+              >
+                <span
+                  className="text-[12px] font-medium"
+                  style={{
+                    color:
+                      picked === null
+                        ? t.textMuted
+                        : options[picked] === current.t
+                        ? '#34d399'
+                        : '#fb7185',
+                  }}
+                >
+                  {picked === null
+                    ? 'Pick 1–4 to answer or skip'
+                    : options[picked] === current.t
+                    ? 'Correct — moving to next card…'
+                    : `Answer: “${current.t}”`}
+                </span>
+                <div className="flex items-center gap-2 ml-auto">
+                  {picked === null && (
+                    <GhostButton onClick={() => nextMcqQuestion()} t={t} title="Skip to next term">
+                      Skip
+                    </GhostButton>
+                  )}
+                  <GhostButton onClick={() => nextMcqQuestion()} t={t}>
+                    {pos >= order.length - 1 ? 'Finish' : 'Next'}
                     <ArrowRight className="h-3.5 w-3.5" />
                   </GhostButton>
                 </div>
-              )}
+              </div>
             </>
-          )}
-
-          {missed.length > 0 && (
-            <div className="flex items-center gap-2 text-[11px]" style={{ color: t.textMuted }}>
-              <HelpCircle className="h-3.5 w-3.5" />
-              {missed.length} card{missed.length === 1 ? '' : 's'} filed into needs-review this session
-            </div>
           )}
         </div>
       )}
@@ -1486,17 +1753,22 @@ const QuizView: React.FC<{ book: TermBook; t: ThemeConfig }> = ({ book, t }) => 
         <div className="mx-auto w-full max-w-3xl space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-1 rounded-full border p-1" style={{ borderColor: withAlpha(t.border, 0.6) }}>
-              {([['term', 'Term → Definition'], ['def', 'Definition → Term']] as ['term' | 'def', string][]).map(([id, label]) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => { setDir(id); setFlipped(false); }}
-                  style={dir === id ? { backgroundColor: t.accent, color: t.accentText } : { color: t.textMuted }}
-                  className={`rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${focusRing}`}
-                >
-                  {label}
-                </button>
-              ))}
+              {([['term', 'Term → Definition'], ['def', 'Definition → Term']] as ['term' | 'def', string][]).map(
+                ([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => {
+                      setDir(id);
+                      setFlipped(false);
+                    }}
+                    style={dir === id ? { backgroundColor: t.accent, color: t.accentText } : { color: t.textMuted }}
+                    className={`rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${focusRing}`}
+                  >
+                    {label}
+                  </button>
+                )
+              )}
             </div>
             <span className="text-[11px] tabular-nums" style={{ color: t.textMuted }}>
               {queue.length === 0 ? 0 : qpos + 1} / {queue.length} in deck
@@ -1504,16 +1776,23 @@ const QuizView: React.FC<{ book: TermBook; t: ThemeConfig }> = ({ book, t }) => 
           </div>
 
           {!qItem ? (
-            <div className="rounded-3xl border p-12 text-center" style={glass(t)}>
+            <div className="rounded-3xl border p-12 text-center" style={glass(t)} data-testid="term-cards-empty">
               <CheckCircle2 className="mx-auto mb-3 h-10 w-10" style={{ color: '#34d399' }} />
               <h3 className="text-base font-semibold" style={{ color: t.textPrimary }}>
-                Deck cleared
+                {termFilter === 'all' ? 'Deck cleared' : 'Nothing left in this filter'}
               </h3>
-              <p className="mt-1 text-[12px]" style={{ color: t.textMuted }}>
-                You marked all {known.size} cards as known.
+              <p className="mx-auto mt-1 max-w-md text-[12px]" style={{ color: t.textMuted }}>
+                {termFilter === 'all'
+                  ? `You marked ${activeCatKnown} card${activeCatKnown === 1 ? '' : 's'} as known.`
+                  : getTermFilterEmptyMessage(termFilter)}
               </p>
-              <div className="mt-4 flex justify-center">
-                <GhostButton onClick={() => setSeed((s) => s + 1)} t={t}>
+              <div className="mt-4 flex flex-wrap justify-center gap-2">
+                {termFilter !== 'all' && (
+                  <GhostButton onClick={() => handleFilterChange('all')} t={t}>
+                    Show All Terms
+                  </GhostButton>
+                )}
+                <GhostButton onClick={handleRestartQuiz} t={t}>
                   <RotateCcw className="h-3.5 w-3.5" />
                   Reload deck
                 </GhostButton>
@@ -1536,15 +1815,21 @@ const QuizView: React.FC<{ book: TermBook; t: ThemeConfig }> = ({ book, t }) => 
                     const front = dir === 'term' ? qItem.t : qItem.d;
                     const back = dir === 'term' ? qItem.d : qItem.t;
                     const text = face === 0 ? front : back;
-                    const label = face === 0
-                      ? (dir === 'term' ? 'Term' : 'Definition')
-                      : (dir === 'term' ? 'Definition' : 'Term');
+                    const label =
+                      face === 0
+                        ? dir === 'term'
+                          ? 'Term'
+                          : 'Definition'
+                        : dir === 'term'
+                        ? 'Definition'
+                        : 'Term';
                     return (
                       <button
                         key={face}
                         type="button"
                         onClick={() => {
-                          if (!requireAuth('Please sign in or create an account first to flip term flashcards.')) return;
+                          if (!requireAuth('Please sign in or create an account first to flip term flashcards.'))
+                            return;
                           setFlipped((f) => !f);
                         }}
                         className={`absolute inset-0 flex flex-col justify-between overflow-hidden rounded-[28px] border p-7 text-left ${focusRing}`}
@@ -1555,25 +1840,51 @@ const QuizView: React.FC<{ book: TermBook; t: ThemeConfig }> = ({ book, t }) => 
                           transform: face === 1 ? 'rotateY(180deg)' : undefined,
                         }}
                       >
-                        <div className="flex items-center justify-between">
-                          <span className="rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em]" style={{ borderColor: withAlpha(t.border, 0.8), color: t.textMuted }}>
+                        <div className="flex items-center justify-between gap-2">
+                          <span
+                            className="rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em]"
+                            style={{ borderColor: withAlpha(t.border, 0.8), color: t.textMuted }}
+                          >
                             {label}
                           </span>
-                          {review.has(qIdx) && (
-                            <span className="rounded-full px-2 py-0.5 text-[10px] font-semibold" style={{ backgroundColor: 'rgba(251,113,133,0.16)', color: '#fb7185' }}>
-                              needs review
-                            </span>
-                          )}
+                          <div className="flex items-center gap-1.5">
+                            {review.has(qIdx) && (
+                              <span
+                                className="rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                                style={{ backgroundColor: 'rgba(251,113,133,0.16)', color: '#fb7185' }}
+                              >
+                                needs review
+                              </span>
+                            )}
+                            {known.has(qIdx) && (
+                              <span
+                                className="rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                                style={{ backgroundColor: 'rgba(52,211,153,0.16)', color: '#34d399' }}
+                              >
+                                known
+                              </span>
+                            )}
+                          </div>
                         </div>
-                        <div className="flex flex-1 items-center justify-center px-2 text-center">
+                        <div className="flex flex-1 items-center justify-center px-2 text-center overflow-y-auto">
                           <p
-                            className={`text-balance ${face === 0 && dir === 'term' ? 'text-2xl font-semibold sm:text-3xl' : 'text-[15px] leading-relaxed sm:text-lg'}`}
-                            style={{ color: t.textPrimary, letterSpacing: face === 0 && dir === 'term' ? '-0.02em' : undefined }}
+                            className={`text-balance ${
+                              face === 0 && dir === 'term'
+                                ? 'text-2xl font-semibold sm:text-3xl'
+                                : 'text-[15px] leading-relaxed sm:text-lg'
+                            }`}
+                            style={{
+                              color: t.textPrimary,
+                              letterSpacing: face === 0 && dir === 'term' ? '-0.02em' : undefined,
+                            }}
                           >
                             {text}
                           </p>
                         </div>
-                        <div className="flex items-center justify-between text-[11px] border-t pt-2" style={{ borderColor: withAlpha(t.border, 0.3), color: t.textMuted }}>
+                        <div
+                          className="flex items-center justify-between text-[11px] border-t pt-2"
+                          style={{ borderColor: withAlpha(t.border, 0.3), color: t.textMuted }}
+                        >
                           <span className="text-[10px] text-amber-400 font-medium">Ref: ENGINEEREYA&apos;S VLOG</span>
                           <span>{face === 0 ? 'Click or Space to flip' : qItem.sec}</span>
                         </div>
@@ -1597,7 +1908,11 @@ const QuizView: React.FC<{ book: TermBook; t: ThemeConfig }> = ({ book, t }) => 
                     type="button"
                     onClick={cardDontKnow}
                     className={`inline-flex items-center gap-1.5 rounded-xl border px-4 py-2 text-[12px] font-semibold transition-all hover:-translate-y-px ${focusRing}`}
-                    style={{ borderColor: 'rgba(251,113,133,0.5)', backgroundColor: 'rgba(251,113,133,0.12)', color: '#fb7185' }}
+                    style={{
+                      borderColor: 'rgba(251,113,133,0.5)',
+                      backgroundColor: 'rgba(251,113,133,0.12)',
+                      color: '#fb7185',
+                    }}
                     title="Don't know (X)"
                   >
                     <XCircle className="h-3.5 w-3.5" />
@@ -1607,7 +1922,11 @@ const QuizView: React.FC<{ book: TermBook; t: ThemeConfig }> = ({ book, t }) => 
                     type="button"
                     onClick={cardKnow}
                     className={`inline-flex items-center gap-1.5 rounded-xl border px-4 py-2 text-[12px] font-semibold transition-all hover:-translate-y-px ${focusRing}`}
-                    style={{ borderColor: 'rgba(52,211,153,0.5)', backgroundColor: 'rgba(52,211,153,0.14)', color: '#34d399' }}
+                    style={{
+                      borderColor: 'rgba(52,211,153,0.5)',
+                      backgroundColor: 'rgba(52,211,153,0.14)',
+                      color: '#34d399',
+                    }}
                     title="Know (K)"
                   >
                     <CheckCircle2 className="h-3.5 w-3.5" />

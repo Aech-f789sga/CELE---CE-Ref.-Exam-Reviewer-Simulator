@@ -18,6 +18,10 @@ export const CustomCursor: React.FC = () => {
   const { themeConfig } = useTheme();
   const isFluent = themeConfig.id === 'v2' || themeConfig.id === 'v2_dark';
   const isMinecraft = themeConfig.id === 'minecraft';
+  const isMinecraftFireplace = themeConfig.id === 'minecraft_fireplace';
+  const isVoxelCursor = isMinecraft || isMinecraftFireplace;
+  const voxelHoverColor = isMinecraftFireplace ? '#f59e0b' : '#52c445';
+  const voxelBracketColor = isMinecraftFireplace ? '#ffbd59' : '#7dff3a';
   const [visible, setVisible] = useState<boolean>(false);
   const [isHovering, setIsHovering] = useState<boolean>(false);
   const [isMouseDown, setIsMouseDown] = useState<boolean>(false);
@@ -134,7 +138,7 @@ export const CustomCursor: React.FC = () => {
         Inside the circle is 100% TRANSPARENT, filtering all pixels underneath with
         a true negative optical inversion (backdrop-filter: invert(100%)).
       */}
-      {isMinecraft ? (
+      {isVoxelCursor ? (
         <div
           ref={circleRef}
           className={`absolute -top-3.5 -left-3.5 w-7 h-7 pointer-events-none flex items-center justify-center transition-transform duration-100 ease-out origin-center ${
@@ -145,23 +149,35 @@ export const CustomCursor: React.FC = () => {
           <span
             className="absolute w-5 h-[2px]"
             style={{
-              backgroundColor: isHovering ? '#52c445' : '#f2f7f2',
+              backgroundColor: isHovering ? voxelHoverColor : '#f2f7f2',
               boxShadow: '0 0 0 1px rgba(0, 0, 0, 0.85)',
             }}
           />
           <span
             className="absolute h-5 w-[2px]"
             style={{
-              backgroundColor: isHovering ? '#52c445' : '#f2f7f2',
+              backgroundColor: isHovering ? voxelHoverColor : '#f2f7f2',
               boxShadow: '0 0 0 1px rgba(0, 0, 0, 0.85)',
             }}
           />
           {isHovering && (
             <>
-              <span className="absolute top-0 left-0 w-2 h-2 border-t-2 border-l-2 border-[#7dff3a]" />
-              <span className="absolute top-0 right-0 w-2 h-2 border-t-2 border-r-2 border-[#7dff3a]" />
-              <span className="absolute bottom-0 left-0 w-2 h-2 border-b-2 border-l-2 border-[#7dff3a]" />
-              <span className="absolute bottom-0 right-0 w-2 h-2 border-b-2 border-r-2 border-[#7dff3a]" />
+              <span
+                className="absolute top-0 left-0 w-2 h-2 border-t-2 border-l-2"
+                style={{ borderColor: voxelBracketColor }}
+              />
+              <span
+                className="absolute top-0 right-0 w-2 h-2 border-t-2 border-r-2"
+                style={{ borderColor: voxelBracketColor }}
+              />
+              <span
+                className="absolute bottom-0 left-0 w-2 h-2 border-b-2 border-l-2"
+                style={{ borderColor: voxelBracketColor }}
+              />
+              <span
+                className="absolute bottom-0 right-0 w-2 h-2 border-b-2 border-r-2"
+                style={{ borderColor: voxelBracketColor }}
+              />
             </>
           )}
         </div>

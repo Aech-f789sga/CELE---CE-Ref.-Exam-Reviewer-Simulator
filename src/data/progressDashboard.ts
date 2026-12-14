@@ -1084,6 +1084,8 @@ export interface DayStreakSummary {
   streakDays: number;
   /** True when today's planned quota (or exam/practice solve) is completed. */
   finishedToday: boolean;
+  /** True when today is Sunday (scheduled rest day: active streaks continue safely even if resting). */
+  isRestDay: boolean;
   /** Items solved today across all areas. */
   todaySolved: number;
   /** Today's item target (topic deadlines total, exam-date pace, or 1 if unplanned). */
@@ -1110,8 +1112,9 @@ function solvedOnCalendarDay(store: ProgressStore, dateKey: string): number {
 
 /**
  * Evaluates whether today's review plan is finished (`finishedToday`), counts
- * the consecutive daily streak ending today (or ending yesterday when today is
- * still in progress), and selects the day's transparent celebration GIF.
+ * the consecutive daily streak ending today (or continuing safely across
+ * Sundays, which are treated as scheduled rest days), and selects the day's
+ * transparent celebration GIF.
  */
 export function computeDayStreak(
   store: ProgressStore,
@@ -1122,6 +1125,7 @@ export function computeDayStreak(
   const mutableTopics = [...topics];
   const mutableSets = [...sets];
   const today = todayKey(now);
+  const isRestDay = now.getDay() === 0;
   const todaySolved = solvedOnCalendarDay(store, today);
   const overall = computeOverall(
     store,
@@ -1153,9 +1157,13 @@ export function computeDayStreak(
 
   let pastConsecutive = 0;
   for (let offset = 1; offset <= 730; offset += 1) {
-    const dayKey = todayKey(addDays(now, -offset));
+    const pastDate = addDays(now, -offset);
+    const dayKey = todayKey(pastDate);
     if (solvedOnCalendarDay(store, dayKey) > 0) {
       pastConsecutive += 1;
+    } else if (pastDate.getDay() === 0) {
+      // Sunday is a scheduled rest day — missing it never breaks the streak.
+      continue;
     } else {
       break;
     }
@@ -1167,6 +1175,7 @@ export function computeDayStreak(
   return {
     streakDays,
     finishedToday,
+    isRestDay,
     todaySolved,
     todayTarget,
     leftToday,

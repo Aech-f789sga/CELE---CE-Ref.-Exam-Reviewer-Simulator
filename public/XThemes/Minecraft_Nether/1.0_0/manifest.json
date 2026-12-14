@@ -1,0 +1,119 @@
+{
+  "author": "CE Board Exam Simulator",
+  "description": "Standalone Minecraft Nether Crimson & Basalt Opera GX theme mod bundled directly in the repository.",
+  "developer": {
+    "name": "Local Repo Mod"
+  },
+  "icons": {
+    "512": "wallpaper/nether_crimson.svg"
+  },
+  "manifest_version": 3,
+  "mod": {
+    "payload": {
+      "background_music": [
+        {
+          "id": "0",
+          "name": "Nether Crimson Ambient",
+          "tracks": [
+            "music/nether_ambient.wav"
+          ]
+        }
+      ],
+      "browser_sounds": [
+        {
+          "id": "0",
+          "name": "Nether Basalt SFX",
+          "sounds": {
+            "CLICK": [
+              "sounds/click.wav"
+            ],
+            "FEATURE_SWITCH_OFF": [
+              "sounds/toggle_off.wav"
+            ],
+            "FEATURE_SWITCH_ON": [
+              "sounds/toggle_on.wav"
+            ],
+            "HOVER": [
+              "sounds/hover.wav"
+            ],
+            "HOVER_UP": [
+              "sounds/hover.wav"
+            ],
+            "SWITCH_TOGGLE": [
+              "sounds/toggle_on.wav"
+            ],
+            "TAB_CLOSE": [
+              "sounds/tab_close.wav"
+            ],
+            "TAB_INSERT": [
+              "sounds/tab_new.wav"
+            ]
+          }
+        }
+      ],
+      "keyboard_sounds": [
+        {
+          "id": "0",
+          "name": "Nether Flint Keystrokes",
+          "sounds": {
+            "TYPING_BACKSPACE": [
+              "sounds/backspace.wav"
+            ],
+            "TYPING_ENTER": [
+              "sounds/spacebar.wav"
+            ],
+            "TYPING_LETTER": [
+              "sounds/key1.wav",
+              "sounds/key2.wav",
+              "sounds/key3.wav"
+            ],
+            "TYPING_SPACE": [
+              "sounds/spacebar.wav"
+            ]
+          }
+        }
+      ],
+      "theme": [
+        {
+          "dark": {
+            "gx_accent": {
+              "h": 12,
+              "l": 58,
+              "s": 88
+            },
+            "gx_secondary_base": {
+              "h": 350,
+              "l": 8,
+              "s": 24
+            }
+          },
+          "id": "0",
+          "name": "Minecraft Nether GX"
+        }
+      ],
+      "wallpaper": [
+        {
+          "dark": {
+            "first_frame": "wallpaper/nether_crimson.svg",
+            "image": "wallpaper/nether_crimson.svg",
+            "speeddial_position": "top",
+            "text_color": "#fdf2f2",
+            "text_shadow": "#140605",
+            "ui_settings": {
+              "background_blur": 0,
+              "background_opacity": 0,
+              "focus_mode": false,
+              "islands_opacity": 0,
+              "vignette_strength": 42
+            }
+          },
+          "id": "0",
+          "name": "Minecraft Nether Crimson"
+        }
+      ]
+    },
+    "schema_version": 2
+  },
+  "name": "Minecraft Nether GX",
+  "version": "1.0"
+}

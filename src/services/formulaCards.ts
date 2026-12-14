@@ -85,7 +85,7 @@ export const SOURCES: string[] = [
 
 const CACHE_KEYS = {
   deck: 'ce_fc_deck_v3',
-  terms: 'ce_fc_terms_v3',
+  terms: 'ce_fc_terms_v4',
 };
 
 /** Skip the network entirely if the cached copy is younger than this. */

@@ -1,0 +1,119 @@
+{
+  "author": "CE Board Exam Simulator",
+  "description": "Standalone Minecraft Fireplace GX Opera GX mod featuring a crackling stone hearth, curled sleeping fox, snowy cabin window, and cozy hearth audio bundled directly in the repository.",
+  "developer": {
+    "name": "Local Repo Mod"
+  },
+  "icons": {
+    "512": "wallpaper/fireplace_fox.svg"
+  },
+  "manifest_version": 3,
+  "mod": {
+    "payload": {
+      "background_music": [
+        {
+          "id": "0",
+          "name": "Minecraft Hearth & Rain",
+          "tracks": [
+            "music/fireplace_ambient.wav"
+          ]
+        }
+      ],
+      "browser_sounds": [
+        {
+          "id": "0",
+          "name": "Oakwood & Hearth SFX",
+          "sounds": {
+            "CLICK": [
+              "sounds/click.wav"
+            ],
+            "FEATURE_SWITCH_OFF": [
+              "sounds/toggle_off.wav"
+            ],
+            "FEATURE_SWITCH_ON": [
+              "sounds/toggle_on.wav"
+            ],
+            "HOVER": [
+              "sounds/hover.wav"
+            ],
+            "HOVER_UP": [
+              "sounds/hover.wav"
+            ],
+            "SWITCH_TOGGLE": [
+              "sounds/toggle_on.wav"
+            ],
+            "TAB_CLOSE": [
+              "sounds/tab_close.wav"
+            ],
+            "TAB_INSERT": [
+              "sounds/tab_new.wav"
+            ]
+          }
+        }
+      ],
+      "keyboard_sounds": [
+        {
+          "id": "0",
+          "name": "Spruce Keystrokes",
+          "sounds": {
+            "TYPING_BACKSPACE": [
+              "sounds/backspace.wav"
+            ],
+            "TYPING_ENTER": [
+              "sounds/spacebar.wav"
+            ],
+            "TYPING_LETTER": [
+              "sounds/key1.wav",
+              "sounds/key2.wav",
+              "sounds/key3.wav"
+            ],
+            "TYPING_SPACE": [
+              "sounds/spacebar.wav"
+            ]
+          }
+        }
+      ],
+      "theme": [
+        {
+          "dark": {
+            "gx_accent": {
+              "h": 28,
+              "l": 56,
+              "s": 94
+            },
+            "gx_secondary_base": {
+              "h": 22,
+              "l": 10,
+              "s": 34
+            }
+          },
+          "id": "0",
+          "name": "Minecraft Fireplace GX"
+        }
+      ],
+      "wallpaper": [
+        {
+          "dark": {
+            "first_frame": "wallpaper/fireplace_fox.svg",
+            "image": "wallpaper/fireplace_fox.svg",
+            "speeddial_position": "top",
+            "text_color": "#fdf3e7",
+            "text_shadow": "#180c06",
+            "ui_settings": {
+              "background_blur": 0,
+              "background_opacity": 0,
+              "focus_mode": false,
+              "islands_opacity": 0,
+              "vignette_strength": 36
+            }
+          },
+          "id": "0",
+          "name": "Sleeping Fox Hearth"
+        }
+      ]
+    },
+    "schema_version": 2
+  },
+  "name": "Minecraft Fireplace GX",
+  "version": "1.0"
+}

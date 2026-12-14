@@ -11,6 +11,7 @@ export type AppThemeId =
   | 'underwave'
   | 'cyberdeck_2077'
   | 'minecraft'
+  | 'minecraft_fireplace'
   | 'v2'
   | 'v2_dark';
 
@@ -277,6 +278,25 @@ export const THEME_CONFIGS: Record<AppThemeId, ThemeConfig> = {
     accentText: '#071406',
     accentBadge: 'rgba(82, 196, 69, 0.18)',
     gridStyle: 'rgba(82, 196, 69, 0.08)',
+  },
+  minecraft_fireplace: {
+    id: 'minecraft_fireplace',
+    name: 'Minecraft Fireplace GX',
+    description: 'Cozy spruce cabin Opera GX mod featuring a sleeping fox beside a crackling stone fireplace and oakwood audio.',
+    accentName: 'Hearth Ember',
+    category: 'dark',
+    bgPage: '#100b08',
+    bgCard: '#1a120d',
+    bgCardSubtle: '#241912',
+    border: '#4a3222',
+    textPrimary: '#fdf6ec',
+    textSecondary: '#e7d2bd',
+    textMuted: '#b6977b',
+    accent: '#f59e0b',
+    accentHover: '#d97706',
+    accentText: '#140b04',
+    accentBadge: 'rgba(245, 158, 11, 0.2)',
+    gridStyle: 'rgba(245, 158, 11, 0.08)',
   },
   v2: {
     id: 'v2',

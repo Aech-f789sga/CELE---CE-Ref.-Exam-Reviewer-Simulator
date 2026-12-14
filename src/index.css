@@ -629,3 +629,116 @@ html.light .bg-slate-950:is(.text-amber-400, .text-white) {
   background: #52c445;
 }
 
+/* Minecraft Fireplace GX overrides, sleeping fox breathing & hearth flicker */
+.mc-backdrop--fireplace {
+  background: #100b08;
+}
+
+.mc-backdrop--fireplace .mc-mod-media {
+  opacity: 0.84;
+}
+
+.mc-sky-base--fireplace {
+  background: linear-gradient(180deg, #0d0805 0%, #190f0a 56%, #24150c 100%);
+}
+
+.mc-pixel-grid--fireplace {
+  background-image:
+    linear-gradient(to right, rgba(245, 158, 11, 0.035) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(245, 158, 11, 0.035) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+.mc-vignette--fireplace {
+  background: radial-gradient(circle at 22% 72%, rgba(251, 146, 60, 0.08) 0%, transparent 48%, rgba(8, 5, 3, 0.68) 100%);
+}
+
+.mc-hearth-glow {
+  animation: mcHearthGlow 2.4s ease-in-out infinite alternate;
+}
+
+@keyframes mcHearthGlow {
+  0% { opacity: 0.14; transform: scale(0.98); }
+  50% { opacity: 0.24; transform: scale(1.03); }
+  100% { opacity: 0.18; transform: scale(1.0); }
+}
+
+.mc-flame-flicker {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: mcFlameFlicker 1.3s steps(3, end) infinite alternate;
+}
+
+@keyframes mcFlameFlicker {
+  0% { transform: scaleY(0.94) scaleX(1.02); opacity: 0.9; }
+  50% { transform: scaleY(1.05) scaleX(0.97); opacity: 1; }
+  100% { transform: scaleY(0.97) scaleX(1.01); opacity: 0.94; }
+}
+
+.mc-fox-breathe {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: mcFoxBreathe 3.8s ease-in-out infinite;
+}
+
+@keyframes mcFoxBreathe {
+  0%, 100% { transform: scaleY(1); }
+  50% { transform: scaleY(1.035); }
+}
+
+.mc-sleep-zzz {
+  animation: mcSleepZzz 3.6s ease-in-out infinite;
+}
+
+@keyframes mcSleepZzz {
+  0% { transform: translateY(4px); opacity: 0.25; }
+  55% { transform: translateY(-6px); opacity: 0.95; }
+  100% { transform: translateY(-12px); opacity: 0; }
+}
+
+[data-theme="minecraft_fireplace"] :is(h1, h2, h3, .font-arnie) {
+  font-family: var(--mc-mod-font, "Pixelify Sans", var(--app-font-family));
+  letter-spacing: 0.015em;
+}
+
+[data-theme="minecraft_fireplace"] main .themed-card {
+  background-color: rgba(24, 16, 11, 0.84) !important;
+  backdrop-filter: blur(5px);
+}
+
+[data-theme="minecraft_fireplace"] :is(.rounded-2xl, .rounded-3xl):not(.fixed) {
+  border-radius: 8px;
+  box-shadow:
+    inset 2px 2px 0 rgba(255, 226, 184, 0.07),
+    inset -2px -2px 0 rgba(0, 0, 0, 0.46),
+    0 10px 26px -14px rgba(0, 0, 0, 0.8);
+}
+
+[data-theme="minecraft_fireplace"] :is(button, a.rounded-lg, a.rounded-xl):not([role="switch"]):not(.rounded-full) {
+  border-radius: 6px;
+}
+
+[data-theme="minecraft_fireplace"] :is(button, input, select, textarea):focus-visible {
+  outline: 2px solid var(--app-accent);
+  outline-offset: 2px;
+}
+
+[data-theme="minecraft_fireplace"] ::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+[data-theme="minecraft_fireplace"] ::-webkit-scrollbar-track {
+  background: #120b07;
+}
+
+[data-theme="minecraft_fireplace"] ::-webkit-scrollbar-thumb {
+  background: #4e3322;
+  border: 2px solid #120b07;
+}
+
+[data-theme="minecraft_fireplace"] ::-webkit-scrollbar-thumb:hover {
+  background: #f59e0b;
+}
+
+

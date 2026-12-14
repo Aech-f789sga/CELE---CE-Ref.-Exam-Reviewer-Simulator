@@ -389,6 +389,19 @@ export const ThemeModal: React.FC<ThemeModalProps> = ({ isOpen, onClose }) => {
                               <span>OPERA GX MOD</span>
                             </span>
                           )}
+                          {item.id === 'minecraft_fireplace' && (
+                            <span
+                              className="text-[10px] font-bold px-2 py-0.5 rounded-full border tracking-wide flex items-center space-x-1"
+                              style={{
+                                backgroundColor: 'rgba(245, 158, 11, 0.18)',
+                                borderColor: 'rgba(245, 158, 11, 0.58)',
+                                color: '#fbbf24',
+                              }}
+                            >
+                              <Sparkles className="w-2.5 h-2.5 mr-0.5" style={{ color: '#f59e0b' }} />
+                              <span>OPERA GX MOD</span>
+                            </span>
+                          )}
                           {(item.id === 'v2' || item.id === 'v2_dark') && (
                             <span
                               className="text-[10px] font-bold px-2 py-0.5 rounded-full border tracking-wide flex items-center space-x-1"

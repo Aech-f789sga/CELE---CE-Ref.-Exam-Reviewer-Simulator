@@ -144,65 +144,84 @@ export function BoardExamBanner({
           </div>
         </div>
 
-        {streak && (
-          <div
-            data-testid="board-exam-streak"
-            className="flex items-center gap-2.5 sm:pl-5 sm:border-l"
-            style={{ borderColor: palette.border }}
-          >
-            <img
-              src={STREAK_FIRE_GIF}
-              alt={streak.finishedToday ? 'Lit streak flame' : 'Unfinished day streak flame'}
-              data-testid="streak-fire-gif"
-              data-streak-lit={streak.finishedToday ? 'true' : 'false'}
-              className="w-9 h-9 object-contain shrink-0 select-none transition-all duration-300"
-              style={{
-                backgroundColor: 'transparent',
-                filter: streak.finishedToday ? 'none' : 'grayscale(1) opacity(0.62)',
-              }}
-            />
-            <div className="min-w-0">
-              <p
-                className="text-[0.68rem] font-bold uppercase tracking-wider"
-                style={{ color: palette.muted }}
-              >
-                Day Streak
-              </p>
-              <div className="flex items-baseline gap-1.5 flex-wrap">
-                <span
-                  className="font-tech-mono tabular-nums text-2xl font-bold leading-none"
-                  style={{ color: streak.finishedToday ? '#f97316' : palette.muted }}
-                >
-                  {streak.streakDays}
-                </span>
-                <span className="text-sm font-bold" style={{ color: palette.muted }}>
-                  {streak.streakDays === 1 ? 'day' : 'days'}
-                </span>
-                <span
-                  className="text-xs font-semibold whitespace-nowrap"
-                  style={{ color: streak.finishedToday ? '#10b981' : palette.muted }}
-                >
-                  ·{' '}
-                  {streak.finishedToday
-                    ? 'Finished today!'
-                    : streak.todaySolved > 0
-                    ? `${streak.leftToday} left today`
-                    : 'Finish today to light'}
-                </span>
-              </div>
-            </div>
-            {streak.finishedToday && streak.celebrationGif && (
+        {streak && (() => {
+          const streakLit = streak.finishedToday || (streak.isRestDay && streak.streakDays > 0);
+          return (
+            <div
+              data-testid="board-exam-streak"
+              className="flex items-center gap-2.5 sm:pl-5 sm:border-l"
+              style={{ borderColor: palette.border }}
+            >
               <img
-                src={streak.celebrationGif.src}
-                alt={streak.celebrationGif.alt}
-                title={streak.celebrationGif.alt}
-                data-testid="streak-celebration-gif"
-                className="w-11 h-11 object-contain shrink-0 select-none"
-                style={{ backgroundColor: 'transparent' }}
+                src={STREAK_FIRE_GIF}
+                alt={
+                  streak.finishedToday
+                    ? 'Lit streak flame'
+                    : streakLit
+                    ? 'Protected Sunday rest-day streak flame'
+                    : 'Unfinished day streak flame'
+                }
+                data-testid="streak-fire-gif"
+                data-streak-lit={streakLit ? 'true' : 'false'}
+                className="w-9 h-9 object-contain shrink-0 select-none transition-all duration-300"
+                style={{
+                  backgroundColor: 'transparent',
+                  filter: streakLit ? 'none' : 'grayscale(1) opacity(0.62)',
+                }}
               />
-            )}
-          </div>
-        )}
+              <div className="min-w-0">
+                <p
+                  className="text-[0.68rem] font-bold uppercase tracking-wider"
+                  style={{ color: palette.muted }}
+                >
+                  Day Streak
+                </p>
+                <div className="flex items-baseline gap-1.5 flex-wrap">
+                  <span
+                    className="font-tech-mono tabular-nums text-2xl font-bold leading-none"
+                    style={{ color: streakLit ? '#f97316' : palette.muted }}
+                  >
+                    {streak.streakDays}
+                  </span>
+                  <span className="text-sm font-bold" style={{ color: palette.muted }}>
+                    {streak.streakDays === 1 ? 'day' : 'days'}
+                  </span>
+                  <span
+                    className="text-xs font-semibold whitespace-nowrap"
+                    style={{
+                      color: streak.finishedToday
+                        ? '#10b981'
+                        : streak.isRestDay && streak.streakDays > 0
+                        ? '#f59e0b'
+                        : palette.muted,
+                    }}
+                  >
+                    ·{' '}
+                    {streak.finishedToday
+                      ? 'Finished today!'
+                      : streak.isRestDay
+                      ? streak.streakDays > 0
+                        ? 'Sunday rest day (streak safe)'
+                        : 'Sunday rest day'
+                      : streak.todaySolved > 0
+                      ? `${streak.leftToday} left today`
+                      : 'Finish today to light'}
+                  </span>
+                </div>
+              </div>
+              {streak.finishedToday && streak.celebrationGif && (
+                <img
+                  src={streak.celebrationGif.src}
+                  alt={streak.celebrationGif.alt}
+                  title={streak.celebrationGif.alt}
+                  data-testid="streak-celebration-gif"
+                  className="w-11 h-11 object-contain shrink-0 select-none"
+                  style={{ backgroundColor: 'transparent' }}
+                />
+              )}
+            </div>
+          );
+        })()}
       </div>
 
       <div className="flex flex-wrap items-center gap-3 ml-auto">

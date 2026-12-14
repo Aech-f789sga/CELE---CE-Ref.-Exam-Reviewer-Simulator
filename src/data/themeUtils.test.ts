@@ -10,12 +10,14 @@ describe('theme utilities and configs', () => {
     assert.equal(isFluentTheme('engineering_dark'), false);
     assert.equal(isFluentTheme('cyberdeck_2077'), false);
     assert.equal(isFluentTheme('minecraft'), false);
+    assert.equal(isFluentTheme('minecraft_fireplace'), false);
     assert.equal(isFluentTheme('cad_light'), false);
   });
 
   it('defines complete contrast and accent tokens for every theme in THEME_LIST', () => {
-    assert.equal(THEME_LIST.length, 14);
+    assert.equal(THEME_LIST.length, 15);
     assert.ok(THEME_CONFIGS.minecraft);
+    assert.ok(THEME_CONFIGS.minecraft_fireplace);
 
     for (const theme of THEME_LIST) {
       assert.equal(THEME_CONFIGS[theme.id], theme);

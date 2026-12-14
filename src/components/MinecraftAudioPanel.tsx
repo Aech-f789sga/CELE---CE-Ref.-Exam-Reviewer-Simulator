@@ -20,16 +20,17 @@ import {
   type MinecraftWallpaperMode,
 } from './MinecraftBackdrop';
 
-const EMERALD = '#52c445';
 const REDSTONE = '#fa3e4e';
-const PANEL = 'rgba(15, 22, 16, 0.99)';
 
 const BlockToggle: React.FC<{
   on: boolean;
   onChange: (v: boolean) => void;
   disabled?: boolean;
   label: string;
-}> = ({ on, onChange, disabled, label }) => (
+  accent: string;
+  accentBg: string;
+  offBorder: string;
+}> = ({ on, onChange, disabled, label, accent, accentBg, offBorder }) => (
   <button
     type="button"
     role="switch"
@@ -40,8 +41,8 @@ const BlockToggle: React.FC<{
     onClick={() => onChange(!on)}
     className="relative shrink-0 w-11 h-5 transition-colors duration-150 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
     style={{
-      backgroundColor: on ? 'rgba(82, 196, 69, 0.22)' : 'rgba(255,255,255,0.06)',
-      border: `2px solid ${on ? EMERALD : '#3a4d3c'}`,
+      backgroundColor: on ? accentBg : 'rgba(255,255,255,0.06)',
+      border: `2px solid ${on ? accent : offBorder}`,
       borderRadius: 3,
       boxShadow: 'inset 1px 1px 0 rgba(255,255,255,0.12), inset -1px -1px 0 rgba(0,0,0,0.5)',
     }}
@@ -50,7 +51,7 @@ const BlockToggle: React.FC<{
       className="absolute top-1/2 -translate-y-1/2 w-3.5 h-3 transition-all duration-150"
       style={{
         left: on ? 'calc(100% - 17px)' : '2px',
-        backgroundColor: on ? EMERALD : '#7f9682',
+        backgroundColor: on ? accent : '#968788',
         borderRadius: 2,
       }}
     />
@@ -63,13 +64,15 @@ const Row: React.FC<{
   hint?: string;
   children: React.ReactNode;
   dimmed?: boolean;
-}> = ({ icon, label, hint, children, dimmed }) => (
+  accent: string;
+  hintColor: string;
+}> = ({ icon, label, hint, children, dimmed, accent, hintColor }) => (
   <div
     className="flex items-center justify-between gap-3 py-2 transition-opacity"
     style={{ opacity: dimmed ? 0.42 : 1 }}
   >
     <div className="flex items-center gap-2 min-w-0">
-      <span style={{ color: EMERALD }} className="shrink-0">
+      <span style={{ color: accent }} className="shrink-0">
         {icon}
       </span>
       <div className="min-w-0">
@@ -77,7 +80,7 @@ const Row: React.FC<{
           {label}
         </div>
         {hint && (
-          <div className="text-[10px] text-[#8ba68e] truncate">
+          <div className="text-[10px] truncate" style={{ color: hintColor }}>
             {hint}
           </div>
         )}
@@ -95,12 +98,23 @@ export const MinecraftAudioPanel: React.FC = () => {
     hasModMusic,
     hasModSfx,
     modName,
+    variant,
     setMusic,
     setSfx,
     setHover,
     setTyping,
     setVolume,
   } = useMinecraftAudio();
+
+  const isFireplace = variant === 'minecraft_fireplace';
+  const accent = isFireplace ? '#f59e0b' : '#52c445';
+  const accentBg = isFireplace ? 'rgba(245, 158, 11, 0.24)' : 'rgba(82, 196, 69, 0.22)';
+  const panelBg = isFireplace ? 'rgba(26, 17, 11, 0.99)' : 'rgba(15, 22, 16, 0.99)';
+  const headerBg = isFireplace ? '#261810' : '#19241b';
+  const borderCol = isFireplace ? '#593b26' : '#3f5f43';
+  const dividerCol = isFireplace ? '#3d281a' : '#2d4430';
+  const mutedText = isFireplace ? '#c4a386' : '#8ba68e';
+  const titleText = isFireplace ? '#fdf4e7' : '#e6f7e4';
 
   const [open, setOpen] = useState(false);
   const [wallpaper, setWallpaper] = useState<MinecraftWallpaperMode>(() =>
@@ -124,8 +138,8 @@ export const MinecraftAudioPanel: React.FC = () => {
         <div
           className="w-[19.5rem] max-w-[calc(100vw-2rem)] border-2 shadow-2xl animate-in fade-in slide-in-from-bottom-2 duration-200"
           style={{
-            backgroundColor: PANEL,
-            borderColor: '#3f5f43',
+            backgroundColor: panelBg,
+            borderColor: borderCol,
             borderRadius: 6,
             boxShadow:
               'inset 2px 2px 0 rgba(255,255,255,0.08), inset -2px -2px 0 rgba(0,0,0,0.55), 0 22px 50px -18px rgba(0,0,0,0.9)',
@@ -133,21 +147,21 @@ export const MinecraftAudioPanel: React.FC = () => {
         >
           <div
             className="flex items-center justify-between px-3 py-2 border-b"
-            style={{ borderColor: '#2d4430', backgroundColor: '#19241b' }}
+            style={{ borderColor: dividerCol, backgroundColor: headerBg }}
           >
-            <div className="flex items-center gap-2">
-              <AudioLines className="w-3.5 h-3.5" style={{ color: EMERALD }} />
+            <div className="flex items-center gap-2 min-w-0">
+              <AudioLines className="w-3.5 h-3.5 shrink-0" style={{ color: accent }} />
               <span
-                className="text-[11px] font-bold tracking-wider uppercase"
-                style={{ color: '#e6f7e4' }}
+                className="text-[11px] font-bold tracking-wider uppercase truncate"
+                style={{ color: titleText }}
               >
-                {modName || 'Minecraft GX'}
+                {modName || (isFireplace ? 'Minecraft Fireplace GX' : 'Minecraft GX')}
               </span>
               <span
-                className="text-[9px] font-mono px-1.5 py-0.5 border"
+                className="text-[9px] font-mono px-1.5 py-0.5 border shrink-0"
                 style={{
-                  color: blocked ? REDSTONE : isPlaying ? EMERALD : '#8ba68e',
-                  borderColor: blocked ? REDSTONE : isPlaying ? EMERALD : '#3f5f43',
+                  color: blocked ? REDSTONE : isPlaying ? accent : mutedText,
+                  borderColor: blocked ? REDSTONE : isPlaying ? accent : borderCol,
                   borderRadius: 3,
                 }}
               >
@@ -158,7 +172,8 @@ export const MinecraftAudioPanel: React.FC = () => {
               type="button"
               onClick={() => setOpen(false)}
               data-no-sfx="true"
-              className="p-1 text-[#8ba68e] hover:text-white cursor-pointer"
+              className="p-1 hover:text-white cursor-pointer"
+              style={{ color: mutedText }}
               aria-label="Close Minecraft panel"
             >
               <X className="w-3.5 h-3.5" />
@@ -169,13 +184,28 @@ export const MinecraftAudioPanel: React.FC = () => {
             <Row
               icon={<Music2 className="w-3.5 h-3.5" />}
               label="Soundtrack"
-              hint={hasModMusic ? 'Overworld ambient track' : 'Overworld ambient synth'}
+              hint={
+                hasModMusic
+                  ? isFireplace
+                    ? 'Hearth crackle & cozy piano'
+                    : 'Overworld ambient track'
+                  : 'Ambient synth track'
+              }
+              accent={accent}
+              hintColor={mutedText}
             >
-              <BlockToggle on={settings.music} onChange={setMusic} label="Toggle Minecraft soundtrack" />
+              <BlockToggle
+                on={settings.music}
+                onChange={setMusic}
+                label="Toggle Minecraft soundtrack"
+                accent={accent}
+                accentBg={accentBg}
+                offBorder={borderCol}
+              />
             </Row>
 
             <div className="flex items-center gap-2 pb-2.5">
-              <VolumeIcon className="w-3.5 h-3.5 shrink-0 text-[#8ba68e]" />
+              <VolumeIcon className="w-3.5 h-3.5 shrink-0" style={{ color: mutedText }} />
               <input
                 type="range"
                 min={0}
@@ -185,34 +215,58 @@ export const MinecraftAudioPanel: React.FC = () => {
                 onChange={(e) => setVolume(parseFloat(e.target.value))}
                 data-no-sfx="true"
                 aria-label="Minecraft master volume"
-                className="w-full h-1.5 appearance-none cursor-pointer bg-[#2a3b2c]"
-                style={{ accentColor: EMERALD, borderRadius: 2 }}
+                className="w-full h-1.5 appearance-none cursor-pointer"
+                style={{
+                  accentColor: accent,
+                  backgroundColor: dividerCol,
+                  borderRadius: 2,
+                }}
               />
-              <span className="text-[10px] font-mono w-7 text-right shrink-0 text-[#a5bfa7]">
+              <span className="text-[10px] font-mono w-7 text-right shrink-0" style={{ color: mutedText }}>
                 {Math.round(settings.volume * 100)}
               </span>
             </div>
 
-            <div className="h-px w-full bg-[#2a3d2d]" />
+            <div className="h-px w-full" style={{ backgroundColor: dividerCol }} />
 
             <Row
               icon={<Power className="w-3.5 h-3.5" />}
               label="Sound effects"
-              hint={hasModSfx ? 'Block tactile clicks' : 'Built-in SFX'}
+              hint={
+                hasModSfx
+                  ? isFireplace
+                    ? 'Oakwood & hearth clicks'
+                    : 'Block tactile clicks'
+                  : 'Built-in SFX'
+              }
+              accent={accent}
+              hintColor={mutedText}
             >
-              <BlockToggle on={settings.sfx} onChange={setSfx} label="Toggle Minecraft SFX" />
+              <BlockToggle
+                on={settings.sfx}
+                onChange={setSfx}
+                label="Toggle Minecraft SFX"
+                accent={accent}
+                accentBg={accentBg}
+                offBorder={borderCol}
+              />
             </Row>
             <Row
               icon={<MousePointer2 className="w-3.5 h-3.5" />}
               label="Hover clicks"
               hint="on button focus"
               dimmed={!settings.sfx}
+              accent={accent}
+              hintColor={mutedText}
             >
               <BlockToggle
                 on={settings.hover}
                 onChange={setHover}
                 disabled={!settings.sfx}
                 label="Toggle hover sounds"
+                accent={accent}
+                accentBg={accentBg}
+                offBorder={borderCol}
               />
             </Row>
             <Row
@@ -220,24 +274,39 @@ export const MinecraftAudioPanel: React.FC = () => {
               label="Keystrokes"
               hint="scratchpad & inputs"
               dimmed={!settings.sfx}
+              accent={accent}
+              hintColor={mutedText}
             >
               <BlockToggle
                 on={settings.typing}
                 onChange={setTyping}
                 disabled={!settings.sfx}
                 label="Toggle typing sounds"
+                accent={accent}
+                accentBg={accentBg}
+                offBorder={borderCol}
               />
             </Row>
 
-            <div className="h-px w-full bg-[#2a3d2d]" />
+            <div className="h-px w-full" style={{ backgroundColor: dividerCol }} />
 
-            <Row icon={<Film className="w-3.5 h-3.5" />} label="Backdrop" hint="Sky or mod media">
+            <Row
+              icon={<Film className="w-3.5 h-3.5" />}
+              label="Backdrop"
+              hint={isFireplace ? 'Hearth or cabin' : 'Sky or mod media'}
+              accent={accent}
+              hintColor={mutedText}
+            >
               <div className="flex shrink-0">
                 {(
                   [
                     { id: 'live', label: 'Mod', icon: <Film className="w-3 h-3" /> },
                     { id: 'still', label: 'Still', icon: <ImageIcon className="w-3 h-3" /> },
-                    { id: 'voxel', label: 'Sky', icon: <Sparkles className="w-3 h-3" /> },
+                    {
+                      id: 'voxel',
+                      label: isFireplace ? 'Hearth' : 'Sky',
+                      icon: <Sparkles className="w-3 h-3" />,
+                    },
                   ] as const
                 ).map((opt) => {
                   const active = wallpaper === opt.id;
@@ -250,9 +319,9 @@ export const MinecraftAudioPanel: React.FC = () => {
                       aria-pressed={active}
                       className="flex items-center gap-1 px-1.5 py-1 text-[9px] font-bold uppercase tracking-wider transition-colors cursor-pointer"
                       style={{
-                        color: active ? '#081408' : '#9eb8a0',
-                        backgroundColor: active ? EMERALD : '#141d15',
-                        border: `1px solid ${active ? EMERALD : '#364d38'}`,
+                        color: active ? '#140b04' : mutedText,
+                        backgroundColor: active ? accent : isFireplace ? '#1c120b' : '#141d15',
+                        border: `1px solid ${active ? accent : dividerCol}`,
                       }}
                     >
                       {opt.icon}
@@ -266,11 +335,13 @@ export const MinecraftAudioPanel: React.FC = () => {
 
           <div
             className="px-3 py-2 border-t text-[10px] leading-relaxed"
-            style={{ borderColor: '#2d4430', color: '#8ba68e' }}
+            style={{ borderColor: dividerCol, color: mutedText }}
           >
             {blocked
-              ? 'Click anywhere on the page to start the Minecraft soundtrack.'
-              : 'Minecraft GX mod bundled in repo · Overworld backdrop & block audio.'}
+              ? `Click anywhere on the page to start the ${isFireplace ? 'Minecraft Fireplace' : 'Minecraft'} soundtrack.`
+              : isFireplace
+                ? 'Minecraft Fireplace GX mod bundled in repo · Sleeping fox hearth & crackle audio.'
+                : 'Minecraft GX mod bundled in repo · Overworld backdrop & block audio.'}
           </div>
         </div>
       ) : (
@@ -280,21 +351,21 @@ export const MinecraftAudioPanel: React.FC = () => {
           data-no-sfx="true"
           className="flex items-center gap-2 px-3 py-1.5 text-[11px] font-bold tracking-wider uppercase border-2 shadow-xl transition-transform hover:scale-[1.03] cursor-pointer"
           style={{
-            backgroundColor: PANEL,
-            borderColor: '#48734c',
-            color: '#d9fad5',
+            backgroundColor: panelBg,
+            borderColor: borderCol,
+            color: titleText,
             borderRadius: 5,
             boxShadow:
               'inset 1px 1px 0 rgba(255,255,255,0.12), inset -1px -1px 0 rgba(0,0,0,0.5), 0 8px 20px rgba(0,0,0,0.5)',
           }}
           title="Minecraft audio & wallpaper controls"
         >
-          <AudioLines className="w-3.5 h-3.5" style={{ color: EMERALD }} />
-          <span>Minecraft</span>
+          <AudioLines className="w-3.5 h-3.5" style={{ color: accent }} />
+          <span>{isFireplace ? 'Minecraft Fireplace' : 'Minecraft'}</span>
           <span
             className="w-2 h-2"
             style={{
-              backgroundColor: isPlaying ? EMERALD : blocked ? REDSTONE : '#6f8772',
+              backgroundColor: isPlaying ? accent : blocked ? REDSTONE : mutedText,
               borderRadius: 1,
             }}
           />

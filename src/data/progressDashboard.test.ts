@@ -502,6 +502,62 @@ test('computeDayStreak stays gray until today plan finishes, then lights up and 
   assert.ok(pickB.src.endsWith('.gif'));
 });
 
+test('computeDayStreak treats Sunday as a scheduled rest day so missing Sunday continues active streaks', () => {
+  const fri = new Date(2026, 11, 11, 9, 0, 0); // 2026-12-11 (Friday)
+  const sat = new Date(2026, 11, 12, 9, 0, 0); // 2026-12-12 (Saturday)
+  const sun = new Date(2026, 11, 13, 9, 0, 0); // 2026-12-13 (Sunday — rest day)
+  const mon = new Date(2026, 11, 14, 9, 0, 0); // 2026-12-14 (Monday)
+
+  let store = emptyStore();
+  const curriculum = resolveCurriculum(store, false);
+  const mstcSet = setsForTopic('ut-mstc', curriculum.sets)[0];
+
+  store = setItemCount(store, mstcSet, 20, fri);
+  store = toggleAnswered(store, mstcSet, 1, fri);
+  store = toggleAnswered(store, mstcSet, 2, sat);
+
+  // On Sunday with 0 solves: isRestDay is true and the 2-day Fri+Sat streak remains intact
+  const restingSunday = computeDayStreak(store, curriculum.topics, curriculum.sets, sun);
+  assert.equal(restingSunday.isRestDay, true);
+  assert.equal(restingSunday.finishedToday, false);
+  assert.equal(restingSunday.streakDays, 2);
+
+  // On Monday morning after resting on Sunday: streak still continues at 2 before Monday solves
+  const mondayStart = computeDayStreak(store, curriculum.topics, curriculum.sets, mon);
+  assert.equal(mondayStart.isRestDay, false);
+  assert.equal(mondayStart.finishedToday, false);
+  assert.equal(mondayStart.streakDays, 2);
+
+  // Finishing Monday advances the bridged streak from 2 to 3
+  store = toggleAnswered(store, mstcSet, 3, mon);
+  const mondayDone = computeDayStreak(store, curriculum.topics, curriculum.sets, mon);
+  assert.equal(mondayDone.finishedToday, true);
+  assert.equal(mondayDone.streakDays, 3);
+
+  // Studying on Sunday still earns +1 when completed
+  let sundayStudyStore = emptyStore();
+  sundayStudyStore = setItemCount(sundayStudyStore, mstcSet, 20, fri);
+  sundayStudyStore = toggleAnswered(sundayStudyStore, mstcSet, 1, fri);
+  sundayStudyStore = toggleAnswered(sundayStudyStore, mstcSet, 2, sat);
+  sundayStudyStore = toggleAnswered(sundayStudyStore, mstcSet, 3, sun);
+  const studiedSunday = computeDayStreak(sundayStudyStore, curriculum.topics, curriculum.sets, sun);
+  assert.equal(studiedSunday.isRestDay, true);
+  assert.equal(studiedSunday.finishedToday, true);
+  assert.equal(studiedSunday.streakDays, 3);
+  const mondayAfterStudiedSunday = computeDayStreak(sundayStudyStore, curriculum.topics, curriculum.sets, mon);
+  assert.equal(mondayAfterStudiedSunday.streakDays, 3);
+
+  // Missing a regular weekday (Saturday) before Sunday still breaks the streak
+  let brokenSatStore = emptyStore();
+  brokenSatStore = setItemCount(brokenSatStore, mstcSet, 20, fri);
+  brokenSatStore = toggleAnswered(brokenSatStore, mstcSet, 1, fri);
+  const sundayAfterMissedSat = computeDayStreak(brokenSatStore, curriculum.topics, curriculum.sets, sun);
+  assert.equal(sundayAfterMissedSat.isRestDay, true);
+  assert.equal(sundayAfterMissedSat.streakDays, 0);
+  const mondayAfterMissedSat = computeDayStreak(brokenSatStore, curriculum.topics, curriculum.sets, mon);
+  assert.equal(mondayAfterMissedSat.streakDays, 0);
+});
+
 test('computeDailyTrend hides excluded probsets and restores their full history when re-included without altering overall totals', () => {
   const day1 = new Date(2026, 11, 4, 10, 0, 0); // 2026-12-04
   const day2 = new Date(2026, 11, 5, 10, 0, 0); // 2026-12-05 (today)
