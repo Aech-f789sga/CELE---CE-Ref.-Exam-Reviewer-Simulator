@@ -14,6 +14,7 @@ import {
   registerWithEmailPassword as fbRegisterWithEmailPassword,
   updateUsernameWithWeeklyLimit,
   getUsernameChangeCooldown,
+  FIREBASE_CONFIG_INFO,
 } from '../services/firebase';
 
 interface AuthContextValue {
@@ -117,7 +118,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         // Formulate friendly error explanation
         let msg = `Google Sign-In popup could not complete (${res.errorCode}).`;
         if (res.errorCode.includes('unauthorized-domain')) {
-          msg = `This preview domain is not listed in the Firebase Auth Authorized Domains whitelist (${res.errorCode}).`;
+          const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+          msg = `Domain "${host}" is not listed in the Firebase Auth Authorized Domains whitelist for project "${FIREBASE_CONFIG_INFO.projectId}" (${res.errorCode}).`;
         } else if (res.errorCode.includes('popup-closed')) {
           msg = 'The sign-in popup was closed before completing authentication.';
         } else if (res.errorCode.includes('cancelled')) {
