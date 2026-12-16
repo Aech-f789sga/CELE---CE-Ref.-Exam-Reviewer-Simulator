@@ -54,22 +54,13 @@
  *                   is the booklet's own footer grouping.
  *   RCD ........... same series, "[REINFORCED CONCRETE DESIGN]" practice set,
  *                   251 printed items across six sections, ending with a printed
- *                   "--- END ---". Keyed: the printed key (items 1–251) is
- *                   encoded in `topicBanksRcd.ts`, so all six topics are
- *                   scored. The updated booklet also filled in item 68's
- *                   options, which the first printing had left blank, so the
- *                   bank holds all 251. Every item hangs off one of 71 numbered
+ *                   "--- END ---". **No key has been supplied**, so all six
+ *                   topics carry `keyPending`: a drill opens and runs but
+ *                   nothing is scored. Item 68 is omitted because the booklet
+ *                   prints its four option letters with nothing after them, so
+ *                   the bank holds 250. Every item hangs off one of 71 numbered
  *                   "Situation" blocks, each reproduced as a panel cut from its
  *                   page. Filed under PSAD, the booklet's own running foot.
- *   Soil Mech ..... same series, "[SOIL MECHANICS]" practice set, 106 items
- *                   across six printed sections, ending with a printed
- *                   "--- END ---". The supplied booklet carries no answer key,
- *                   so all six topics are `keyPending` and nothing is scored
- *                   yet; the items themselves are transcribed in full. Every
- *                   item hangs off one of 42 numbered "Situation" blocks and
- *                   18 of those print a table or drawing, reproduced as crops
- *                   in `public/images/soil/`. Filed under HPGE, which is the
- *                   booklet's own running foot.
  *
  * ## Adaptive draws
  *
@@ -162,14 +153,6 @@ import {
   RCD_FOOTING,
   RCD_PRESTRESS,
 } from './topicBanksRcd';
-import {
-  SOIL_PARAMETERS,
-  SOIL_ATTERBERG,
-  SOIL_CLASSIFICATION,
-  SOIL_PERMEABILITY,
-  SOIL_AQUIFER,
-  SOIL_FLOWNETS,
-} from './topicBanksSoil';
 
 export type TopicSubject =
   | 'BasicMath'
@@ -182,8 +165,7 @@ export type TopicSubject =
   | 'ProbStat'
   | 'Eco'
   | 'Theory'
-  | 'Rcd'
-  | 'Soil';
+  | 'Rcd';
 
 export interface TopicSubjectMeta {
   id: TopicSubject;
@@ -234,11 +216,6 @@ export const TOPIC_SUBJECTS: TopicSubjectMeta[] = [
     id: 'Rcd',
     name: 'Reinforced Concrete Design',
     blurb: 'Frame analysis · Cracking · Flexure & shear · Columns · Footings · Prestress',
-  },
-  {
-    id: 'Soil',
-    name: 'Soil Mechanics',
-    blurb: 'Soil parameters · Atterberg limits · Classification · Permeability · Aquifers · Flow nets',
   },
 ];
 
@@ -324,23 +301,13 @@ export const TOPICS: TopicDef[] = [
   { id: 'tos-il-trusses', subject: 'Theory', name: 'Influence Line for Trusses', boardArea: 'PSAD' },
   { id: 'tos-abs-max', subject: 'Theory', name: 'Absolute Maximum Response', boardArea: 'PSAD' },
   { id: 'tos-indeterminate', subject: 'Theory', name: 'Indeterminate Structures', boardArea: 'PSAD' },
-  { id: 'rcd-load', subject: 'Rcd', name: 'Load Computation & Frame Analysis', boardArea: 'PSAD' },
-  { id: 'rcd-cracking', subject: 'Rcd', name: 'Cracking Moment', boardArea: 'PSAD' },
-  { id: 'rcd-flexure', subject: 'Rcd', name: 'Flexure & Shear in Beams', boardArea: 'PSAD' },
-  { id: 'rcd-column', subject: 'Rcd', name: 'Reinforced Concrete Column', boardArea: 'PSAD' },
-  { id: 'rcd-footing', subject: 'Rcd', name: 'Footing & Pile Cap', boardArea: 'PSAD' },
-  { id: 'rcd-prestress', subject: 'Rcd', name: 'Prestressed Concrete Design', boardArea: 'PSAD' },
-  /*
-   * Soil Mechanics: transcribed in full (106 items, 42 situations) but the
-   * supplied booklet prints no answer key, so all six topics stay pending
-   * until one arrives. See `topicBanksSoil.ts`.
-   */
-  { id: 'soil-parameters', subject: 'Soil', name: 'Soil Parameters', boardArea: 'HPGE', keyPending: true },
-  { id: 'soil-atterberg', subject: 'Soil', name: 'Atterberg Limit', boardArea: 'HPGE', keyPending: true },
-  { id: 'soil-classification', subject: 'Soil', name: 'Soil Classification', boardArea: 'HPGE', keyPending: true },
-  { id: 'soil-permeability', subject: 'Soil', name: 'Permeability', boardArea: 'HPGE', keyPending: true },
-  { id: 'soil-aquifer', subject: 'Soil', name: 'Aquifer', boardArea: 'HPGE', keyPending: true },
-  { id: 'soil-flownets', subject: 'Soil', name: 'Flow Nets', boardArea: 'HPGE', keyPending: true },
+  // No key has been supplied for the RCD booklet yet, so all six are pending.
+  { id: 'rcd-load', subject: 'Rcd', name: 'Load Computation & Frame Analysis', boardArea: 'PSAD', keyPending: true },
+  { id: 'rcd-cracking', subject: 'Rcd', name: 'Cracking Moment', boardArea: 'PSAD', keyPending: true },
+  { id: 'rcd-flexure', subject: 'Rcd', name: 'Flexure & Shear in Beams', boardArea: 'PSAD', keyPending: true },
+  { id: 'rcd-column', subject: 'Rcd', name: 'Reinforced Concrete Column', boardArea: 'PSAD', keyPending: true },
+  { id: 'rcd-footing', subject: 'Rcd', name: 'Footing & Pile Cap', boardArea: 'PSAD', keyPending: true },
+  { id: 'rcd-prestress', subject: 'Rcd', name: 'Prestressed Concrete Design', boardArea: 'PSAD', keyPending: true },
 ];
 
 const TOPIC_DEF_BY_ID = new Map(TOPICS.map((t) => [t.id, t]));
@@ -439,12 +406,6 @@ export const TOPIC_QUESTIONS: TopicQuestion[] = [
   ...RCD_COLUMN,
   ...RCD_FOOTING,
   ...RCD_PRESTRESS,
-  ...SOIL_PARAMETERS,
-  ...SOIL_ATTERBERG,
-  ...SOIL_CLASSIFICATION,
-  ...SOIL_PERMEABILITY,
-  ...SOIL_AQUIFER,
-  ...SOIL_FLOWNETS,
 ];
 
 /** How many items each topic currently holds. */

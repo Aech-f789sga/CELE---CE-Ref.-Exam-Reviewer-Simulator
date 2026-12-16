@@ -14,9 +14,9 @@
  * the engine (what to reveal), the results screen (what to report), the submit
  * handler (what to save) and the leaderboards (what to rank).
  *
- * Every key has since been supplied and encoded — including Reinforced Concrete
- * Design, the last one outstanding — so every item is scorable and the
- * mechanism is idle. It stays because a future booklet may arrive unkeyed.
+ * Both keys have since been supplied and encoded, so those items are now
+ * scorable and the mechanism is idle for them. Physics is the set still running
+ * on it.
  *
  * Encoding a key is the entire migration: setting `correctAnswer` and deleting
  * `keyPending` from the bank is enough, because every caller goes back to

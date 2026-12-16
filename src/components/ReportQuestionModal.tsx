@@ -53,10 +53,7 @@ export function ReportQuestionModal({ question, mode, subject, year, month, sour
   const [reason, setReason] = useState<QuestionReportReason | null>(null);
   const [note, setNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [filedResult, setFiledResult] = useState<{
-    syncTarget: 'cloud' | 'local-only';
-    syncError?: string;
-  } | null>(null);
+  const [filed, setFiled] = useState(false);
   const panelRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -80,7 +77,7 @@ export function ReportQuestionModal({ question, mode, subject, year, month, sour
     if (!reason || submitting) return;
     setSubmitting(true);
     try {
-      const res = await submitQuestionReport({
+      await submitQuestionReport({
         questionId: question.id,
         itemNumber: question.number,
         questionText: question.text,
@@ -102,10 +99,7 @@ export function ReportQuestionModal({ question, mode, subject, year, month, sour
         reporterName: profile?.displayName || user?.displayName || user?.email || 'Signed-in reviewee',
         reporterEmail: profile?.email || user?.email,
       });
-      setFiledResult({
-        syncTarget: res.syncTarget,
-        syncError: res.syncError,
-      });
+      setFiled(true);
     } finally {
       setSubmitting(false);
     }
@@ -150,30 +144,14 @@ export function ReportQuestionModal({ question, mode, subject, year, month, sour
           </button>
         </div>
 
-        {filedResult ? (
+        {filed ? (
           <div className="px-5 py-7 text-center sm:px-6">
-            {filedResult.syncTarget === 'cloud' ? (
-              <>
-                <CheckCircle2 className="mx-auto h-9 w-9 text-emerald-400" />
-                <h3 className="mt-3 font-arnie text-base font-bold text-white">Report filed</h3>
-                <p className="mx-auto mt-1.5 max-w-sm text-[12px] leading-relaxed text-slate-400">
-                  The item went to the admin with its text, choices and the keyed answer attached, so
-                  there is nothing else to describe. You can keep answering — this sitting is untouched.
-                </p>
-              </>
-            ) : (
-              <>
-                <AlertTriangle className="mx-auto h-9 w-9 text-amber-400" />
-                <h3 className="mt-3 font-arnie text-base font-bold text-white">
-                  Saved on this browser only
-                </h3>
-                <p className="mx-auto mt-1.5 max-w-sm text-[12px] leading-relaxed text-slate-400">
-                  Could not sync to Cloud Firestore ({filedResult.syncError || 'unavailable'}). The
-                  report is saved locally on this browser, but won&apos;t appear on other admin
-                  devices until Firestore is reachable.
-                </p>
-              </>
-            )}
+            <CheckCircle2 className="mx-auto h-9 w-9 text-emerald-400" />
+            <h3 className="mt-3 font-arnie text-base font-bold text-white">Report filed</h3>
+            <p className="mx-auto mt-1.5 max-w-sm text-[12px] leading-relaxed text-slate-400">
+              The item went to the admin with its text, choices and the keyed answer attached, so
+              there is nothing else to describe. You can keep answering — this sitting is untouched.
+            </p>
             <button
               type="button"
               onClick={onClose}

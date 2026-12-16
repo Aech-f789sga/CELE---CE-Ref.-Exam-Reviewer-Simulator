@@ -1,7 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync } from 'node:fs';
-import path from 'node:path';
 import {
   TOPICS,
   TOPIC_QUESTIONS,
@@ -12,7 +10,6 @@ import {
 } from './topicBanks';
 import { ECO_KEY } from './topicBanksEco';
 import { PS_KEY } from './topicBanksProbStat';
-import { RCD_KEY } from './topicBanksRcd';
 import { TOS_KEY } from './topicBanksTheory';
 import {
   ARENA_SKILLS,
@@ -59,7 +56,7 @@ import { APPRAISAL_DURATION_MS, createInitialArenaBattleState } from '../service
 import type { ArenaBattleState, SkillEffectType, SkillRarity } from './arenaTypes';
 
 test('topicBanks: every topic has keyed or pending items and drill planning sums cleanly', () => {
-  assert.equal(TOPICS.length, 69);
+  assert.equal(TOPICS.length, 63);
   for (const topic of TOPICS) {
     assert.ok(topicCount(topic.id) > 0, `Topic ${topic.id} should have items`);
   }
@@ -104,8 +101,7 @@ test('topicBanks: no subject has lost items against its transcribed booklet', ()
     ProbStat: 111,
     Eco: 85,
     Theory: 154,
-    Rcd: 251,
-    Soil: 106,
+    Rcd: 250,
   };
 
   for (const subject of TOPIC_SUBJECTS) {
@@ -120,37 +116,34 @@ test('topicBanks: no subject has lost items against its transcribed booklet', ()
   }
 });
 
-test('topicBanks: printed answer keys are complete for every keyed topic bank', () => {
+test('topicBanks: printed answer keys are complete, and RCD is the only bank still pending', () => {
   assert.equal(ECO_KEY.length, 85);
   assert.equal(TOS_KEY.length, 154);
   assert.equal(PS_KEY.length, 111);
-  assert.equal(RCD_KEY.length, 251);
 
-  for (const key of [ECO_KEY, TOS_KEY, PS_KEY, RCD_KEY]) {
+  for (const key of [ECO_KEY, TOS_KEY, PS_KEY]) {
     for (const letter of key) {
       assert.ok(['A', 'B', 'C', 'D'].includes(letter), `Unexpected answer letter "${letter}"`);
     }
   }
 
-  // Every bank but Soil Mechanics is keyed. Soil Mechanics arrived without a
-  // printed key, so it is the one subject whose topics and items must still be
-  // pending — and whose placeholder answer must never be trusted.
-  const PENDING_SUBJECTS = new Set(['Soil']);
+  // Reinforced Concrete Design is the one bank still waiting on its key; every
+  // other subject must be scorable.
   for (const topic of TOPICS) {
-    const pending = PENDING_SUBJECTS.has(topic.subject);
-    assert.equal(Boolean(topic.keyPending), pending, `Topic ${topic.id} keyPending state`);
+    const expected = topic.subject === 'Rcd';
+    assert.equal(Boolean(topic.keyPending), expected, `Topic ${topic.id} keyPending state`);
   }
 
   const byId = new Map(TOPIC_QUESTIONS.map((q) => [q.id, q]));
   for (const q of TOPIC_QUESTIONS) {
-    const pending = (q.topicId ?? '').startsWith('soil-');
-    assert.equal(Boolean(q.keyPending), pending, `Question ${q.id} keyPending state`);
+    const expected = q.id.startsWith('rcd-');
+    assert.equal(Boolean(q.keyPending), expected, `Question ${q.id} keyPending state`);
     assert.ok(['A', 'B', 'C', 'D'].includes(q.correctAnswer), `Invalid correctAnswer on ${q.id}`);
   }
 
-  // The RCD set is transcribed in full and keyed: 251 items over 71 situations.
+  // The RCD set is transcribed in full but unkeyed: 250 items over 71 situations.
   const rcd = TOPIC_QUESTIONS.filter((q) => q.id.startsWith('rcd-'));
-  assert.equal(rcd.length, 251);
+  assert.equal(rcd.length, 250);
 
   const situations = [...new Set(rcd.map((q) => q.situation))]
     .filter((n): n is number => typeof n === 'number')
@@ -195,115 +188,6 @@ test('topicBanks: printed answer keys are complete for every keyed topic bank', 
   assert.equal(byId.get('ps-050')?.correctAnswer, 'B');
   assert.equal(byId.get('ps-101')?.correctAnswer, 'B');
   assert.equal(byId.get('ps-111')?.correctAnswer, 'B');
-
-  // Reinforced Concrete Design, against the printed "Answer Key RCD" (1–251).
-  assert.equal(byId.get('rcd-001')?.correctAnswer, 'D');
-  assert.equal(byId.get('rcd-050')?.correctAnswer, 'D');
-  assert.equal(byId.get('rcd-068')?.correctAnswer, 'A');
-  assert.equal(byId.get('rcd-100')?.correctAnswer, 'B');
-  assert.equal(byId.get('rcd-150')?.correctAnswer, 'B');
-  assert.equal(byId.get('rcd-200')?.correctAnswer, 'D');
-  assert.equal(byId.get('rcd-251')?.correctAnswer, 'B');
-
-  // Item 68 was blank in the first printing; the updated booklet supplies the
-  // option values, so it is back in the bank with its four choices.
-  assert.deepEqual(
-    byId.get('rcd-068')?.options.map((o) => o.text),
-    ['331', '368', '314', '349']
-  );
-});
-
-/**
- * Soil Mechanics is the one transcribed booklet whose key has not arrived, so
- * it is checked against the booklet's structure rather than against answers:
- * 106 items straight through, 42 situations, and a crop for each situation
- * whose page prints a table or a drawing — every crop present on disk.
- */
-test('topicBanks: Soil Mechanics is transcribed in full, pending its printed key', () => {
-  const soil = TOPIC_QUESTIONS.filter((q) => q.id.startsWith('soil-'));
-  assert.equal(soil.length, 106);
-  assert.deepEqual(
-    soil.map((q) => q.number),
-    Array.from({ length: 106 }, (_, i) => i + 1),
-    'Soil items must run 1–106 with no gap or repeat'
-  );
-
-  const situations = [...new Set(soil.map((q) => q.situation))]
-    .filter((n): n is number => typeof n === 'number')
-    .sort((a, b) => a - b);
-  assert.deepEqual(
-    situations,
-    Array.from({ length: 42 }, (_, i) => i + 1),
-    'Soil situations must run 1–42'
-  );
-
-  // The six printed sections, and the items each one holds.
-  const sectionCounts: Record<string, number> = {
-    'soil-parameters': 40,
-    'soil-atterberg': 10,
-    'soil-classification': 12,
-    'soil-permeability': 32,
-    'soil-aquifer': 8,
-    'soil-flownets': 4,
-  };
-  for (const [topicId, count] of Object.entries(sectionCounts)) {
-    assert.equal(topicCount(topicId), count, `${topicId} item count`);
-  }
-  assert.equal(TOPICS.filter((t) => t.subject === 'Soil').length, 6);
-  assert.equal(TOPIC_SUBJECTS.some((s) => s.id === 'Soil' && s.name === 'Soil Mechanics'), true);
-
-  // The crop each figured situation renders, in printed order. The two pasted
-  // reference panels repeat across the situations that are answered from them.
-  const expectedFigures: Record<number, string[]> = {
-    9: ['sit-09'],
-    16: ['sit-16'],
-    17: ['sit-17'],
-    18: ['sit-18'],
-    19: ['sit-19'],
-    20: ['sit-20', 'ref-aashto'],
-    21: ['ref-aashto'],
-    22: ['sit-22', 'ref-uscs'],
-    23: ['sit-23', 'ref-uscs'],
-    24: ['ref-aashto', 'ref-uscs'],
-    25: ['sit-25'],
-    32: ['sit-32tab', 'sit-32fig'],
-    34: ['sit-34'],
-    35: ['sit-35'],
-    36: ['sit-36'],
-    40: ['sit-40'],
-    41: ['sit-41'],
-    42: ['sit-42'],
-  };
-  assert.equal(Object.keys(expectedFigures).length, 18, 'figured situations');
-  assert.equal(situations.length - Object.keys(expectedFigures).length, 24, 'text-only situations');
-
-  const seenFiles = new Set<string>();
-  for (const q of soil) {
-    const shared = q.situationText ?? '';
-    assert.ok(shared.length > 20, `Question ${q.id} carries no situation text`);
-    assert.ok(q.text.startsWith(shared), `Question ${q.id} does not repeat its situation wording`);
-    assert.equal(q.options.length, 4, `Question ${q.id} option count`);
-    assert.equal(q.keyPending, true, `Question ${q.id} must stay pending until the key arrives`);
-    assert.equal(q.solution.finalAnswer, '', `Question ${q.id} invents an answer`);
-
-    const files = q.situation === undefined ? undefined : expectedFigures[q.situation];
-    if (files) {
-      for (const name of files) {
-        assert.ok(
-          (q.figureSvg ?? '').includes(`/images/soil/${name}.jpg`),
-          `Question ${q.id} is missing its ${name} crop`
-        );
-        seenFiles.add(name);
-      }
-    } else {
-      assert.equal(q.figureSvg, undefined, `Situation ${q.situation} prints no figure but carries one`);
-    }
-  }
-
-  // Every crop the bank points at is a real file on disk, and no crop is orphaned.
-  const imageDir = path.resolve(process.cwd(), 'public', 'images', 'soil');
-  const onDisk = readdirSync(imageDir).filter((f) => f.endsWith('.jpg')).map((f) => f.replace(/\.jpg$/, ''));
-  assert.deepEqual([...seenFiles].sort(), [...onDisk].sort());
 });
 
 test('arenaCatalog: over 100 skills per rarity, strictly increasing SP cost by rarity, no duplicate clones, and level-based scaling', () => {

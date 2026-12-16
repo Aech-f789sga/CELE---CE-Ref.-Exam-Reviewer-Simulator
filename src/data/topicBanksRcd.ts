@@ -10,10 +10,10 @@
  *
  * ## Key status
  *
- * **Keyed.** The printed answer key (items 1–251, two pages) is encoded in
- * `RCD_KEY` below, so every item is scorable. The updated booklet also filled
- * in item 68's four option values, which the first printing had left blank —
- * see the editorial notes.
+ * **No key.** The booklet prints none, and none was supplied, so every item
+ * carries `keyPending: true` and nothing here is scorable: a drill opens, runs
+ * and records no score. `correctAnswer` is the `'A'` placeholder the engine
+ * ignores while `keyPending` is set — see `data/grading.ts`.
  *
  * ## Sections
  *
@@ -54,10 +54,9 @@
  *
  * ## Editorial notes
  *
- * - Item 68 was blank in the first printing: the booklet showed its four option
- *   letters with nothing after them. The updated booklet supplies the values
- *   (331, 368, 314, 349), so the item is restored and the numbering runs 1–251
- *   (251 items). The printed key also carries an answer for 68 (A).
+ * - Item 68 is **omitted**. The booklet prints its four option letters with
+ *   nothing after them, so there is no question to ask; the numbering therefore
+ *   runs 1–67, 69–251 (250 items).
  * - Items 176 and 177 are printed above Situation 50's heading, on the page
  *   that carries its interaction diagram; they are filed with Situation 50.
  * - Subscripts are flattened (`M_BA`, `M_DL`) and square roots are written with
@@ -682,42 +681,6 @@ function rcdFigure(situation: number): string | undefined {
 }
 
 /**
- * The printed answer key, items 1–251, two pages at five columns each.
- *
- * Indexed by item number minus one, so `RCD_KEY[67]` is item 68 — the item the
- * first printing omitted and the updated booklet supplies. The key covers
- * 1–251 with no gaps.
- */
-export const RCD_KEY: string[] = [
-  'D', 'B', 'A', 'C', 'A', 'A', 'A', 'D', 'A', 'D',
-  'B', 'C', 'B', 'D', 'A', 'A', 'C', 'D', 'B', 'B',
-  'A', 'B', 'C', 'B', 'B', 'A', 'A', 'D', 'D', 'A',
-  'D', 'A', 'B', 'B', 'A', 'A', 'A', 'D', 'B', 'B',
-  'A', 'C', 'D', 'B', 'A', 'D', 'B', 'A', 'D', 'D',
-  'B', 'D', 'B', 'C', 'A', 'D', 'A', 'C', 'A', 'A',
-  'C', 'C', 'B', 'D', 'C', 'A', 'A', 'A', 'B', 'B',
-  'A', 'C', 'A', 'D', 'D', 'D', 'D', 'D', 'A', 'B',
-  'A', 'B', 'C', 'C', 'C', 'A', 'D', 'A', 'B', 'C',
-  'A', 'C', 'B', 'D', 'C', 'B', 'B', 'B', 'D', 'B',
-  'D', 'B', 'C', 'A', 'C', 'A', 'B', 'D', 'B', 'A',
-  'C', 'B', 'B', 'A', 'B', 'C', 'B', 'C', 'A', 'B',
-  'A', 'C', 'D', 'B', 'D', 'D', 'B', 'A', 'A', 'C',
-  'B', 'B', 'D', 'C', 'B', 'A', 'A', 'A', 'A', 'D',
-  'B', 'C', 'C', 'B', 'D', 'B', 'D', 'D', 'A', 'B',
-  'C', 'B', 'C', 'D', 'C', 'B', 'A', 'A', 'C', 'A',
-  'D', 'B', 'B', 'B', 'B', 'D', 'A', 'A', 'C', 'B',
-  'C', 'D', 'D', 'B', 'A', 'A', 'B', 'C', 'A', 'C',
-  'D', 'A', 'C', 'B', 'B', 'C', 'C', 'D', 'B', 'B',
-  'A', 'D', 'C', 'B', 'B', 'C', 'B', 'B', 'D', 'D',
-  'B', 'A', 'B', 'A', 'D', 'B', 'A', 'A', 'D', 'A',
-  'C', 'B', 'A', 'C', 'B', 'B', 'B', 'D', 'C', 'B',
-  'C', 'B', 'C', 'C', 'C', 'B', 'A', 'A', 'A', 'B',
-  'B', 'D', 'B', 'C', 'B', 'D', 'A', 'A', 'D', 'B',
-  'A', 'C', 'A', 'A', 'D', 'A', 'B', 'B', 'B', 'B',
-  'B',
-];
-
-/**
  * `opts` holds the four printed option texts in printed order.
  *
  * `page` is the booklet page the item is printed on, so a learner can find it.
@@ -748,16 +711,16 @@ function rcdItem(topicId: string, category: string) {
     situationText: SITUATION_TEXT[situation].join('\n'),
     options: opts.map((t, i) => ({ label: 'ABCD'[i] as 'A', text: t })),
     /*
-     * `RCD_KEY` is complete for 1–251. A new item outside that range has no
-     * key, and silently inheriting the `'A'` fallback would score it wrongly —
-     * extend the array with the printed letter first.
+     * No key was supplied for this booklet. `keyPending` is what stops the
+     * engine scoring the item; the `'A'` below is a placeholder it never reads.
      */
-    correctAnswer: (RCD_KEY[number - 1] ?? 'A') as 'A' | 'B' | 'C' | 'D',
+    correctAnswer: 'A',
+    keyPending: true,
     topicId,
     solution: {
-      summary: 'Printed key only — this booklet carries no worked solutions.',
+      summary: 'No answer key has been supplied for this booklet yet.',
       steps: [],
-      finalAnswer: RCD_KEY[number - 1] ?? '',
+      finalAnswer: '',
     },
   });
 }
@@ -979,9 +942,6 @@ export const RCD_FLEXURE: TopicQuestion[] = [
   flexure(67,
     'If f\'c = 21 MPa and normal-weight concrete is used, what is the maximum uniformly distributed load (kN/m) the beam can carry if it is used as a simple beam with 7-m span without exceeding the modulus of rupture of the concrete? Given: Modulus of rupture, fr = 0.62√f\'c',
     ['20.6', '40.4', '7.01', '18.3'], 9, 14),
-  flexure(68,
-    'The beam is reinforced with 2-28 mm tension bar at the bottom, determine the design moment capacity (kN-m) of the T-beam under ultimate stage. Given: fc\' = 21 MPa, fy = 415 MPa, cover to centroid of bar = 70 mm',
-    ['331', '368', '314', '349'], 9, 14),
   flexure(69,
     'Which of the following gives the factored moment at C in kN-m.',
     ['72.9', '65.6', '57.5', '93.1'], 9, 15),
