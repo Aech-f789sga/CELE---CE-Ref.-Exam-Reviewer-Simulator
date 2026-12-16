@@ -2,6 +2,29 @@
   "note": "Release notes shown in the update prompt and the What's new panel. Newest first. Edit this file only — src/data/changelog.ts imports it and re-fetches it from the network so a stale tab can name the build it is about to receive.",
   "releases": [
     {
+      "version": "1.33.0",
+      "date": "2026-12-17",
+      "title": "Soil Mechanics joins the topic bank",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Soil Mechanics is a new By-Topics subject. The booklet's 106 items are transcribed across the six sections it prints — Soil Parameters (1–40), Atterberg Limit (41–50), Soil Classification (51–62), Permeability (63–94), Aquifer (95–102) and Flow Nets (103–106) — and filed under HPGE, the board area the booklet's own running foot names."
+        },
+        {
+          "kind": "new",
+          "text": "All 42 \"Situation\" blocks are in. Each item repeats its situation's wording in text, so an item drilled alone still carries the data it needs, and 18 situations also render the table or drawing their page prints — 19 crops cut from the scanned pages at 300 dpi, stored in public/images/soil."
+        },
+        {
+          "kind": "content",
+          "text": "The two pasted reference panels — the AASHTO M 145 classification table and the Unified Soil Classification chart with its criteria and plasticity chart — are cropped as-is and shown with every situation answered from them (20–24), because the booklet prints each once but an item drilled alone cannot do without it."
+        },
+        {
+          "kind": "changed",
+          "text": "The supplied booklet carries no answer key, so all six Soil Mechanics topics are marked keyPending: the picker says the key is coming, the items open and keep answers, and nothing is scored until the printed key is encoded the way the RCD key was."
+        }
+      ]
+    },
+    {
       "version": "1.32.0",
       "date": "2026-12-16",
       "title": "Reinforced Concrete Design gets its answer key",
