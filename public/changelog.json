@@ -2,6 +2,21 @@
   "note": "Release notes shown in the update prompt and the What's new panel. Newest first. Edit this file only — src/data/changelog.ts imports it and re-fetches it from the network so a stale tab can name the build it is about to receive.",
   "releases": [
     {
+      "version": "1.31.2",
+      "date": "2026-12-17",
+      "title": "Back on the original Firebase project — records and progress restored",
+      "changes": [
+        {
+          "kind": "fixed",
+          "text": "The app had been pointed at a second Firebase project (and then at its named database) since 13 December, which is why the admin roster, exam history and the Progress Checker cloud backup all came up empty. The original project and its Firestore database are back in firebase-applet-config.json, so every read and write returns to where the users, attempts, study records and progress backups actually live."
+        },
+        {
+          "kind": "changed",
+          "text": "Your Progress Checker sets are kept in this browser under your account's ID. Signing in against the original project restores the same account ID, so the sets you had saved on this device reappear, and the cloud backup in userStudyRecords fills in anything from another device."
+        }
+      ]
+    },
+    {
       "version": "1.31.1",
       "date": "2026-12-16",
       "title": "Cards known Terms & Formulas included in Progress Checker Answered count",
