@@ -2,6 +2,17 @@
   "note": "Release notes shown in the update prompt and the What's new panel. Newest first. Edit this file only — src/data/changelog.ts imports it and re-fetches it from the network so a stale tab can name the build it is about to receive.",
   "releases": [
     {
+      "version": "1.33.1",
+      "date": "2026-12-17",
+      "title": "Admin records restored — back on the default Firestore database",
+      "changes": [
+        {
+          "kind": "fixed",
+          "text": "The admin section was showing an empty roster, inbox and analytics because a Firestore database ID had been added to firebase-applet-config.json, which pointed every read and write at a second, empty database. The ID is removed, so the app talks to the default database where all users, exam attempts, announcements and reports live — the records are back."
+        }
+      ]
+    },
+    {
       "version": "1.33.0",
       "date": "2026-12-17",
       "title": "Soil Mechanics joins the topic bank",
