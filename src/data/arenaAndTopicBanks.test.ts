@@ -10,6 +10,7 @@ import {
 } from './topicBanks';
 import { ECO_KEY } from './topicBanksEco';
 import { PS_KEY } from './topicBanksProbStat';
+import { RCD_KEY } from './topicBanksRcd';
 import { TOS_KEY } from './topicBanksTheory';
 import {
   ARENA_SKILLS,
@@ -101,7 +102,7 @@ test('topicBanks: no subject has lost items against its transcribed booklet', ()
     ProbStat: 111,
     Eco: 85,
     Theory: 154,
-    Rcd: 250,
+    Rcd: 251,
   };
 
   for (const subject of TOPIC_SUBJECTS) {
@@ -116,34 +117,32 @@ test('topicBanks: no subject has lost items against its transcribed booklet', ()
   }
 });
 
-test('topicBanks: printed answer keys are complete, and RCD is the only bank still pending', () => {
+test('topicBanks: printed answer keys are complete for every topic bank', () => {
   assert.equal(ECO_KEY.length, 85);
   assert.equal(TOS_KEY.length, 154);
   assert.equal(PS_KEY.length, 111);
+  assert.equal(RCD_KEY.length, 251);
 
-  for (const key of [ECO_KEY, TOS_KEY, PS_KEY]) {
+  for (const key of [ECO_KEY, TOS_KEY, PS_KEY, RCD_KEY]) {
     for (const letter of key) {
       assert.ok(['A', 'B', 'C', 'D'].includes(letter), `Unexpected answer letter "${letter}"`);
     }
   }
 
-  // Reinforced Concrete Design is the one bank still waiting on its key; every
-  // other subject must be scorable.
+  // Every bank is keyed now: no topic and no item may still be pending.
   for (const topic of TOPICS) {
-    const expected = topic.subject === 'Rcd';
-    assert.equal(Boolean(topic.keyPending), expected, `Topic ${topic.id} keyPending state`);
+    assert.equal(Boolean(topic.keyPending), false, `Topic ${topic.id} keyPending state`);
   }
 
   const byId = new Map(TOPIC_QUESTIONS.map((q) => [q.id, q]));
   for (const q of TOPIC_QUESTIONS) {
-    const expected = q.id.startsWith('rcd-');
-    assert.equal(Boolean(q.keyPending), expected, `Question ${q.id} keyPending state`);
+    assert.equal(Boolean(q.keyPending), false, `Question ${q.id} keyPending state`);
     assert.ok(['A', 'B', 'C', 'D'].includes(q.correctAnswer), `Invalid correctAnswer on ${q.id}`);
   }
 
-  // The RCD set is transcribed in full but unkeyed: 250 items over 71 situations.
+  // The RCD set is transcribed in full and keyed: 251 items over 71 situations.
   const rcd = TOPIC_QUESTIONS.filter((q) => q.id.startsWith('rcd-'));
-  assert.equal(rcd.length, 250);
+  assert.equal(rcd.length, 251);
 
   const situations = [...new Set(rcd.map((q) => q.situation))]
     .filter((n): n is number => typeof n === 'number')
@@ -188,6 +187,22 @@ test('topicBanks: printed answer keys are complete, and RCD is the only bank sti
   assert.equal(byId.get('ps-050')?.correctAnswer, 'B');
   assert.equal(byId.get('ps-101')?.correctAnswer, 'B');
   assert.equal(byId.get('ps-111')?.correctAnswer, 'B');
+
+  // Reinforced Concrete Design, against the printed "Answer Key RCD" (1–251).
+  assert.equal(byId.get('rcd-001')?.correctAnswer, 'D');
+  assert.equal(byId.get('rcd-050')?.correctAnswer, 'D');
+  assert.equal(byId.get('rcd-068')?.correctAnswer, 'A');
+  assert.equal(byId.get('rcd-100')?.correctAnswer, 'B');
+  assert.equal(byId.get('rcd-150')?.correctAnswer, 'B');
+  assert.equal(byId.get('rcd-200')?.correctAnswer, 'D');
+  assert.equal(byId.get('rcd-251')?.correctAnswer, 'B');
+
+  // Item 68 was blank in the first printing; the updated booklet supplies the
+  // option values, so it is back in the bank with its four choices.
+  assert.deepEqual(
+    byId.get('rcd-068')?.options.map((o) => o.text),
+    ['331', '368', '314', '349']
+  );
 });
 
 test('arenaCatalog: over 100 skills per rarity, strictly increasing SP cost by rarity, no duplicate clones, and level-based scaling', () => {

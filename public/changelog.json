@@ -2,6 +2,25 @@
   "note": "Release notes shown in the update prompt and the What's new panel. Newest first. Edit this file only — src/data/changelog.ts imports it and re-fetches it from the network so a stale tab can name the build it is about to receive.",
   "releases": [
     {
+      "version": "1.32.0",
+      "date": "2026-12-16",
+      "title": "Reinforced Concrete Design gets its answer key",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Reinforced Concrete Design is now scored. The printed two-page answer key (items 1–251) is encoded in RCD_KEY, so all six RCD topics drop keyPending and a drill records a real score instead of opening with \"answer key coming soon\"."
+        },
+        {
+          "kind": "content",
+          "text": "Item 68 is restored. The first printing of the booklet showed its four option letters with nothing after them, so the bank had 250 items; the updated booklet fills them in — a. 331, b. 368, c. 314, d. 349 — and the key answers it A. The bank now holds all 251 items, and the four choices are checked by the test suite."
+        },
+        {
+          "kind": "changed",
+          "text": "The updated booklet was compared with the previous printing page by page. Page 9 is the only page whose content changed — item 68's options. The remaining pages differ only in sub-pixel rendering noise, so nothing else was re-transcribed."
+        }
+      ]
+    },
+    {
       "version": "1.31.1",
       "date": "2026-12-16",
       "title": "Cards known Terms & Formulas included in Progress Checker Answered count",

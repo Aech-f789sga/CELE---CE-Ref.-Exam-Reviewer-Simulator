@@ -54,11 +54,11 @@
  *                   is the booklet's own footer grouping.
  *   RCD ........... same series, "[REINFORCED CONCRETE DESIGN]" practice set,
  *                   251 printed items across six sections, ending with a printed
- *                   "--- END ---". **No key has been supplied**, so all six
- *                   topics carry `keyPending`: a drill opens and runs but
- *                   nothing is scored. Item 68 is omitted because the booklet
- *                   prints its four option letters with nothing after them, so
- *                   the bank holds 250. Every item hangs off one of 71 numbered
+ *                   "--- END ---". Keyed: the printed key (items 1–251) is
+ *                   encoded in `topicBanksRcd.ts`, so all six topics are
+ *                   scored. The updated booklet also filled in item 68's
+ *                   options, which the first printing had left blank, so the
+ *                   bank holds all 251. Every item hangs off one of 71 numbered
  *                   "Situation" blocks, each reproduced as a panel cut from its
  *                   page. Filed under PSAD, the booklet's own running foot.
  *
@@ -301,13 +301,12 @@ export const TOPICS: TopicDef[] = [
   { id: 'tos-il-trusses', subject: 'Theory', name: 'Influence Line for Trusses', boardArea: 'PSAD' },
   { id: 'tos-abs-max', subject: 'Theory', name: 'Absolute Maximum Response', boardArea: 'PSAD' },
   { id: 'tos-indeterminate', subject: 'Theory', name: 'Indeterminate Structures', boardArea: 'PSAD' },
-  // No key has been supplied for the RCD booklet yet, so all six are pending.
-  { id: 'rcd-load', subject: 'Rcd', name: 'Load Computation & Frame Analysis', boardArea: 'PSAD', keyPending: true },
-  { id: 'rcd-cracking', subject: 'Rcd', name: 'Cracking Moment', boardArea: 'PSAD', keyPending: true },
-  { id: 'rcd-flexure', subject: 'Rcd', name: 'Flexure & Shear in Beams', boardArea: 'PSAD', keyPending: true },
-  { id: 'rcd-column', subject: 'Rcd', name: 'Reinforced Concrete Column', boardArea: 'PSAD', keyPending: true },
-  { id: 'rcd-footing', subject: 'Rcd', name: 'Footing & Pile Cap', boardArea: 'PSAD', keyPending: true },
-  { id: 'rcd-prestress', subject: 'Rcd', name: 'Prestressed Concrete Design', boardArea: 'PSAD', keyPending: true },
+  { id: 'rcd-load', subject: 'Rcd', name: 'Load Computation & Frame Analysis', boardArea: 'PSAD' },
+  { id: 'rcd-cracking', subject: 'Rcd', name: 'Cracking Moment', boardArea: 'PSAD' },
+  { id: 'rcd-flexure', subject: 'Rcd', name: 'Flexure & Shear in Beams', boardArea: 'PSAD' },
+  { id: 'rcd-column', subject: 'Rcd', name: 'Reinforced Concrete Column', boardArea: 'PSAD' },
+  { id: 'rcd-footing', subject: 'Rcd', name: 'Footing & Pile Cap', boardArea: 'PSAD' },
+  { id: 'rcd-prestress', subject: 'Rcd', name: 'Prestressed Concrete Design', boardArea: 'PSAD' },
 ];
 
 const TOPIC_DEF_BY_ID = new Map(TOPICS.map((t) => [t.id, t]));
