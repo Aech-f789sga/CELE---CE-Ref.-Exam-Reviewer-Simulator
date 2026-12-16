@@ -14,6 +14,7 @@ import {
   collection,
   doc,
   getDoc,
+  getDocFromServer,
   getDocs,
   setDoc,
   updateDoc,
@@ -33,6 +34,14 @@ import {
   type MessageThreadEntry,
   type ThreadSenderRole,
 } from '../utils/messageThreads';
+import {
+  classifyFirestoreError,
+  classifyFirestoreRestProbe,
+  OperationType,
+  stripUndefinedValuesDeep,
+  type FirestoreDiagnostic,
+  type FirestoreErrorInfo,
+} from '../data/firestoreDiagnostics';
 
 export const DESIGNATED_ADMIN_EMAIL = 'derrickdarrack@gmail.com';
 export const PRESENCE_IDLE_TIMEOUT_MINUTES = 15;
@@ -40,6 +49,11 @@ export const PRESENCE_IDLE_TIMEOUT_MINUTES = 15;
 export const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 export const auth = getAuth(app);
 const firestoreDatabaseId = (firebaseConfig as { firestoreDatabaseId?: string }).firestoreDatabaseId;
+export const FIREBASE_CONFIG_INFO = {
+  projectId: firebaseConfig.projectId || '',
+  databaseId: firestoreDatabaseId?.trim() || '(default)',
+  hasExplicitDatabaseId: Boolean(firestoreDatabaseId?.trim()),
+};
 export const db = firestoreDatabaseId
   ? getFirestore(app, firestoreDatabaseId)
   : getFirestore(app);
@@ -265,13 +279,99 @@ export function excludeAnalyticsAccounts<
   });
 }
 
-export async function testFirebaseConnection(): Promise<boolean> {
-  try {
-    await getDoc(doc(db, 'app_config', 'topic_exams'));
-    return true;
-  } catch {
-    return false;
+export type { FirestoreDiagnostic } from '../data/firestoreDiagnostics';
+
+function buildFirestoreErrorInfo(
+  error: unknown,
+  operationType: OperationType,
+  path: string | null
+): FirestoreErrorInfo {
+  return {
+    error: error instanceof Error ? error.message : String(error),
+    operationType,
+    path,
+    authInfo: {
+      userId: auth.currentUser?.uid ?? null,
+      email: auth.currentUser?.email ?? null,
+      emailVerified: auth.currentUser?.emailVerified ?? null,
+      isAnonymous: auth.currentUser?.isAnonymous ?? null,
+      tenantId: auth.currentUser?.tenantId ?? null,
+      providerInfo:
+        auth.currentUser?.providerData?.map((provider) => ({
+          providerId: provider.providerId,
+          email: provider.email,
+        })) ?? [],
+    },
+  };
+}
+
+export function logFirestoreError(
+  error: unknown,
+  operationType: OperationType,
+  path: string | null
+): FirestoreDiagnostic {
+  const errInfo = buildFirestoreErrorInfo(error, operationType, path);
+  console.warn('Firestore Error:', JSON.stringify(errInfo));
+  return classifyFirestoreError(error, FIREBASE_CONFIG_INFO);
+}
+
+async function probeFirestoreDatabaseViaRest(): Promise<FirestoreDiagnostic | null> {
+  if (typeof fetch !== 'function' || !FIREBASE_CONFIG_INFO.projectId || !firebaseConfig.apiKey) {
+    return null;
   }
+  try {
+    const url =
+      `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(FIREBASE_CONFIG_INFO.projectId)}` +
+      `/databases/${encodeURIComponent(FIREBASE_CONFIG_INFO.databaseId)}/documents/app_config/topic_exams` +
+      `?key=${encodeURIComponent(firebaseConfig.apiKey)}`;
+    const res = await fetch(url, { method: 'GET' });
+    let message: string | undefined;
+    try {
+      const body = (await res.json()) as { error?: { message?: string } };
+      message = body?.error?.message;
+    } catch {
+      // ignore non-json responses
+    }
+    return classifyFirestoreRestProbe(res.status, message, FIREBASE_CONFIG_INFO);
+  } catch {
+    return null;
+  }
+}
+
+export async function checkFirestoreHealth(): Promise<FirestoreDiagnostic> {
+  const restDiag = await probeFirestoreDatabaseViaRest();
+  if (restDiag && restDiag.kind === 'not-found') {
+    console.warn(
+      `Cloud Firestore database "${restDiag.databaseId}" not found for project "${restDiag.projectId}".`
+    );
+    return restDiag;
+  }
+
+  try {
+    await getDocFromServer(doc(db, 'app_config', 'topic_exams'));
+    return {
+      kind: 'connected',
+      code: 'ok',
+      summary: 'Connected',
+      detail: `Connected to Cloud Firestore (${FIREBASE_CONFIG_INFO.projectId} / ${FIREBASE_CONFIG_INFO.databaseId}).`,
+      projectId: FIREBASE_CONFIG_INFO.projectId,
+      databaseId: FIREBASE_CONFIG_INFO.databaseId,
+    };
+  } catch (error) {
+    const diag = classifyFirestoreError(error, FIREBASE_CONFIG_INFO);
+    if (diag.kind === 'offline' && restDiag && restDiag.kind !== 'connected') {
+      return restDiag;
+    }
+    if (diag.kind === 'offline') {
+      console.error('Please check your Firebase configuration.', diag.detail);
+    }
+    return diag;
+  }
+}
+
+export async function testFirebaseConnection(): Promise<boolean> {
+  const diag = await checkFirestoreHealth();
+  return diag.kind === 'connected';
 }
 
 export function getUsernameChangeCooldown(lastChangedAt?: string): {
@@ -751,13 +851,29 @@ export function dedupeUsersByEmail(users: UserProfile[]): UserProfile[] {
  * to delete them. Everything that merely draws a roster or a leaderboard should
  * use `fetchAllUsers`, which collapses them first.
  */
-export async function fetchAllUserDocuments(): Promise<UserProfile[]> {
+export interface AdminCollectionResult<T> {
+  items: T[];
+  error: FirestoreDiagnostic | null;
+}
+
+export async function fetchAllUserDocumentsWithStatus(): Promise<AdminCollectionResult<UserProfile>> {
   try {
     const snap = await getDocs(collection(db, 'users'));
-    return snap.docs.map((d) => d.data() as UserProfile);
-  } catch {
-    return [];
+    return {
+      items: snap.docs.map((d) => d.data() as UserProfile),
+      error: null,
+    };
+  } catch (err) {
+    return {
+      items: [],
+      error: logFirestoreError(err, OperationType.LIST, 'users'),
+    };
   }
+}
+
+export async function fetchAllUserDocuments(): Promise<UserProfile[]> {
+  const res = await fetchAllUserDocumentsWithStatus();
+  return res.items;
 }
 
 export async function fetchAllUsers(): Promise<UserProfile[]> {
@@ -1057,18 +1173,29 @@ export function formatAnnouncerName(ann: Partial<SystemAnnouncement>): string {
   return ann.announcerName || ann.authorName || ann.authorEmail?.split('@')[0] || 'Administrator';
 }
 
-export async function fetchAnnouncements(activeOnly = false): Promise<SystemAnnouncement[]> {
+export async function fetchAnnouncementsWithStatus(
+  activeOnly = false
+): Promise<AdminCollectionResult<SystemAnnouncement>> {
   try {
     const snap = await getDocs(collection(db, 'announcements'));
     let list = snap.docs.map((d) => d.data() as SystemAnnouncement);
     if (activeOnly) list = list.filter((a) => a.isActive !== false);
-    return list.sort((a, b) => {
+    const sorted = list.sort((a, b) => {
       if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1;
       return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
     });
-  } catch {
-    return [];
+    return { items: sorted, error: null };
+  } catch (err) {
+    return {
+      items: [],
+      error: logFirestoreError(err, OperationType.LIST, 'announcements'),
+    };
   }
+}
+
+export async function fetchAnnouncements(activeOnly = false): Promise<SystemAnnouncement[]> {
+  const res = await fetchAnnouncementsWithStatus(activeOnly);
+  return res.items;
 }
 
 export function subscribeAnnouncements(
@@ -1157,13 +1284,26 @@ export async function fetchUserMessagesBySender(
   }
 }
 
-export async function fetchUserAdminMessages(): Promise<UserAdminMessage[]> {
+export async function fetchUserAdminMessagesWithStatus(): Promise<
+  AdminCollectionResult<UserAdminMessage>
+> {
   try {
     const snap = await getDocs(collection(db, 'userMessages'));
-    return sortMessagesByLatestActivity(snap.docs.map((d) => d.data() as UserAdminMessage));
-  } catch {
-    return [];
+    return {
+      items: sortMessagesByLatestActivity(snap.docs.map((d) => d.data() as UserAdminMessage)),
+      error: null,
+    };
+  } catch (err) {
+    return {
+      items: [],
+      error: logFirestoreError(err, OperationType.LIST, 'userMessages'),
+    };
   }
+}
+
+export async function fetchUserAdminMessages(): Promise<UserAdminMessage[]> {
+  const res = await fetchUserAdminMessagesWithStatus();
+  return res.items;
 }
 
 export async function updateAdminMessage(
@@ -1217,19 +1357,7 @@ export function isUserIdle(
 }
 
 function stripUndefinedDeep<T>(value: T): T {
-  if (Array.isArray(value)) {
-    return value.map((item) => stripUndefinedDeep(item)) as unknown as T;
-  }
-  if (value && typeof value === 'object') {
-    const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-      if (v !== undefined) {
-        out[k] = stripUndefinedDeep(v);
-      }
-    }
-    return out as T;
-  }
-  return value;
+  return stripUndefinedValuesDeep(value);
 }
 
 export async function updateUserPresence(presence: Omit<UserPresence, 'lastSeenAt'>): Promise<void> {
@@ -1245,15 +1373,26 @@ export async function updateUserPresence(presence: Omit<UserPresence, 'lastSeenA
   await setDoc(doc(db, 'userPresence', userId), payload, { merge: true });
 }
 
-export async function fetchAllUserPresence(): Promise<UserPresence[]> {
+export async function fetchAllUserPresenceWithStatus(): Promise<AdminCollectionResult<UserPresence>> {
   try {
     const snap = await getDocs(collection(db, 'userPresence'));
-    return snap.docs
-      .map((d) => d.data() as UserPresence)
-      .sort((a, b) => Date.parse(b.lastSeenAt) - Date.parse(a.lastSeenAt));
-  } catch {
-    return [];
+    return {
+      items: snap.docs
+        .map((d) => d.data() as UserPresence)
+        .sort((a, b) => Date.parse(b.lastSeenAt) - Date.parse(a.lastSeenAt)),
+      error: null,
+    };
+  } catch (err) {
+    return {
+      items: [],
+      error: logFirestoreError(err, OperationType.LIST, 'userPresence'),
+    };
   }
+}
+
+export async function fetchAllUserPresence(): Promise<UserPresence[]> {
+  const res = await fetchAllUserPresenceWithStatus();
+  return res.items;
 }
 
 export function subscribeUserPresence(cb: (list: UserPresence[]) => void): Unsubscribe {
@@ -1321,7 +1460,9 @@ export async function upsertFeatureInteraction(interaction: {
   await setDoc(doc(db, 'featureInteractions', safeId), docData);
 }
 
-export async function fetchAllFeatureInteractions(limitCount = 1000): Promise<FeatureInteraction[]> {
+export async function fetchAllFeatureInteractionsWithStatus(
+  limitCount = 1000
+): Promise<AdminCollectionResult<FeatureInteraction>> {
   try {
     const snap = await getDocs(
       query(
@@ -1330,10 +1471,21 @@ export async function fetchAllFeatureInteractions(limitCount = 1000): Promise<Fe
         limit(limitCount)
       )
     );
-    return snap.docs.map((d) => d.data() as FeatureInteraction);
-  } catch {
-    return [];
+    return {
+      items: snap.docs.map((d) => d.data() as FeatureInteraction),
+      error: null,
+    };
+  } catch (err) {
+    return {
+      items: [],
+      error: logFirestoreError(err, OperationType.LIST, 'featureInteractions'),
+    };
   }
+}
+
+export async function fetchAllFeatureInteractions(limitCount = 1000): Promise<FeatureInteraction[]> {
+  const res = await fetchAllFeatureInteractionsWithStatus(limitCount);
+  return res.items;
 }
 
 export function subscribeFeatureInteractions(
@@ -1389,20 +1541,34 @@ export function subscribeFeatureInteractionsByFeature(
   );
 }
 
+export interface SubmittedQuestionReport extends QuestionReport {
+  syncTarget: 'cloud' | 'local-only';
+  syncError?: string;
+}
+
+export interface QuestionReportsFetchResult {
+  reports: QuestionReport[];
+  remoteCount: number;
+  localCount: number;
+  error: FirestoreDiagnostic | null;
+}
+
 export async function submitQuestionReport(
   report: Omit<QuestionReport, 'id' | 'status' | 'createdAt'>
-): Promise<QuestionReport> {
+): Promise<SubmittedQuestionReport> {
   const id = sanitizeDocId(`rep_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`);
-  const full: QuestionReport = {
+  const full = stripUndefinedDeep<QuestionReport>({
     ...report,
     id,
     status: 'open',
     createdAt: new Date().toISOString(),
-  };
+  });
 
   try {
     await setDoc(doc(db, 'questionReports', id), full);
-  } catch {
+    return { ...full, syncTarget: 'cloud' };
+  } catch (err) {
+    const diag = logFirestoreError(err, OperationType.CREATE, `questionReports/${id}`);
     try {
       const raw = localStorage.getItem(LOCAL_REPORTS_KEY);
       const list: QuestionReport[] = raw ? JSON.parse(raw) : [];
@@ -1410,32 +1576,54 @@ export async function submitQuestionReport(
     } catch {
       // ignore
     }
+    return { ...full, syncTarget: 'local-only', syncError: diag.summary };
   }
-  return full;
 }
 
-export async function fetchQuestionReports(): Promise<QuestionReport[]> {
+export function readLocalQuestionReports(): QuestionReport[] {
+  try {
+    const raw = localStorage.getItem(LOCAL_REPORTS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? (parsed as QuestionReport[]).sort(
+          (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+        )
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchQuestionReportsWithStatus(): Promise<QuestionReportsFetchResult> {
   let remote: QuestionReport[] = [];
+  let error: FirestoreDiagnostic | null = null;
   try {
     const snap = await getDocs(collection(db, 'questionReports'));
     remote = snap.docs.map((d) => d.data() as QuestionReport);
-  } catch {
+  } catch (err) {
     remote = [];
+    error = logFirestoreError(err, OperationType.LIST, 'questionReports');
   }
 
-  let local: QuestionReport[] = [];
-  try {
-    const raw = localStorage.getItem(LOCAL_REPORTS_KEY);
-    if (raw) local = JSON.parse(raw) as QuestionReport[];
-  } catch {
-    local = [];
-  }
-
+  const local = readLocalQuestionReports();
   const merged = new Map<string, QuestionReport>();
   [...local, ...remote].forEach((r) => merged.set(r.id, r));
-  return Array.from(merged.values()).sort(
+  const reports = Array.from(merged.values()).sort(
     (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
   );
+
+  return {
+    reports,
+    remoteCount: remote.length,
+    localCount: local.length,
+    error,
+  };
+}
+
+export async function fetchQuestionReports(): Promise<QuestionReport[]> {
+  const res = await fetchQuestionReportsWithStatus();
+  return res.reports;
 }
 
 export async function updateQuestionReport(
@@ -1443,14 +1631,15 @@ export async function updateQuestionReport(
   patch: { status: QuestionReportStatus; adminNote?: string },
   reviewerName: string
 ): Promise<void> {
-  const fullPatch = {
+  const fullPatch = stripUndefinedDeep({
     ...patch,
     reviewedBy: reviewerName,
     reviewedAt: new Date().toISOString(),
-  };
+  });
   try {
     await updateDoc(doc(db, 'questionReports', sanitizeDocId(id)), fullPatch);
-  } catch {
+  } catch (err) {
+    logFirestoreError(err, OperationType.UPDATE, `questionReports/${sanitizeDocId(id)}`);
     try {
       const raw = localStorage.getItem(LOCAL_REPORTS_KEY);
       if (raw) {

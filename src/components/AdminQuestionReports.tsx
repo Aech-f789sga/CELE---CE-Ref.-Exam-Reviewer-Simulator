@@ -30,8 +30,10 @@ import {
   XCircle,
 } from 'lucide-react';
 import { MathView } from './MathView';
+import { useTheme } from '../context/ThemeContext';
 import {
   updateQuestionReport,
+  type FirestoreDiagnostic,
   type QuestionReport,
   type QuestionReportStatus,
 } from '../services/firebase';
@@ -42,6 +44,13 @@ interface Props {
   onRefresh: () => void | Promise<void>;
   /** Recorded on the report as the person who moved it. */
   reviewerName: string;
+  /** Non-null when Firestore refused or could not reach `questionReports`. */
+  loadError?: FirestoreDiagnostic | null;
+  /** True only when Firebase Auth has an active session (not cached/local profile). */
+  hasFirebaseAuth?: boolean;
+  /** Reports saved locally on this browser when Firestore write failed. */
+  localCount?: number;
+  onSignInGoogle?: () => void;
 }
 
 const STATUS_STYLE: Record<QuestionReportStatus, { label: string; chip: string }> = {
@@ -82,7 +91,16 @@ function contextLine(r: QuestionReport): string {
   return bits.join(' · ');
 }
 
-export function AdminQuestionReports({ reports, onRefresh, reviewerName }: Props) {
+export function AdminQuestionReports({
+  reports,
+  onRefresh,
+  reviewerName,
+  loadError = null,
+  hasFirebaseAuth = true,
+  localCount = 0,
+  onSignInGoogle,
+}: Props) {
+  const { themeConfig } = useTheme();
   const [filter, setFilter] = useState<Filter>('open');
   const [search, setSearch] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -198,16 +216,66 @@ export function AdminQuestionReports({ reports, onRefresh, reviewerName }: Props
         </div>
       </div>
 
+      {loadError && (
+        <div
+          data-testid="question-reports-error-banner"
+          className="rounded-2xl border border-rose-500/40 bg-rose-500/10 p-4 text-left"
+        >
+          <div className="flex flex-wrap items-start gap-3">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-500" />
+            <div className="min-w-0 flex-1 space-y-1">
+              <p className="text-xs font-bold text-rose-500">
+                Could not load Cloud Firestore reports ({loadError.summary})
+              </p>
+              <p
+                className="text-[11.5px] leading-relaxed"
+                style={{ color: themeConfig.textPrimary }}
+              >
+                {loadError.detail}
+              </p>
+              {!hasFirebaseAuth && loadError.kind === 'permission-denied' && (
+                <p className="text-[11px]" style={{ color: themeConfig.textSecondary }}>
+                  <code>questionReports</code> requires an active Firebase Auth admin session (you are
+                  currently using a local/cached profile).{' '}
+                  {onSignInGoogle && (
+                    <button
+                      type="button"
+                      onClick={onSignInGoogle}
+                      className="underline font-bold cursor-pointer"
+                      style={{ color: themeConfig.textPrimary }}
+                    >
+                      Sign in with Google
+                    </button>
+                  )}
+                </p>
+              )}
+              {localCount > 0 && (
+                <p className="text-[11px]" style={{ color: themeConfig.textSecondary }}>
+                  Showing {localCount} local-only report{localCount === 1 ? '' : 's'} saved on this
+                  browser.
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {visible.length === 0 ? (
         <div className="rounded-2xl border border-slate-800 bg-slate-900/60 px-6 py-10 text-center">
           <ClipboardCheck className="mx-auto h-8 w-8 text-slate-600" />
           <p className="mt-2 text-sm font-semibold text-slate-300">
-            {reports.length === 0 ? 'No reports yet' : 'Nothing in this filter'}
+            {loadError && reports.length === 0
+              ? 'Unable to reach Question Reports in Cloud Firestore'
+              : reports.length === 0
+                ? 'No reports yet'
+                : 'Nothing in this filter'}
           </p>
-          <p className="mx-auto mt-1 max-w-sm text-[11.5px] leading-relaxed text-slate-500">
-            {reports.length === 0
-              ? 'Learners file these from the Report button beside Flag while answering an item. They appear here with the question text attached.'
-              : 'Try another status, or clear the search.'}
+          <p className="mx-auto mt-1 max-w-md text-[11.5px] leading-relaxed text-slate-500">
+            {loadError && reports.length === 0
+              ? `Firestore returned "${loadError.summary}" for project ${loadError.projectId} (database ${loadError.databaseId}), so remote reports cannot load.`
+              : reports.length === 0
+                ? 'Learners file these from the Report button beside Flag while answering an item. They appear here with the question text attached.'
+                : 'Try another status, or clear the search.'}
           </p>
         </div>
       ) : (

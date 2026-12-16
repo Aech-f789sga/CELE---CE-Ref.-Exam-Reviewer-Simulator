@@ -46,7 +46,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import {
-  fetchAllUserDocuments,
+  fetchAllUserDocumentsWithStatus,
   dedupeUsersByEmail,
   fetchExamAttempts,
   registerUserByAdmin,
@@ -54,16 +54,17 @@ import {
   updateAnnouncement,
   deleteAnnouncement,
   fetchAnnouncements,
-  fetchUserAdminMessages,
+  fetchAnnouncementsWithStatus,
+  fetchUserAdminMessagesWithStatus,
   updateAdminMessage,
   replyToUserAdminMessage,
   deleteAdminMessage,
   formatAnnouncerName,
-  fetchAllFeatureInteractions,
+  fetchAllFeatureInteractionsWithStatus,
   subscribeFeatureInteractions,
   fetchFeatureInteractionsByFeature,
   subscribeFeatureInteractionsByFeature,
-  fetchAllUserPresence,
+  fetchAllUserPresenceWithStatus,
   subscribeUserPresence,
   isUserCurrentlyOnline,
   isUserIdle,
@@ -76,12 +77,18 @@ import {
   UserAdminMessage,
   UserPresence,
   FeatureInteraction,
-  fetchQuestionReports,
+  fetchQuestionReportsWithStatus,
+  readLocalQuestionReports,
+  checkFirestoreHealth,
+  FIREBASE_CONFIG_INFO,
+  logFirestoreError,
+  type FirestoreDiagnostic,
   QuestionReport,
   listAdminAccounts,
   revokeNonGoogleAdmins,
   AdminAccount,
 } from '../services/firebase';
+import { describeFirebaseAuthSession, OperationType } from '../data/firestoreDiagnostics';
 import { CommunityStatsCards } from './CommunityStatsCards';
 import { FeatureAccessSection } from './FeatureAccessSection';
 import { AdminQuestionReports } from './AdminQuestionReports';
@@ -149,6 +156,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
   // Item reports filed from inside a drill or a sitting. Kept separate from the
   // inbox: a report is a defect ticket about the bank, not a message to answer.
   const [questionReportsList, setQuestionReportsList] = useState<QuestionReport[]>([]);
+  const [localReportsCount, setLocalReportsCount] = useState<number>(0);
+  const [reportsLoadError, setReportsLoadError] = useState<FirestoreDiagnostic | null>(null);
+  const [firestoreHealth, setFirestoreHealth] = useState<FirestoreDiagnostic | null>(null);
+  const [collectionErrors, setCollectionErrors] = useState<Record<string, FirestoreDiagnostic>>({});
   /**
    * Multiplayer is summarised from its own two collections rather than from the
    * interaction log: a visit is in the log, but an awakening lives on a profile
@@ -443,37 +454,69 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
   const loadData = async () => {
     setLoading(true);
     try {
+      const healthDiag = await checkFirestoreHealth();
+      setFirestoreHealth(healthDiag);
+
+      if (healthDiag.kind === 'not-found') {
+        const localReports = readLocalQuestionReports();
+        setUsersList([]);
+        setAttemptsList([]);
+        setAnnouncementsList([]);
+        setMessagesList([]);
+        setQuestionReportsList(localReports);
+        setLocalReportsCount(localReports.length);
+        setReportsLoadError(healthDiag);
+        setInteractionsList([]);
+        setLiveInteractionsList([]);
+        setProgressInteractionsList([]);
+        setPresencesList([]);
+        setMultiplayer({
+          rooms: [],
+          profiles: [],
+          roomsReadable: false,
+          profilesReadable: false,
+        });
+        setCollectionErrors({
+          users: healthDiag,
+          examAttempts: healthDiag,
+          announcements: healthDiag,
+          userMessages: healthDiag,
+          featureInteractions: healthDiag,
+          userPresence: healthDiag,
+          questionReports: healthDiag,
+        });
+        return;
+      }
+
       const [
-        allUsers,
-        allAttempts,
-        allAnnouncements,
-        allMessages,
-        allInteractions,
+        usersRes,
+        attemptsRes,
+        announcementsRes,
+        messagesRes,
+        interactionsRes,
         liveInteractions,
         progressInteractions,
-        allPresences,
-        allReports,
+        presencesRes,
+        reportsRes,
         multiplayerSnapshot,
       ] = await Promise.all([
         // Raw, duplicates included: the admin audit has to see the extra
         // documents in order to delete them. Everything drawn below collapses
         // them through `rosterUsers` first.
-        fetchAllUserDocuments(),
-        fetchExamAttempts(undefined, true),
-        fetchAnnouncements(false),
-        fetchUserAdminMessages(),
-        fetchAllFeatureInteractions(1000),
+        fetchAllUserDocumentsWithStatus(),
+        fetchExamAttempts(undefined, true)
+          .then((items) => ({ items, error: null as FirestoreDiagnostic | null }))
+          .catch((err) => ({
+            items: [] as CloudExamAttempt[],
+            error: logFirestoreError(err, OperationType.LIST, 'examAttempts'),
+          })),
+        fetchAnnouncementsWithStatus(false),
+        fetchUserAdminMessagesWithStatus(),
+        fetchAllFeatureInteractionsWithStatus(1000),
         fetchFeatureInteractionsByFeature(LIVE_FEATURE_ID, 5000),
         fetchFeatureInteractionsByFeature(PROGRESS_FEATURE_ID, 5000),
-        fetchAllUserPresence(),
-        // The reports queue is the newest collection, so it is the one most
-        // likely to be missing from a published ruleset. Degrade to an empty
-        // queue rather than reject the batch — one unreachable collection must
-        // not blank out the inbox, the roster and the analytics with it.
-        fetchQuestionReports().catch((err) => {
-          console.warn('Question reports unavailable:', err);
-          return [] as QuestionReport[];
-        }),
+        fetchAllUserPresenceWithStatus(),
+        fetchQuestionReportsWithStatus(),
         // Rooms and profiles are admin-only listings; a ruleset that has not
         // been published yet refuses them, and that must not blank the rest of
         // the panel. The snapshot carries the refusal so the panel can name it.
@@ -482,18 +525,31 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
           return null;
         }),
       ]);
-      setUsersList(allUsers);
-      setAttemptsList(allAttempts);
-      setAnnouncementsList(allAnnouncements);
-      setMessagesList(allMessages);
-      setQuestionReportsList(allReports);
+
+      const nextErrors: Record<string, FirestoreDiagnostic> = {};
+      if (usersRes.error) nextErrors.users = usersRes.error;
+      if (attemptsRes.error) nextErrors.examAttempts = attemptsRes.error;
+      if (announcementsRes.error) nextErrors.announcements = announcementsRes.error;
+      if (messagesRes.error) nextErrors.userMessages = messagesRes.error;
+      if (interactionsRes.error) nextErrors.featureInteractions = interactionsRes.error;
+      if (presencesRes.error) nextErrors.userPresence = presencesRes.error;
+      if (reportsRes.error) nextErrors.questionReports = reportsRes.error;
+
+      setCollectionErrors(nextErrors);
+      setUsersList(usersRes.items);
+      setAttemptsList(attemptsRes.items);
+      setAnnouncementsList(announcementsRes.items);
+      setMessagesList(messagesRes.items);
+      setQuestionReportsList(reportsRes.reports);
+      setLocalReportsCount(reportsRes.localCount);
+      setReportsLoadError(reportsRes.error);
       // Analytics never includes accounts excluded from it. Rows written before
       // this rule existed (or by a stale tab) are dropped here, so the totals
       // describe the examinees only.
-      setInteractionsList(excludeAnalyticsAccounts(allInteractions));
+      setInteractionsList(excludeAnalyticsAccounts(interactionsRes.items));
       setLiveInteractionsList(excludeAnalyticsAccounts(liveInteractions));
       setProgressInteractionsList(excludeAnalyticsAccounts(progressInteractions));
-      setPresencesList(excludeAnalyticsAccounts(allPresences));
+      setPresencesList(excludeAnalyticsAccounts(presencesRes.items));
       setMultiplayer(multiplayerSnapshot);
     } catch (e) {
       console.error('Error loading admin data:', e);
@@ -1085,36 +1141,124 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
         </div>
 
         {/* Current logged in status badge */}
-        <div className="mt-6 pt-4 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-3 text-xs">
-          <div className="flex items-center space-x-3">
-            {profile?.photoURL ? (
-              <img
-                src={profile.photoURL}
-                alt={profile.displayName}
-                className="w-9 h-9 rounded-full ring-2 ring-emerald-500"
-              />
-            ) : (
-              <div className="w-9 h-9 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold">
-                {profile?.displayName?.[0] || 'A'}
-              </div>
-            )}
-            <div>
-              <div className="flex items-center space-x-2">
-                <span className="font-bold text-white">{profile?.displayName || 'Administrator'}</span>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                  ADMIN
-                </span>
-              </div>
-              <span className="text-[11px] text-slate-400 font-mono">System Administrator Account</span>
-            </div>
-          </div>
+        {(() => {
+          const authSession = describeFirebaseAuthSession(user, profile);
+          const errorList = Object.entries(collectionErrors);
+          const blockingDbError =
+            (firestoreHealth && firestoreHealth.kind !== 'connected' ? firestoreHealth : null) ??
+            errorList.find(([, d]) => d.kind === 'not-found' || d.kind === 'offline' || d.kind === 'quota-exceeded')?.[1] ??
+            errorList[0]?.[1] ??
+            null;
+          const dbStatusLabel = !firestoreHealth
+            ? 'Checking…'
+            : blockingDbError
+              ? blockingDbError.summary
+              : 'Connected';
+          const dbStatusTone = !firestoreHealth
+            ? 'text-slate-300'
+            : !blockingDbError
+              ? 'text-emerald-400'
+              : blockingDbError.kind === 'permission-denied'
+                ? 'text-amber-400'
+                : 'text-rose-400';
 
-          <div className="flex items-center space-x-4 font-mono text-[11px] text-slate-400">
-            <span>Auth: <strong className="text-white">Google Account (Separate Profile)</strong></span>
-            <span>Database: <strong className="text-cyan-400">Cloud Firestore</strong></span>
-            <span>Status: <strong className="text-emerald-400">Connected</strong></span>
-          </div>
-        </div>
+          return (
+            <>
+              <div className="mt-6 pt-4 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-3 text-xs">
+                <div className="flex items-center space-x-3">
+                  {profile?.photoURL ? (
+                    <img
+                      src={profile.photoURL}
+                      alt={profile.displayName}
+                      className="w-9 h-9 rounded-full ring-2 ring-emerald-500"
+                    />
+                  ) : (
+                    <div className="w-9 h-9 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold">
+                      {profile?.displayName?.[0] || 'A'}
+                    </div>
+                  )}
+                  <div>
+                    <div className="flex items-center space-x-2">
+                      <span className="font-bold text-white">{profile?.displayName || 'Administrator'}</span>
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                        ADMIN
+                      </span>
+                    </div>
+                    <span className="text-[11px] text-slate-400 font-mono">System Administrator Account</span>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[11px] text-slate-400">
+                  <span>
+                    Auth:{' '}
+                    <strong className={authSession.isFirebaseAuthenticated ? 'text-white' : 'text-amber-300'}>
+                      {authSession.label}
+                    </strong>
+                  </span>
+                  <span>
+                    Database:{' '}
+                    <strong className="text-cyan-400">
+                      Cloud Firestore ({FIREBASE_CONFIG_INFO.databaseId})
+                    </strong>
+                  </span>
+                  <span>
+                    Status:{' '}
+                    <strong data-testid="admin-db-status" className={dbStatusTone}>
+                      {dbStatusLabel}
+                    </strong>
+                  </span>
+                </div>
+              </div>
+
+              {blockingDbError && (
+                <div
+                  data-testid="admin-firestore-diagnostic"
+                  className="mt-4 rounded-2xl border border-rose-500/40 bg-rose-500/10 p-4 text-xs"
+                >
+                  <div className="flex flex-wrap items-start gap-3">
+                    <AlertCircle className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" />
+                    <div className="flex-1 min-w-0 space-y-1">
+                      <p className="font-bold text-rose-500">
+                        Cloud Firestore Issue: {blockingDbError.summary}
+                      </p>
+                      <p
+                        className="text-[11.5px] leading-relaxed"
+                        style={{ color: themeConfig.textPrimary }}
+                      >
+                        {blockingDbError.detail}
+                      </p>
+                      {errorList.length > 0 && (
+                        <p
+                          className="text-[11px] font-mono"
+                          style={{ color: themeConfig.textSecondary }}
+                        >
+                          Affected collections: {errorList.map(([name]) => name).join(', ')}
+                        </p>
+                      )}
+                      {!authSession.isFirebaseAuthenticated && (
+                        <div className="pt-1 flex flex-wrap items-center gap-2">
+                          <span
+                            className="text-[11px] font-medium"
+                            style={{ color: themeConfig.textSecondary }}
+                          >
+                            Admin-only collections (Question Reports, Admin Inbox) also require an active Firebase Auth sign-in.
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => void signIn()}
+                            className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[11px] cursor-pointer"
+                          >
+                            Sign in with Google
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </>
+          );
+        })()}
       </div>
 
       {/* Admin Management Section Tabs */}
@@ -1379,11 +1523,17 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
           {filteredMessages.length === 0 ? (
             <div className="p-8 text-center text-slate-400 text-xs bg-slate-900/40 rounded-2xl border border-slate-800/80">
               <Inbox className="w-8 h-8 text-slate-500 mx-auto mb-2 opacity-60" />
-              <p className="font-semibold text-slate-300">No Messages Found</p>
-              <p className="text-[11px] text-slate-500 mt-0.5">
-                {messagesList.length === 0
-                  ? 'Messages submitted by examinees appear here in real time.'
-                  : 'No messages match your current search or filter criteria.'}
+              <p className="font-semibold text-slate-300">
+                {collectionErrors.userMessages && messagesList.length === 0
+                  ? `Unable to load Admin Inbox (${collectionErrors.userMessages.summary})`
+                  : 'No Messages Found'}
+              </p>
+              <p className="text-[11px] text-slate-500 mt-0.5 max-w-md mx-auto">
+                {collectionErrors.userMessages && messagesList.length === 0
+                  ? collectionErrors.userMessages.detail
+                  : messagesList.length === 0
+                    ? 'Messages submitted by examinees appear here in real time.'
+                    : 'No messages match your current search or filter criteria.'}
               </p>
             </div>
           ) : (
@@ -3382,6 +3532,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateToExam }) => {
             reports={questionReportsList}
             onRefresh={loadData}
             reviewerName={profile?.displayName || user?.email || 'Administrator'}
+            loadError={reportsLoadError}
+            hasFirebaseAuth={Boolean(user?.uid)}
+            localCount={localReportsCount}
+            onSignInGoogle={() => void signIn()}
           />
         </div>
       )}
