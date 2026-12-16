@@ -2,6 +2,21 @@
   "note": "Release notes shown in the update prompt and the What's new panel. Newest first. Edit this file only — src/data/changelog.ts imports it and re-fetches it from the network so a stale tab can name the build it is about to receive.",
   "releases": [
     {
+      "version": "1.31.1",
+      "date": "2026-12-16",
+      "title": "Cards known Terms & Formulas included in Progress Checker Answered count",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Progress Checker's Answered count now includes your Cards Terms Known and Formula Cards Known counts alongside solved probsets, updating live whenever you mark cards as known or filter by MSTC, HPGE, or PSAD."
+        },
+        {
+          "kind": "improved",
+          "text": "Both the Answered KPI card and the Overall / Area progress summary clearly break down probsets solved plus known Terms and Formula Cards while keeping probset remaining targets and deadlines unchanged."
+        }
+      ]
+    },
+    {
       "version": "1.31.0",
       "date": "2026-12-14",
       "title": "Minecraft Sound: Fireplace — the real mod, not a stand-in",

@@ -92,11 +92,21 @@ import {
 import {
   AREA_ACCENTS,
   classifyTopicStatus,
+  computeCardsKnownSummary,
   computeDailyTrend,
   computeDayStreak,
   computeDifficultyFocusAnalytics,
   snapshotDailyTargets,
 } from '../data/progressDashboard';
+import { loadCardsActivity, type CardsActivity } from '../utils/cardsStorage';
+import {
+  loadFormulaDeck,
+  loadTermBook,
+  readCachedFormulaDeck,
+  readCachedTermBook,
+  type FormulaDeck,
+  type TermBook,
+} from '../services/formulaCards';
 import {
   BoardExamBanner,
   DailyTrendChartCard,
@@ -1583,6 +1593,57 @@ export function ProgressChecker({
   const curriculum = useMemo(() => resolveCurriculum(store, isAdmin), [store, isAdmin]);
   const [today, setToday] = useState<string>(() => todayKey());
 
+  const cardsUid = ownerId ?? undefined;
+  const [cardsActivity, setCardsActivity] = useState<CardsActivity>(() => loadCardsActivity(cardsUid));
+  const [cardsDeckState, setCardsDeckState] = useState<{ deck: FormulaDeck | null; isFallback: boolean }>(() => ({
+    deck: readCachedFormulaDeck(),
+    isFallback: false,
+  }));
+  const [cardsBookState, setCardsBookState] = useState<{ book: TermBook | null; isFallback: boolean }>(() => ({
+    book: readCachedTermBook(),
+    isFallback: false,
+  }));
+
+  useEffect(() => {
+    const reloadCards = () => setCardsActivity(loadCardsActivity(cardsUid));
+    reloadCards();
+    window.addEventListener('ce-study-data-dirty', reloadCards);
+    window.addEventListener('ce-study-records-restored', reloadCards);
+    window.addEventListener('storage', reloadCards);
+    return () => {
+      window.removeEventListener('ce-study-data-dirty', reloadCards);
+      window.removeEventListener('ce-study-records-restored', reloadCards);
+      window.removeEventListener('storage', reloadCards);
+    };
+  }, [cardsUid]);
+
+  useEffect(() => {
+    let alive = true;
+    loadFormulaDeck({
+      onCached: (res) => {
+        if (alive) setCardsDeckState({ deck: res.data, isFallback: Boolean(res.isFallback) });
+      },
+    })
+      .then((res) => {
+        if (alive) setCardsDeckState({ deck: res.data, isFallback: Boolean(res.isFallback) });
+      })
+      .catch(() => {});
+
+    loadTermBook({
+      onCached: (res) => {
+        if (alive) setCardsBookState({ book: res.data, isFallback: Boolean(res.isFallback) });
+      },
+    })
+      .then((res) => {
+        if (alive) setCardsBookState({ book: res.data, isFallback: Boolean(res.isFallback) });
+      })
+      .catch(() => {});
+
+    return () => {
+      alive = false;
+    };
+  }, []);
+
   useEffect(() => {
     const syncDay = () => {
       const nextDay = todayKey();
@@ -1718,6 +1779,31 @@ export function ProgressChecker({
           ),
     [area, overall, store, scopedTopics, curriculum.sets, today]
   );
+
+  const overallCardsKnown = useMemo(
+    () =>
+      computeCardsKnownSummary(cardsActivity, 'all', {
+        deck: cardsDeckState.deck,
+        book: cardsBookState.book,
+        isFallbackDeck: cardsDeckState.isFallback,
+        isFallbackBook: cardsBookState.isFallback,
+      }),
+    [cardsActivity, cardsDeckState, cardsBookState]
+  );
+
+  const scopedCardsKnown = useMemo(
+    () =>
+      area === 'all'
+        ? overallCardsKnown
+        : {
+            ...overallCardsKnown.byArea[area],
+            byArea: overallCardsKnown.byArea,
+          },
+    [area, overallCardsKnown]
+  );
+
+  const totalAnsweredOverall = overall.answered + overallCardsKnown.totalKnown;
+  const totalAnsweredInScope = scopeStats.answered + scopedCardsKnown.totalKnown;
 
   const areaSummaries = useMemo(
     () =>
@@ -1922,8 +2008,19 @@ export function ProgressChecker({
             Progress Checker
           </h1>
           <p className="text-sm mt-0.5" style={{ color: palette.muted }}>
-            {overall.answered}/{overall.totalItems} solved · {overall.percent}% complete across{' '}
-            {curriculum.topics.length} topic{curriculum.topics.length === 1 ? '' : 's'}
+            {overallCardsKnown.totalKnown > 0 ? (
+              <>
+                {totalAnsweredOverall} answered · {overall.answered}/{overall.totalItems} probsets ({overall.percent}%) ·{' '}
+                {overallCardsKnown.termsKnown} {overallCardsKnown.termsKnown === 1 ? 'term' : 'terms'} ·{' '}
+                {overallCardsKnown.formulaKnown}{' '}
+                {overallCardsKnown.formulaKnown === 1 ? 'formula' : 'formulas'} known
+              </>
+            ) : (
+              <>
+                {overall.answered}/{overall.totalItems} solved · {overall.percent}% complete across{' '}
+                {curriculum.topics.length} topic{curriculum.topics.length === 1 ? '' : 's'}
+              </>
+            )}
           </p>
         </div>
 
@@ -2003,18 +2100,35 @@ export function ProgressChecker({
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div
           data-themed-card="true"
+          data-testid="answered-kpi-card"
           className="rounded-2xl border p-4"
           style={{ backgroundColor: palette.card, borderColor: palette.border }}
         >
           <p className="text-[0.68rem] font-bold uppercase tracking-wider" style={{ color: palette.muted }}>
             Answered
           </p>
-          <p className="font-tech-mono tabular-nums text-2xl font-bold mt-1" style={{ color: palette.text }}>
-            {scopeStats.answered}
+          <p
+            data-testid="answered-kpi-value"
+            className="font-tech-mono tabular-nums text-2xl font-bold mt-1"
+            style={{ color: palette.text }}
+          >
+            {totalAnsweredInScope}
           </p>
-          <p className="text-xs mt-0.5" style={{ color: palette.muted }}>
-            of {scopeStats.totalItems} items
-          </p>
+          {scopedCardsKnown.totalKnown > 0 ? (
+            <>
+              <p className="text-xs mt-0.5" style={{ color: palette.muted }}>
+                {scopeStats.answered} of {scopeStats.totalItems} probsets
+              </p>
+              <p className="text-[11px] font-tech-mono tabular-nums mt-0.5" style={{ color: palette.muted }}>
+                +{scopedCardsKnown.termsKnown} {scopedCardsKnown.termsKnown === 1 ? 'term' : 'terms'} · +
+                {scopedCardsKnown.formulaKnown} {scopedCardsKnown.formulaKnown === 1 ? 'formula' : 'formulas'} known
+              </p>
+            </>
+          ) : (
+            <p className="text-xs mt-0.5" style={{ color: palette.muted }}>
+              of {scopeStats.totalItems} items
+            </p>
+          )}
         </div>
 
         <div
@@ -2082,6 +2196,7 @@ export function ProgressChecker({
         noDeadlineCount={noDeadlineCount}
         accentColor={scopeBarColor}
         palette={palette}
+        cardsKnown={scopedCardsKnown}
       />
 
       {/* Daily Solved vs Supposed Trend Chart */}

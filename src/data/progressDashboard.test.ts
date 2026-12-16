@@ -5,6 +5,7 @@ import {
   STREAK_CELEBRATION_GIFS,
   buildSmoothTrendPath,
   classifyTopicStatus,
+  computeCardsKnownSummary,
   computeDailyTrend,
   computeDayStreak,
   computeDifficultyFocusAnalytics,
@@ -13,6 +14,7 @@ import {
   getUpcomingDeadlines,
   getUrgentDeadlineTopics,
   isTopicDoneForToday,
+  mapCardsCategoryToArea,
   pickStreakCelebrationGif,
   rankDifficultyInsights,
   snapshotDailyTargets,
@@ -900,6 +902,90 @@ test('computeDailyTrend keeps examDate fallback target stable during solves and 
   assert.equal(onDay2.points[onDay2.points.length - 2].target, 5);
   assert.equal(onDay2.todayTarget, 5);
 });
+
+test('computeCardsKnownSummary aggregates Cards known terms and formulas globally and by CE area', () => {
+  assert.equal(mapCardsCategoryToArea('math'), 'MSTC');
+  assert.equal(mapCardsCategoryToArea('transport'), 'MSTC');
+  assert.equal(mapCardsCategoryToArea('highway'), 'MSTC');
+  assert.equal(mapCardsCategoryToArea('ports'), 'MSTC');
+  assert.equal(mapCardsCategoryToArea('geotech'), 'HPGE');
+  assert.equal(mapCardsCategoryToArea('hydraulics'), 'HPGE');
+  assert.equal(mapCardsCategoryToArea('structural'), 'PSAD');
+  assert.equal(mapCardsCategoryToArea('MSTC'), 'MSTC');
+  assert.equal(mapCardsCategoryToArea('unknown-cat'), null);
+
+  const deck = {
+    categories: {
+      math: { name: 'Math', short: 'Math', blurb: '' },
+      geotech: { name: 'Geotech', short: 'Geotech', blurb: '' },
+      structural: { name: 'Structural', short: 'Structural', blurb: '' },
+    },
+    cards: [
+      { id: 'c1', title: 'Trig', section: 'Trig', cat: 'math', img: '' },
+      { id: 'c2', title: 'Void Ratio', section: 'Soil', cat: 'geotech', img: '' },
+      { id: 'c3', title: 'Darcy', section: 'Hydraulics', cat: 'hydraulics', img: '' },
+      { id: 'c4', title: 'Beams', section: 'RC', cat: 'structural', img: '' },
+      { id: 'c5', title: 'Columns', section: 'RC', cat: 'structural', img: '' },
+    ],
+  };
+
+  const book = {
+    cats: [],
+    items: [
+      { i: 0, t: 'Prime Coat', d: '...', cat: 'highway', sec: 'Hwy' },
+      { i: 1, t: 'Dolphin', d: '...', cat: 'ports', sec: 'Ports' },
+      { i: 2, t: 'Porosity', d: '...', cat: 'geotech', sec: 'Soil' },
+      { i: 3, t: 'Shear Wall', d: '...', cat: 'structural', sec: 'Struct' },
+      { i: 4, t: 'Sight Distance', d: '...', cat: 'transport', sec: 'Transpo' },
+    ],
+  };
+
+  const activity = {
+    marks: {
+      c1: 'known' as const,
+      c2: 'known' as const,
+      c3: 'review' as const, // review must NOT count as known
+      c4: 'known' as const,
+      'stale-removed-id': 'known' as const, // ignored when real synced deck is present
+    },
+    termKnown: [0, 1, 2, 2], // deduplicates index 2; 3 known terms
+  };
+
+  const allSummary = computeCardsKnownSummary(activity, 'all', { deck, book });
+  assert.equal(allSummary.termsKnown, 3);
+  assert.equal(allSummary.formulaKnown, 3);
+  assert.equal(allSummary.totalKnown, 6);
+  assert.deepEqual(allSummary.byArea.MSTC, { termsKnown: 2, formulaKnown: 1, totalKnown: 3 });
+  assert.deepEqual(allSummary.byArea.HPGE, { termsKnown: 1, formulaKnown: 1, totalKnown: 2 });
+  assert.deepEqual(allSummary.byArea.PSAD, { termsKnown: 0, formulaKnown: 1, totalKnown: 1 });
+
+  const mstcSummary = computeCardsKnownSummary(activity, 'MSTC', { deck, book });
+  assert.equal(mstcSummary.termsKnown, 2);
+  assert.equal(mstcSummary.formulaKnown, 1);
+  assert.equal(mstcSummary.totalKnown, 3);
+
+  // When deck/book are not yet fetched or offline fallback is smaller than synced indices,
+  // all-area totals still preserve synced counts without truncation
+  const offlineFallbackSummary = computeCardsKnownSummary(
+    {
+      marks: { 'p001-00': 'known', 'p002-00': 'known', 'p003-00': 'review' },
+      mcqActivity: {
+        cat: 'all',
+        order: [0, 1, 800],
+        pos: 0,
+        score: { right: 2, wrong: 0 },
+        missed: [],
+        known: [0, 800],
+      },
+    },
+    'all',
+    { deck, book, isFallbackDeck: true, isFallbackBook: true }
+  );
+  assert.equal(offlineFallbackSummary.termsKnown, 2);
+  assert.equal(offlineFallbackSummary.formulaKnown, 2);
+  assert.equal(offlineFallbackSummary.totalKnown, 4);
+});
+
 
 
 

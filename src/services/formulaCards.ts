@@ -67,6 +67,7 @@ export interface CachedLoadResult<T> {
   base: string;
   at: number;
   source: 'local' | 'cache' | 'network' | 'cache-fallback';
+  isFallback?: boolean;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -347,7 +348,13 @@ async function loadResource<T>(
     }
     // Nothing cached and nothing reachable: use the bundled set, and report it
     // as a fallback so the header never claims a live sync it did not get.
-    return { data: fallback(), base: CARD_SITE, at: Date.now(), source: 'cache-fallback' };
+    return {
+      data: fallback(),
+      base: CARD_SITE,
+      at: Date.now(),
+      source: 'cache-fallback',
+      isFallback: true,
+    };
   }
 }
 
@@ -383,15 +390,28 @@ export function readCachedTermBook(): TermBook | null {
   return termBookMemory;
 }
 
+let formulaDeckMemory: FormulaDeck | null = null;
+
+export function rememberFormulaDeck(deck: FormulaDeck): void {
+  formulaDeckMemory = deck;
+}
+
+export function readCachedFormulaDeck(): FormulaDeck | null {
+  if (formulaDeckMemory) return formulaDeckMemory;
+  const cached = readCache<FormulaDeck>(CACHE_KEYS.deck);
+  if (cached) formulaDeckMemory = cached.data;
+  return formulaDeckMemory;
+}
+
 /* -------------------------------------------------------------------------- */
 /* public API                                                                 */
 /* -------------------------------------------------------------------------- */
 
-export function loadFormulaDeck(opts?: {
+export async function loadFormulaDeck(opts?: {
   force?: boolean;
   onCached?: (res: CachedLoadResult<FormulaDeck>) => void;
 }): Promise<CachedLoadResult<FormulaDeck>> {
-  return loadResource<FormulaDeck>(
+  const result = await loadResource<FormulaDeck>(
     'data.js',
     CACHE_KEYS.deck,
     normaliseDeck,
@@ -399,6 +419,10 @@ export function loadFormulaDeck(opts?: {
     Boolean(opts?.force),
     opts?.onCached,
   );
+  if (!result.isFallback) {
+    rememberFormulaDeck(result.data);
+  }
+  return result;
 }
 
 export async function loadTermBook(opts?: {

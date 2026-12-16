@@ -22,6 +22,8 @@ import {
   type SetStats,
   type TopicStats,
 } from './progressChecker';
+import type { CardsActivity } from '../utils/cardsStorage';
+import type { FormulaDeck, TermBook } from '../services/formulaCards';
 
 export type TopicStatusKind =
   | 'done'
@@ -1253,5 +1255,177 @@ export function computeDayStreak(
     leftToday,
     celebrationGif,
     recoverableGap,
+  };
+}
+
+export interface AreaCardsKnownCounts {
+  termsKnown: number;
+  formulaKnown: number;
+  totalKnown: number;
+}
+
+export interface CardsKnownSummary extends AreaCardsKnownCounts {
+  byArea: Record<ReviewAreaId, AreaCardsKnownCounts>;
+}
+
+/**
+ * Maps a Formula Deck or Term Book category id (both synced remote IDs like
+ * `geotech` / `hydraulics` / `structural` / `math` / `transport` / `highway` /
+ * `ports` and bundled fallback IDs `mstc` / `hpge` / `psad`) to its CE Board
+ * Exam area.
+ */
+export function mapCardsCategoryToArea(cat?: string | null): ReviewAreaId | null {
+  const key = (cat ?? '').trim().toLowerCase();
+  if (!key) return null;
+  if (
+    key === 'mstc' ||
+    key === 'mste' ||
+    key === 'math' ||
+    key === 'transport' ||
+    key === 'highway' ||
+    key === 'ports' ||
+    key === 'surveying'
+  ) {
+    return 'MSTC';
+  }
+  if (key === 'hpge' || key === 'hge' || key === 'hydraulics' || key === 'geotech') {
+    return 'HPGE';
+  }
+  if (key === 'psad' || key === 'structural') {
+    return 'PSAD';
+  }
+  return null;
+}
+
+export interface ComputeCardsKnownOptions {
+  deck?: FormulaDeck | null;
+  book?: TermBook | null;
+  isFallbackDeck?: boolean;
+  isFallbackBook?: boolean;
+}
+
+/**
+ * Aggregates Cards' known Terms and Formula Cards counts (overall or scoped to
+ * `MSTC` / `HPGE` / `PSAD`) so Progress Checker's Answered totals stay aligned
+ * with Cards mastery without altering problem-set deadlines or remaining pace.
+ */
+export function computeCardsKnownSummary(
+  activity: Partial<Pick<CardsActivity, 'marks' | 'termKnown' | 'mcqActivity' | 'termCardsActivity'>> | null | undefined,
+  area: ReviewAreaId | 'all' = 'all',
+  options?: ComputeCardsKnownOptions
+): CardsKnownSummary {
+  const byArea: Record<ReviewAreaId, AreaCardsKnownCounts> = {
+    MSTC: { termsKnown: 0, formulaKnown: 0, totalKnown: 0 },
+    HPGE: { termsKnown: 0, formulaKnown: 0, totalKnown: 0 },
+    PSAD: { termsKnown: 0, formulaKnown: 0, totalKnown: 0 },
+  };
+
+  // 1. Terms known
+  const rawIndices = Array.isArray(activity?.termKnown)
+    ? activity.termKnown
+    : [
+        ...(Array.isArray(activity?.mcqActivity?.known) ? activity.mcqActivity.known : []),
+        ...(Array.isArray(activity?.termCardsActivity?.known) ? activity.termCardsActivity.known : []),
+      ];
+
+  const knownTermIndices = new Set<number>();
+  for (const raw of rawIndices) {
+    const idx = Number(raw);
+    if (Number.isInteger(idx) && idx >= 0) {
+      knownTermIndices.add(idx);
+    }
+  }
+
+  let totalTermsKnown = 0;
+  const book = options?.book ?? null;
+  const useStrictBookBounds = Boolean(book && !options?.isFallbackBook);
+
+  if (book && useStrictBookBounds) {
+    for (const idx of knownTermIndices) {
+      if (idx < book.items.length) {
+        totalTermsKnown += 1;
+        const termArea = mapCardsCategoryToArea(book.items[idx]?.cat);
+        if (termArea) {
+          byArea[termArea].termsKnown += 1;
+        }
+      }
+    }
+  } else {
+    totalTermsKnown = knownTermIndices.size;
+    if (book) {
+      for (const idx of knownTermIndices) {
+        if (idx < book.items.length) {
+          const termArea = mapCardsCategoryToArea(book.items[idx]?.cat);
+          if (termArea) {
+            byArea[termArea].termsKnown += 1;
+          }
+        }
+      }
+    }
+  }
+
+  // 2. Formula cards known
+  const knownFormulaIds = new Set<string>();
+  for (const [cardId, mark] of Object.entries(activity?.marks ?? {})) {
+    if (mark === 'known') {
+      knownFormulaIds.add(cardId);
+    }
+  }
+
+  let totalFormulaKnown = 0;
+  const deck = options?.deck ?? null;
+  const useStrictDeckCards = Boolean(deck && !options?.isFallbackDeck);
+
+  if (deck && useStrictDeckCards) {
+    for (const card of deck.cards) {
+      if (knownFormulaIds.has(card.id)) {
+        totalFormulaKnown += 1;
+        const cardArea = mapCardsCategoryToArea(card.cat);
+        if (cardArea) {
+          byArea[cardArea].formulaKnown += 1;
+        }
+      }
+    }
+  } else {
+    totalFormulaKnown = knownFormulaIds.size;
+    const matchedIds = new Set<string>();
+    if (deck) {
+      for (const card of deck.cards) {
+        if (knownFormulaIds.has(card.id)) {
+          matchedIds.add(card.id);
+          const cardArea = mapCardsCategoryToArea(card.cat);
+          if (cardArea) {
+            byArea[cardArea].formulaKnown += 1;
+          }
+        }
+      }
+    }
+    for (const id of knownFormulaIds) {
+      if (matchedIds.has(id)) continue;
+      if (id.startsWith('fc-mstc-')) byArea.MSTC.formulaKnown += 1;
+      else if (id.startsWith('fc-hpge-')) byArea.HPGE.formulaKnown += 1;
+      else if (id.startsWith('fc-psad-')) byArea.PSAD.formulaKnown += 1;
+    }
+  }
+
+  for (const areaId of ['MSTC', 'HPGE', 'PSAD'] as const) {
+    byArea[areaId].totalKnown = byArea[areaId].termsKnown + byArea[areaId].formulaKnown;
+  }
+
+  if (area === 'all') {
+    return {
+      termsKnown: totalTermsKnown,
+      formulaKnown: totalFormulaKnown,
+      totalKnown: totalTermsKnown + totalFormulaKnown,
+      byArea,
+    };
+  }
+
+  const scoped = byArea[area];
+  return {
+    termsKnown: scoped.termsKnown,
+    formulaKnown: scoped.formulaKnown,
+    totalKnown: scoped.totalKnown,
+    byArea,
   };
 }

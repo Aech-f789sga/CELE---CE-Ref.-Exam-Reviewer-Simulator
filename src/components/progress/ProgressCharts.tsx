@@ -6,6 +6,7 @@ import {
   STREAK_FIRE_GIF,
   buildSmoothTrendPath,
   rankDifficultyInsights,
+  type CardsKnownSummary,
   type DailyTrendSummary,
   type DayStreakSummary,
   type DifficultyBreakdownCounts,
@@ -414,6 +415,7 @@ export function RingAnalyticsRow({
   noDeadlineCount,
   accentColor,
   palette,
+  cardsKnown,
 }: {
   areaLabel: string;
   answered: number;
@@ -428,6 +430,7 @@ export function RingAnalyticsRow({
   noDeadlineCount: number;
   accentColor: string;
   palette: ProgressPalette;
+  cardsKnown?: Pick<CardsKnownSummary, 'termsKnown' | 'formulaKnown' | 'totalKnown'>;
 }) {
   const size = 92;
   const stroke = 10;
@@ -520,12 +523,30 @@ export function RingAnalyticsRow({
           <p className="text-sm font-bold" style={{ color: palette.text }}>
             {areaLabel}
           </p>
-          <p className="text-xs font-tech-mono tabular-nums" style={{ color: palette.muted }}>
-            {answered} answered · {remaining} left
-          </p>
-          <p className="text-xs font-tech-mono tabular-nums" style={{ color: palette.muted }}>
-            {topicsComplete}/{topicsTotal} topics finished
-          </p>
+          {cardsKnown && cardsKnown.totalKnown > 0 ? (
+            <>
+              <p className="text-xs font-tech-mono tabular-nums" style={{ color: palette.muted }}>
+                {answered + cardsKnown.totalKnown} answered ({answered} probsets · {cardsKnown.totalKnown}{' '}
+                {cardsKnown.totalKnown === 1 ? 'card' : 'cards'})
+              </p>
+              <p className="text-xs font-tech-mono tabular-nums" style={{ color: palette.muted }}>
+                {remaining} left · {topicsComplete}/{topicsTotal} topics finished
+              </p>
+              <p className="text-[11px] font-tech-mono tabular-nums" style={{ color: palette.muted }}>
+                {cardsKnown.termsKnown} {cardsKnown.termsKnown === 1 ? 'term' : 'terms'} ·{' '}
+                {cardsKnown.formulaKnown} {cardsKnown.formulaKnown === 1 ? 'formula' : 'formulas'} known
+              </p>
+            </>
+          ) : (
+            <>
+              <p className="text-xs font-tech-mono tabular-nums" style={{ color: palette.muted }}>
+                {answered} answered · {remaining} left
+              </p>
+              <p className="text-xs font-tech-mono tabular-nums" style={{ color: palette.muted }}>
+                {topicsComplete}/{topicsTotal} topics finished
+              </p>
+            </>
+          )}
         </div>
       </div>
 
